@@ -5,7 +5,8 @@
 
 //! The tool, docs and settings catalogue, copied from the design.
 
-/// A tool, docs page or settings entry: display name and icon id in `icons.svg`.
+/// A tool, docs page or settings entry: display name and icon id in `icons.svg`
+/// (`webrtc` is the design's coloured dot, not an svg symbol).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Item {
     pub name: &'static str,
@@ -44,7 +45,7 @@ pub static TOOL_GROUPS: &[Group] = &[
             },
             Item {
                 name: "WebRTC Leak Test",
-                icon: "i-monitor",
+                icon: "webrtc",
             },
             Item {
                 name: "DNS Leak Test",

@@ -1,0 +1,25 @@
+/* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+   Version: 0.1.0 · Updated: 2026-12-08
+   Copyright © 2026 Ritesh Rana. All rights reserved.
+   SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Site header (Site Header.dc.html). Width rules mirror the design's script:
+   menu < 900, wordmark >= 820, status >= 1100, search >= 640, nav labels >= 1320. */
+.hdr{height:64px;flex-shrink:0;display:flex;align-items:center;gap:18px;padding:0 22px;background:var(--header);border-bottom:1px solid var(--border-soft);position:sticky;top:0;z-index:20;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.hdr-menu{width:36px;height:36px;flex-shrink:0;display:none;place-items:center;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer;padding:0}
+.hdr-brand{display:flex;align-items:center;gap:11px;color:var(--text);cursor:pointer;flex:0 1 auto;min-width:36px;overflow:hidden}
+.hdr-brand:hover{color:var(--text)}
+.hdr-logo{width:36px;height:36px;flex-shrink:0;border-radius:9px;display:block;object-fit:cover;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.hdr-word{display:none;font-size:16.5px;font-weight:600;letter-spacing:-0.01em;line-height:1.15;white-space:nowrap}
+.hdr-sub{display:none;align-items:center;gap:6px;font:600 11.5px 'JetBrains Mono',monospace;letter-spacing:.04em;white-space:nowrap}
+.hdr-search{position:relative;flex:1 1 220px;max-width:440px;min-width:140px;margin-left:auto;display:none}
+.hdr-nav{flex:0 1 auto;margin-left:auto;display:flex;flex-direction:row-reverse;flex-wrap:wrap;align-items:center;column-gap:clamp(12px,1.5vw,24px);max-height:64px;overflow:hidden;min-width:0;font-size:13px;font-weight:500;letter-spacing:.03em}
+.hdr-nav-link{display:flex;align-items:center;gap:7px;height:64px;white-space:nowrap;cursor:pointer}
+.hdr-nav-link:hover{color:var(--text) !important}
+.hdr-label{display:none}
+@media (max-width:639.98px){.hdr{gap:10px;padding:0 12px}}
+@media (min-width:640px){.hdr-search{display:block}}
+@media (min-width:820px){.hdr-word{display:block}}
+@media (max-width:899.98px){.hdr-menu{display:grid}}
+@media (min-width:1100px){.hdr-sub{display:flex}}
+@media (min-width:1320px){.hdr-label{display:inline}}

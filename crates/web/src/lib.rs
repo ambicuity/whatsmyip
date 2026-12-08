@@ -6,6 +6,8 @@
 //! whatsmyip website (Leptos, client-side rendered).
 
 pub mod app;
+pub mod components;
+pub mod pages;
 pub mod router;
 pub mod storage;
 pub mod theme;

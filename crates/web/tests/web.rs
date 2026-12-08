@@ -11,6 +11,7 @@
 use leptos::prelude::*;
 use shared::route::Route;
 use shared::settings::ThemePref;
+use wasm_bindgen::JsCast;
 use wasm_bindgen_test::*;
 use web::{router, storage, theme};
 
@@ -93,4 +94,98 @@ async fn picking_light_sets_the_attribute_and_saves_it() {
 fn last_tool_round_trips() {
     storage::set_last_tool("Speed Test");
     assert_eq!(storage::last_tool().as_deref(), Some("Speed Test"));
+}
+
+fn doc() -> web_sys::Document {
+    web_sys::window().unwrap().document().unwrap()
+}
+
+/// Mounts the whole app into a fresh container and returns it.
+fn mount_app(hash: &str) -> web_sys::HtmlElement {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    web_sys::window()
+        .unwrap()
+        .location()
+        .set_hash(hash)
+        .unwrap();
+    let el: web_sys::HtmlElement = doc().create_element("div").unwrap().unchecked_into();
+    doc().body().unwrap().append_child(&el).unwrap();
+    leptos::mount::mount_to(el.clone(), web::app::App).forget();
+    el
+}
+
+fn click(root: &web_sys::HtmlElement, selector: &str) {
+    let el: web_sys::HtmlElement = root
+        .query_selector(selector)
+        .unwrap()
+        .expect(selector)
+        .unchecked_into();
+    el.click();
+}
+
+#[wasm_bindgen_test]
+async fn sidebar_click_opens_the_tool_and_remembers_it() {
+    local().clear().unwrap();
+    let root = mount_app("#/dashboard");
+    tick().await;
+    click(&root, "[data-tool='Speed Test']");
+    tick().await;
+    assert_eq!(
+        web_sys::window().unwrap().location().hash().unwrap(),
+        "#/tool/Speed%20Test"
+    );
+    assert_eq!(storage::last_tool().as_deref(), Some("Speed Test"));
+    let main = root.query_selector("main h1").unwrap().unwrap();
+    assert_eq!(main.text_content().unwrap(), "Speed Test");
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn group_header_collapses_its_tools() {
+    let root = mount_app("#/dashboard");
+    tick().await;
+    assert!(
+        root.query_selector("[data-tool='Speed Test']")
+            .unwrap()
+            .is_some()
+    );
+    click(&root, "[data-group='ip']");
+    tick().await;
+    assert!(
+        root.query_selector("[data-tool='Speed Test']")
+            .unwrap()
+            .is_none()
+    );
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn menu_button_opens_and_scrim_closes_the_drawer() {
+    let root = mount_app("#/dashboard");
+    tick().await;
+    click(&root, "button[aria-label='Open menu']");
+    tick().await;
+    assert!(root.query_selector(".dash-aside.open").unwrap().is_some());
+    click(&root, ".dash-scrim");
+    tick().await;
+    assert!(root.query_selector(".dash-aside.open").unwrap().is_none());
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn header_nav_marks_the_active_section() {
+    let root = mount_app("#/dashboard");
+    tick().await;
+    let active = root
+        .query_selector("header nav a[aria-current='page']")
+        .unwrap()
+        .unwrap();
+    assert_eq!(active.get_attribute("title").as_deref(), Some("ALL TOOLS"));
+    click(&root, "header nav a[title='DOCS']");
+    tick().await;
+    assert_eq!(
+        web_sys::window().unwrap().location().hash().unwrap(),
+        "#/docs/About"
+    );
+    root.remove();
 }

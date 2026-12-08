@@ -1,0 +1,56 @@
+// Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+// Version: 0.1.0 · Updated: 2026-12-08
+// Copyright © 2026 Ritesh Rana. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Dashboard frame: sidebar (a drawer below 900 px) and the selected tool.
+
+use crate::components::sidebar::Sidebar;
+use crate::router::navigate;
+use crate::storage;
+use leptos::prelude::*;
+use shared::catalogue::TOOL_GROUPS;
+use shared::route::Route;
+
+/// Tool shown when the dashboard opens with no tool selected.
+pub const DEFAULT_TOOL: &str = "Your IP Info";
+
+/// Whether the narrow-screen drawer is open. Provided by `App`.
+#[derive(Clone, Copy)]
+pub struct DrawerCtx(pub RwSignal<bool>);
+
+/// Shown for anything not built yet. Never shows sample data.
+#[component]
+pub fn NotAvailable(#[prop(into)] title: Signal<String>) -> impl IntoView {
+    view! {
+        <section class="empty-state">
+            <h1>{title}</h1>
+            <p>"This tool is being built."</p>
+        </section>
+    }
+}
+
+#[component]
+pub fn Dashboard(#[prop(into)] tool: Signal<Option<String>>) -> impl IntoView {
+    let drawer = expect_context::<DrawerCtx>().0;
+    let current =
+        Signal::derive(move || Some(tool.get().unwrap_or_else(|| DEFAULT_TOOL.to_string())));
+    let on_pick = Callback::new(move |name: String| {
+        storage::set_last_tool(&name);
+        drawer.set(false);
+        navigate(&Route::Tool(name));
+    });
+    view! {
+        <div class="dash">
+            <Show when=move || drawer.get()>
+                <div class="dash-scrim" on:click=move |_| drawer.set(false)></div>
+            </Show>
+            <aside class="dash-aside" class:open=move || drawer.get()>
+                <Sidebar groups=TOOL_GROUPS current=current on_pick=on_pick />
+            </aside>
+            <main class="dash-main">
+                <NotAvailable title=Signal::derive(move || current.get().unwrap_or_default()) />
+            </main>
+        </div>
+    }
+}

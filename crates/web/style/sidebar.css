@@ -1,0 +1,24 @@
+/* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+   Version: 0.1.0 · Updated: 2026-12-08
+   Copyright © 2026 Ritesh Rana. All rights reserved.
+   SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Dashboard frame and sidebar (WhatsMyIP.dc.html, Dashboard view). Drawer below 900 px. */
+.app{min-height:100vh;display:flex;flex-direction:column;background:var(--bg)}
+.dash{flex:1;display:grid;grid-template-columns:240px minmax(0,1fr)}
+.dash-aside{overflow:auto;background:var(--sidebar);border-right:1px solid var(--border-soft);padding:14px 12px 24px;display:flex;flex-direction:column;gap:14px}
+.dash-main{padding:20px 24px 16px;min-width:0}
+.dash-scrim{position:fixed;inset:64px 0 0 0;z-index:39;background:rgba(0,0,0,.55)}
+.side-group{display:flex;align-items:center;gap:6px;min-height:26px;padding:0 6px;border:0;background:transparent;color:var(--text-2);font-size:11.5px;font-weight:500;letter-spacing:.03em;white-space:nowrap;cursor:pointer;text-align:left}
+.side-group[aria-expanded="false"] svg{transform:rotate(-90deg)}
+.side-item{display:flex;align-items:center;gap:10px;height:30px;padding:0 10px;border:0;border-radius:6px;color:var(--text);font-size:14.5px;cursor:pointer;text-align:left;white-space:nowrap}
+.side-item:hover{background:var(--active) !important}
+.page{flex:1;padding:20px 24px 16px;min-width:0}
+.empty-state{max-width:640px;margin:48px auto;padding:28px;border:1px solid var(--border);border-radius:10px;background:var(--card);text-align:center}
+.empty-state h1{margin:0 0 8px;font-size:22px;font-weight:600;letter-spacing:-0.01em}
+.empty-state p{margin:0;color:var(--text-2);font-size:14px}
+@media (max-width:899.98px){
+  .dash{grid-template-columns:minmax(0,1fr)}
+  .dash-aside{display:none;position:fixed;top:64px;left:0;bottom:0;width:min(300px,85vw);z-index:40}
+  .dash-aside.open{display:flex}
+}

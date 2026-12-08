@@ -3,15 +3,64 @@
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Root component: providers and the page switch.
+//! Root component: providers, header and the page switch.
 
+use crate::components::header::{Header, HeaderStatus, NavKey};
+use crate::pages::dashboard::{Dashboard, DrawerCtx, NotAvailable};
 use crate::{router, theme};
 use leptos::prelude::*;
+use shared::route::Route;
+
+fn nav_key(route: &Route) -> NavKey {
+    match route {
+        Route::Home => NavKey::Home,
+        Route::Docs(_) => NavKey::Docs,
+        Route::Settings(_) => NavKey::Settings,
+        Route::Dashboard | Route::Tool(_) | Route::NotFound(_) => NavKey::Dashboard,
+    }
+}
+
+fn is_dashboard(route: &Route) -> bool {
+    matches!(
+        route,
+        Route::Dashboard | Route::Tool(_) | Route::NotFound(_)
+    )
+}
 
 #[component]
 pub fn App() -> impl IntoView {
     router::provide_router();
     theme::provide_theme();
+    let drawer = RwSignal::new(false);
+    provide_context(DrawerCtx(drawer));
     let route = router::use_route();
-    view! { <main data-route=move || format!("{:?}", route.get())></main> }
+    let active = Signal::derive(move || nav_key(&route.get()));
+    let status = Signal::derive(|| HeaderStatus::Live);
+    let on_menu = Callback::new(move |_| drawer.set(!drawer.get_untracked()));
+    let page = move || match route.get() {
+        Route::Dashboard => {
+            let none: Option<String> = None;
+            view! { <Dashboard tool=none /> }.into_any()
+        }
+        Route::Tool(name) => view! { <Dashboard tool=Some(name) /> }.into_any(),
+        Route::Home => view! { <main class="page"><NotAvailable title="Home" /></main> }.into_any(),
+        Route::Docs(p) | Route::Settings(p) => {
+            view! { <main class="page"><NotAvailable title=p /></main> }.into_any()
+        }
+        Route::NotFound(p) => {
+            view! { <main class="page"><NotAvailable title=p /></main> }.into_any()
+        }
+    };
+    view! {
+        <div class="app">
+            {move || {
+                if is_dashboard(&route.get()) {
+                    view! { <Header active=active status=status on_menu=on_menu /> }.into_any()
+                } else {
+                    view! { <Header active=active status=status /> }.into_any()
+                }
+            }}
+            {page}
+        </div>
+    }
 }
