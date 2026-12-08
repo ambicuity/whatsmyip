@@ -1,0 +1,37 @@
+# Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+# Version: 0.1.0 · Updated: 2026-12-08
+# Copyright © 2026 Ritesh Rana. All rights reserved.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: image
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  api-image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build (push only on main)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: ${{ github.event_name == 'push' }}
+          tags: |
+            ghcr.io/ambicuity/whatsmyip-api:${{ github.sha }}
+            ghcr.io/ambicuity/whatsmyip-api:latest

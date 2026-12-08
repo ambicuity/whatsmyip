@@ -1,0 +1,37 @@
+# Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+# Version: 0.1.0 · Updated: 2026-12-08
+# Copyright © 2026 Ritesh Rana. All rights reserved.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# API plus MaxMind's updater. The updater writes GeoLite2 files into the shared
+# "geoip" volume; the API checks for newer files every 10 minutes.
+# Needs .env with MAXMIND_ACCOUNT_ID, MAXMIND_LICENSE_KEY and ORIGIN_SECRET, and
+# data/oui.csv from scripts/fetch-oui.sh.
+
+services:
+  api:
+    image: ghcr.io/ambicuity/whatsmyip-api:latest
+    build: .
+    ports:
+      - "127.0.0.1:8090:8090"
+    environment:
+      ORIGIN_SECRET: ${ORIGIN_SECRET}
+    volumes:
+      - geoip:/data/geoip:ro
+      - ./data/oui.csv:/data/oui.csv:ro
+    read_only: true
+    restart: unless-stopped
+
+  geoipupdate:
+    image: maxmindinc/geoipupdate
+    environment:
+      GEOIPUPDATE_ACCOUNT_ID: ${MAXMIND_ACCOUNT_ID}
+      GEOIPUPDATE_LICENSE_KEY: ${MAXMIND_LICENSE_KEY}
+      GEOIPUPDATE_EDITION_IDS: GeoLite2-ASN GeoLite2-City
+      GEOIPUPDATE_FREQUENCY: "72"
+    volumes:
+      - geoip:/usr/share/GeoIP
+    restart: unless-stopped
+
+volumes:
+  geoip:
