@@ -4,3 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Types and logic shared by the website and the API.
+
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod catalogue;
+pub mod route;
+pub mod search;
