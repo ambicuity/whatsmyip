@@ -1,0 +1,17 @@
+{
+  "objectClassName": "domain",
+  "ldhName": "EXAMPLE.ORG",
+  "events": [
+    {
+      "eventAction": "expiration",
+      "eventDate": "not a date"
+    }
+  ],
+  "entities": [
+    {
+      "roles": [
+        "registrar"
+      ]
+    }
+  ]
+}
