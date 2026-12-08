@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,11 +7,14 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod client_ip;
 pub mod error;
 pub mod format;
+pub mod rate_limit;
 mod routes;
 
 use axum::Router;
+use std::sync::Arc;
 use std::time::Instant;
 use tower_http::cors::CorsLayer;
 
@@ -21,6 +24,7 @@ pub use error::ApiError;
 #[derive(Clone)]
 pub struct State {
     pub origin_secret: Option<String>,
+    pub limiter: Arc<rate_limit::Limiter>,
     pub started: Instant,
 }
 
@@ -29,6 +33,10 @@ impl State {
     pub fn for_tests() -> Self {
         Self {
             origin_secret: None,
+            limiter: Arc::new(rate_limit::Limiter::new(
+                rate_limit::LIMIT,
+                rate_limit::WINDOW,
+            )),
             started: Instant::now(),
         }
     }
@@ -38,6 +46,10 @@ impl State {
 pub fn app(state: State) -> Router {
     routes::router()
         .fallback(|| async { ApiError::NotFound("No such endpoint".into()) })
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            rate_limit::limit,
+        ))
         .layer(axum::middleware::from_fn(format::format_errors))
         .layer(CorsLayer::permissive())
         .with_state(state)
