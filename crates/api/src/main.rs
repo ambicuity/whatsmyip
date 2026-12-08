@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.0 · Updated: 2026-12-08
+// Version: 0.2.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -50,6 +50,9 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
         OuiTable::empty()
     });
     eprintln!("oui: {} vendor prefixes", oui.len());
+    if c.origin_secret.is_none() {
+        eprintln!("origin secret: not set; X-Client-IP is ignored (loopback-only run)");
+    }
     Ok(State {
         geo: Arc::new(geo),
         dns: Arc::new(HickoryDns::new()?),

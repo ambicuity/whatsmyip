@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -20,6 +20,8 @@ pub enum ConfigError {
     BindAddr,
     #[error("ORIGIN_SECRET must be at least {MIN_SECRET_LEN} characters (32 random bytes as hex)")]
     ShortSecret,
+    #[error("ORIGIN_SECRET must be set when BIND_ADDR is not a loopback address")]
+    MissingSecret,
 }
 
 #[derive(Debug, Clone)]
@@ -42,7 +44,7 @@ impl Config {
                 .filter(|v| !v.trim().is_empty())
                 .unwrap_or_else(|| default.into())
         };
-        let bind = get("BIND_ADDR", DEFAULT_BIND)
+        let bind: SocketAddr = get("BIND_ADDR", DEFAULT_BIND)
             .trim()
             .parse()
             .map_err(|_| ConfigError::BindAddr)?;
@@ -54,6 +56,11 @@ impl Config {
             .is_some_and(|s| s.len() < MIN_SECRET_LEN)
         {
             return Err(ConfigError::ShortSecret);
+        }
+        // Without the secret every Worker request would share Cloudflare's addresses:
+        // wrong /ip answers and one rate-limit bucket for everyone. Only local runs may skip it.
+        if origin_secret.is_none() && !bind.ip().is_loopback() {
+            return Err(ConfigError::MissingSecret);
         }
         Ok(Config {
             bind,
@@ -120,5 +127,14 @@ mod tests {
             !err.to_string().contains("short"),
             "the value is never echoed"
         );
+    }
+
+    #[test]
+    fn config_requires_secret_off_loopback() {
+        let err = from(&[("BIND_ADDR", "0.0.0.0:8090")]).unwrap_err();
+        assert!(err.to_string().contains("ORIGIN_SECRET"), "{err}");
+        let secret = "b".repeat(32);
+        assert!(from(&[("BIND_ADDR", "0.0.0.0:8090"), ("ORIGIN_SECRET", &secret)]).is_ok());
+        assert!(from(&[("BIND_ADDR", "[::1]:8090")]).is_ok());
     }
 }

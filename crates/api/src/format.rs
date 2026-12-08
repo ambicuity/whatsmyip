@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -155,9 +155,23 @@ fn flatten(v: &Value, prefix: &str, out: &mut Vec<(String, Value)>) {
 }
 
 /// One value on one line: no line breaks, `null` as "not available".
+/// One-line, terminal-safe text: newlines become spaces and other control
+/// characters (except tab) become `\xNN`, so third-party data (TXT records,
+/// registry names) cannot move the cursor or fake output.
+fn terminal_safe(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '\r' | '\n' => " ".to_string(),
+            '\t' => "\t".to_string(),
+            c if c.is_control() => format!("\\x{:02x}", u32::from(c)),
+            c => c.to_string(),
+        })
+        .collect()
+}
+
 fn scalar_text(v: &Value, list_sep: &str) -> String {
     let one = |v: &Value| match v {
-        Value::String(s) => s.replace(['\r', '\n'], " "),
+        Value::String(s) => terminal_safe(s),
         Value::Null => NOT_AVAILABLE.to_string(),
         other => other.to_string(),
     };
@@ -196,9 +210,20 @@ fn yaml_key(k: &str) -> String {
 }
 
 /// JSON scalars are valid YAML 1.2 flow scalars; strings are always double-quoted.
+/// A JSON scalar is a valid YAML double-quoted scalar, except that serde_json
+/// leaves DEL and C1 controls raw, which YAML forbids; escape those as `\xNN`.
 fn yaml_scalar(v: &Value) -> String {
-    serde_json::to_string(v).unwrap_or_else(|_| "null".into())
+    let json = serde_json::to_string(v).unwrap_or_else(|_| "null".into());
+    json.chars()
+        .map(|c| match u32::from(c) {
+            n @ 0x7f..=0x9f => format!("\\x{n:02x}"),
+            _ => c.to_string(),
+        })
+        .collect()
 }
+
+/// Leading characters that make a spreadsheet treat a cell as a formula.
+const FORMULA_START: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
 
 fn yaml_lines(v: &Value, pad: &str) -> Vec<String> {
     match v {
@@ -263,6 +288,13 @@ fn csv_cell(v: &Value) -> String {
             .collect::<Vec<_>>()
             .join("; "),
         other => other.to_string(),
+    };
+    // Text from third parties must not run as a formula when the file is opened.
+    let is_text = matches!(v, Value::String(_) | Value::Array(_));
+    let raw = if is_text && raw.starts_with(FORMULA_START) {
+        format!("'{raw}")
+    } else {
+        raw
     };
     if raw.contains([',', '"', '\r', '\n']) {
         format!("\"{}\"", raw.replace('"', "\"\""))
@@ -478,5 +510,26 @@ mod tests {
         let (ct, body) = render(&json!({"a": 1}), Format::Json);
         assert_eq!(ct, "application/json");
         assert_eq!(body, "{\n  \"a\": 1\n}\n");
+    }
+
+    #[test]
+    fn text_escapes_control_characters() {
+        let v = serde_json::json!({"TXT": ["\u{1b}[1A\u{1b}[2KA: 1.2.3.4\tok\u{7f}\u{9b}"]});
+        let (_, out) = render(&v, Format::Text);
+        assert_eq!(out, "TXT: \\x1b[1A\\x1b[2KA: 1.2.3.4\tok\\x7f\\x9b\n");
+    }
+
+    #[test]
+    fn yaml_escapes_del_and_c1_controls() {
+        let v = serde_json::json!({"a": "x\u{7f}\u{85}y\u{1b}"});
+        let (_, out) = render(&v, Format::Yaml);
+        assert_eq!(out, "a: \"x\\x7f\\x85y\\u001b\"\n");
+    }
+
+    #[test]
+    fn csv_neutralises_formula_cells() {
+        let v = serde_json::json!({"a": "=1+1", "b": -0.09, "c": ["@x", "y"], "d": "+cmd", "e": "-x", "f": "ok"});
+        let (_, out) = render(&v, Format::Csv);
+        assert_eq!(out, "a,b,c,d,e,f\r\n'=1+1,-0.09,'@x; y,'+cmd,'-x,ok\r\n");
     }
 }
