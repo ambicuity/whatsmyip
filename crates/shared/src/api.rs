@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -108,6 +108,15 @@ pub struct MacVendor {
     pub vendor: String,
 }
 
+/// `(code, message)` from the API's uniform error body
+/// `{"error":{"code":"…","message":"…"}}`; `None` for anything else.
+pub fn parse_error(body: &str) -> Option<(String, String)> {
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    let e = v.get("error")?;
+    let text = |k: &str| e.get(k)?.as_str().map(str::to_string);
+    Some((text("code")?, text("message")?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,6 +167,28 @@ mod tests {
             "nameservers",
         ] {
             assert!(keys(&whois).contains(&k.to_string()), "{k}");
+        }
+    }
+
+    #[test]
+    fn parse_error_reads_code_and_message() {
+        let body = r#"{"error":{"code":"rate_limited","message":"Slow down"}}"#;
+        assert_eq!(
+            parse_error(body),
+            Some(("rate_limited".into(), "Slow down".into()))
+        );
+    }
+
+    #[test]
+    fn parse_error_none_for_html_or_garbage() {
+        for body in [
+            "<html>404</html>",
+            "",
+            "{}",
+            r#"{"error":"x"}"#,
+            r#"{"error":{"code":1}}"#,
+        ] {
+            assert_eq!(parse_error(body), None, "{body}");
         }
     }
 }

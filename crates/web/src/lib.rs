@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,11 +8,13 @@
 pub mod app;
 pub mod components;
 pub mod content;
+pub mod net;
 pub mod pages;
 pub mod router;
 pub mod shortcuts;
 pub mod storage;
 pub mod theme;
+pub mod visitor;
 
 /// Mounts the app on `<body>`. Called once from `main`.
 pub fn mount() {

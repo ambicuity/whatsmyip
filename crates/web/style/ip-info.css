@@ -1,0 +1,53 @@
+/* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+   Version: 0.1.0 · Updated: 2026-12-08
+   Copyright © 2026 Ritesh Rana. All rights reserved.
+   SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Your IP Info, WhatsMyIP.dc.html lines 204-289. Values are the design's inline styles. */
+.ii{display:flex;flex-direction:column;gap:16px}
+.ii-id{display:flex;flex-direction:column;gap:4px}
+.ii-back{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;letter-spacing:.02em;color:var(--text-2);cursor:pointer;width:max-content;text-decoration:none}
+.ii-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.ii-ip{font-size:44px;font-weight:700;letter-spacing:-0.03em;line-height:1.1;color:var(--text);text-shadow:var(--ip-glow);filter:var(--ip-filter,none);transition:filter .2s;overflow-wrap:anywhere}
+.ii-tag{padding:4px 9px;border-radius:6px;border:1px solid var(--green-border);background:var(--green-bg);color:var(--green-text);font:500 12px 'JetBrains Mono',monospace;white-space:nowrap}
+.ii-copy{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:var(--card);font-size:12.5px;font-weight:600;letter-spacing:.02em;cursor:pointer;font-family:inherit}
+.ii-copy:disabled{cursor:default;opacity:.5}
+.ii-v6{font:400 14px 'JetBrains Mono',monospace;color:var(--text-2);filter:var(--ip-filter,none);transition:filter .2s;width:max-content;max-width:100%;overflow-wrap:anywhere}
+.ii-error{margin-top:6px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text-2)}
+.ii-retry{height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text);font:600 12px Inter,sans-serif;cursor:pointer}
+.ii-summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 16px;border-radius:8px;border:1px solid var(--border-soft);background:var(--bar);font-size:14px;color:var(--text-label)}
+.ii-dot{color:var(--text-2)}
+.ii-globe{position:relative;height:380px;border:1px solid var(--border);border-radius:10px;overflow:hidden;background-color:var(--panel);background-image:linear-gradient(var(--grid-fine) 1px,transparent 1px),linear-gradient(90deg,var(--grid-fine) 1px,transparent 1px);background-size:22px 22px}
+.ii-globe-canvas{position:absolute;inset:0}
+.ii-chips{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;pointer-events:none}
+.ii-chip-group{display:flex;gap:8px;pointer-events:auto}
+.ii-chip{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:var(--card);font-size:12.5px;font-weight:500;letter-spacing:.02em;cursor:pointer;white-space:nowrap;font-family:inherit}
+.ii-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.ii-card{background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;min-width:0}
+.ii-card-head{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:600;letter-spacing:.02em;color:var(--text)}
+.ii-spark{height:96px;position:relative}
+.ii-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.ii-stat{display:flex;flex-direction:column;gap:2px;padding:0 10px;border-left:1px solid var(--border-soft)}
+.ii-stat.first{padding:0 10px 0 0;border-left:0}
+.ii-stat.last{padding:0 0 0 10px}
+.ii-stat-label{font-size:13px;color:var(--text-2)}
+.ii-stat-value{font-size:17px;font-weight:600;color:var(--text);white-space:nowrap}
+.ii-leak{display:flex;flex-direction:column;font-size:13.5px}
+.ii-leak-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--border-soft)}
+.ii-leak-row.last{border-bottom:0}
+.ii-leak-label{color:var(--text-label)}
+.ii-leak-value{font-weight:500;text-align:right}
+.ii-leak-value.strong{font-weight:600}
+.ii-leak-value.ip{filter:var(--ip-filter,none)}
+.ii-map{flex:1;min-height:120px;position:relative}
+.ii-edges{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--text-2)}
+.ii-lower{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:16px}
+.ii-sec{display:flex;flex-wrap:wrap;align-items:center;row-gap:12px}
+.ii-sec-gauge{display:flex;align-items:center;gap:12px;padding-right:16px;min-width:0}
+.ii-sec-col{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ii-sec-col.ruled{padding:0 16px;border-left:1px solid var(--border-soft)}
+.ii-sec-value{font-size:16px;font-weight:600;color:var(--text);white-space:nowrap}
+.ii-cli{display:flex;align-items:center;gap:8px;height:40px;padding:0 8px 0 12px;border-radius:7px;border:1px solid var(--border);background:var(--inset)}
+.ii-cli-cmd{flex:1;font:400 13px 'JetBrains Mono',monospace;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ii-cli-copy{width:26px;height:26px;display:grid;place-items:center;border:0;background:transparent;cursor:pointer;padding:0}
+@media (max-width:899.98px){.ii-lower{grid-template-columns:minmax(0,1fr)}}

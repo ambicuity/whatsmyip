@@ -9,6 +9,10 @@
 
 pub mod api;
 pub mod catalogue;
+pub mod globe;
+pub mod labels;
+pub mod land;
+pub mod results;
 pub mod route;
 pub mod search;
 pub mod settings;

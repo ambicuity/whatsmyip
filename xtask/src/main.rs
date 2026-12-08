@@ -1,11 +1,12 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Repository checks: file headers, private paths, offline build.
 
 mod headers;
+mod land;
 mod offline;
 mod private;
 
@@ -24,8 +25,12 @@ fn main() -> ExitCode {
             Some(dir) => check_offline(Path::new(dir)),
             None => Err("usage: cargo xtask check-offline <dir>".to_string()),
         },
+        Some("land-mask") => match (args.get(1), args.get(2)) {
+            (Some(input), Some(output)) => land::land_mask(Path::new(input), Path::new(output)),
+            _ => Err("usage: cargo xtask land-mask <geojson> <out>".to_string()),
+        },
         _ => Err(
-            "usage: cargo xtask <check-headers | check-private | check-offline <dir>>".to_string(),
+            "usage: cargo xtask <check-headers | check-private | check-offline <dir> | land-mask <geojson> <out>>".to_string(),
         ),
     };
     match result {

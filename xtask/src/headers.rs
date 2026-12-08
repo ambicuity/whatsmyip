@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -21,8 +21,9 @@ const MARKERS: [&str; 6] = [
 const HEADER_LINES: usize = 10;
 
 const EXEMPT_NAMES: [&str; 3] = ["LICENSE", "Cargo.lock", "CNAME"];
-const EXEMPT_EXTENSIONS: [&str; 12] = [
+const EXEMPT_EXTENSIONS: [&str; 13] = [
     "json", "png", "jpg", "jpeg", "gif", "ico", "woff", "woff2", "ttf", "otf", "wasm", "mmdb",
+    "mask",
 ];
 /// Third-party files that keep their own licence text: vendored JS, fonts, API test fixtures.
 const EXEMPT_DIRS: [&str; 3] = [
@@ -132,6 +133,7 @@ mod tests {
             "a.json",
             "x.png",
             "x.woff2",
+            "crates/web/assets/land-110m.mask",
             "crates/web/public/vendor/d3.js",
         ] {
             assert!(missing(Path::new(p), "").is_empty(), "{p}");

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -56,10 +56,25 @@ pub fn parse_ip_target(s: &str) -> Result<IpAddr, InputError> {
 pub fn is_public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => is_public_v4(v4),
-        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped().or_else(|| embedded_v4(v6)) {
             Some(v4) => is_public_v4(v4),
             None => is_public_v6(v6),
         },
+    }
+}
+
+/// The IPv4 address carried inside IPv4-compatible (`::a.b.c.d`), NAT64 (`64:ff9b::/96`)
+/// and 6to4 (`2002::/16`) addresses, so they are judged by that address.
+/// Teredo (`2001::/32`) hides an obfuscated client address and is refused in `is_public_v6`.
+fn embedded_v4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
+    let s = ip.segments();
+    let tail = |hi: u16, lo: u16| Ipv4Addr::from((u32::from(hi) << 16) | u32::from(lo));
+    let low_v4 = tail(s[6], s[7]);
+    match s {
+        [0, 0, 0, 0, 0, 0, _, _] if !ip.is_loopback() && !ip.is_unspecified() => Some(low_v4),
+        [0x64, 0xff9b, 0, 0, 0, 0, _, _] => Some(low_v4),
+        [0x2002, hi, lo, ..] => Some(tail(hi, lo)),
+        _ => None,
     }
 }
 
@@ -88,6 +103,8 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
         || (first & 0xfe00) == 0xfc00 // unique local fc00::/7
         || (first & 0xffc0) == 0xfe80 // link-local fe80::/10
         || (first == 0x2001 && ip.segments()[1] == 0x0db8) // documentation
+        || (first == 0x2001 && ip.segments()[1] == 0) // Teredo 2001::/32
+        || (first == 0x64 && ip.segments()[1..3] == [0xff9b, 1]) // local-use NAT64 64:ff9b:1::/48
         || (first == 0x0100 && ip.segments()[1..4] == [0, 0, 0]); // discard 100::/64
     !special
 }
@@ -285,6 +302,27 @@ mod tests {
             "1.2.3.4",
         ] {
             assert!(parse_domain(s).is_err(), "{s}");
+        }
+    }
+
+    #[test]
+    fn ipv6_wrapped_private_v4_refused() {
+        for ip in [
+            "::10.0.0.1",
+            "64:ff9b::a00:1",
+            "64:ff9b:1::a00:1",
+            "2002:a00:1::",
+            "2001::1",
+            "2002:c0a8:101::1",
+        ] {
+            assert_eq!(parse_ip_target(ip), Err(InputError::NotPublic), "{ip}");
+        }
+        for ip in [
+            "64:ff9b::808:808",
+            "2002:808:808::1",
+            "2606:4700:4700::1111",
+        ] {
+            assert!(parse_ip_target(ip).is_ok(), "{ip}");
         }
     }
 }

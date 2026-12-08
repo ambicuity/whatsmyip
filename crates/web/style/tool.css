@@ -1,0 +1,15 @@
+/* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+   Version: 0.1.0 · Updated: 2026-12-08
+   Copyright © 2026 Ritesh Rana. All rights reserved.
+   SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Tool loading state, WhatsMyIP.dc.html lines 299-309. Keyframes are in base.css. */
+.tool-loading{display:flex;flex-direction:column;gap:16px}
+.tl-head{display:flex;align-items:center;gap:12px}
+.tl-spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--track);border-top-color:var(--blue);animation:wmiSpin .8s linear infinite;box-sizing:border-box}
+.tl-title{font-size:15px;font-weight:600;color:var(--text)}
+.tl-step{font-size:13.5px;color:var(--text-2)}
+.tl-bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden}
+.tl-bar>div{height:100%;width:40%;border-radius:3px;background:var(--blue);animation:wmiBar 1.1s ease-in-out infinite}
+.tl-skel{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.tl-shimmer{border-radius:10px;border:1px solid var(--border);background:linear-gradient(90deg,var(--card) 0%,var(--active) 50%,var(--card) 100%);background-size:200% 100%;animation:wmiShimmer 1.3s linear infinite}

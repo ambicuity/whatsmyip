@@ -1,5 +1,5 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.0 · Updated: 2026-12-08
+# Version: 0.1.3 · Updated: 2026-12-08
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -28,8 +28,11 @@ shared = { path = "../shared" }
 leptos = { version = "=0.8.23", features = ["csr"] }
 wasm-bindgen = "=0.2.130"
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "Storage", "Location", "MediaQueryList", "MediaQueryListEvent", "HashChangeEvent", "KeyboardEvent", "Navigator", "Clipboard", "CssStyleDeclaration", "PageTransitionEvent", "FileReader", "KeyboardEventInit", "Event", "EventInit", "HtmlInputElement", "HtmlSelectElement", "File", "FileList", "Blob", "BlobPropertyBag", "DataTransfer", "DataTransferItemList", "DataTransferItem", "NodeList", "Url", "HtmlAnchorElement", "console"] }
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "Storage", "Location", "MediaQueryList", "MediaQueryListEvent", "HashChangeEvent", "KeyboardEvent", "Navigator", "Clipboard", "CssStyleDeclaration", "PageTransitionEvent", "FileReader", "KeyboardEventInit", "Event", "EventInit", "HtmlInputElement", "HtmlSelectElement", "File", "FileList", "Blob", "BlobPropertyBag", "DataTransfer", "DataTransferItemList", "DataTransferItem", "NodeList", "Url", "HtmlAnchorElement", "console", "Request", "RequestInit", "RequestCache", "RequestCredentials", "Headers", "Response", "Performance", "HtmlCanvasElement", "CanvasRenderingContext2d", "CanvasGradient", "Path2d", "PointerEvent", "MouseEvent", "TextMetrics", "DomRect", "HtmlCollection", "AbortController", "AbortSignal"] }
 console_error_panic_hook = "0.1"
+wasm-bindgen-futures = "0.4"
+serde = "1"
+serde_json = "1"
 
 [dev-dependencies]
 wasm-bindgen-test = "0.3"
