@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -19,7 +19,16 @@ async fn health_reports_ok_and_version() {
     assert_eq!(v["status"], "ok");
     assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
     assert!(v["uptime_s"].is_u64());
-    assert!(v["geoip"].is_object());
+    assert_eq!(
+        v["geoip"]["city"].as_str().map(str::len),
+        Some(10),
+        "build date"
+    );
+    assert_eq!(
+        v["geoip"]["asn"].as_str().map(str::len),
+        Some(10),
+        "build date"
+    );
 }
 
 #[tokio::test]

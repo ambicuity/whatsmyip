@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -24,7 +24,12 @@ const EXEMPT_NAMES: [&str; 3] = ["LICENSE", "Cargo.lock", "CNAME"];
 const EXEMPT_EXTENSIONS: [&str; 12] = [
     "json", "png", "jpg", "jpeg", "gif", "ico", "woff", "woff2", "ttf", "otf", "wasm", "mmdb",
 ];
-const EXEMPT_DIRS: [&str; 2] = ["crates/web/public/vendor/", "crates/web/public/fonts/"];
+/// Third-party files that keep their own licence text: vendored JS, fonts, API test fixtures.
+const EXEMPT_DIRS: [&str; 3] = [
+    "crates/web/public/vendor/",
+    "crates/web/public/fonts/",
+    "crates/api/tests/data/",
+];
 
 /// True when a file needs no header: licences, lock files, JSON, binaries, vendored code.
 pub fn is_exempt(path: &Path) -> bool {
@@ -99,6 +104,13 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    #[test]
+    fn third_party_api_fixtures_are_exempt() {
+        let licence = Path::new("crates/api/tests/data/MAXMIND-TEST-DATA-LICENSE");
+        assert!(missing(licence, "MIT License").is_empty());
+        assert!(!missing(Path::new("crates/api/tests/geo.rs"), "fn x() {}").is_empty());
     }
 
     #[test]

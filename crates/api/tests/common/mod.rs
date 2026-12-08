@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -18,8 +18,16 @@ use tower::ServiceExt;
 /// The address used as the socket peer unless a test passes another.
 pub const PEER: &str = "198.51.100.7:40000";
 
+/// A test state over MaxMind's public test databases.
 pub fn state() -> State {
-    State::for_tests()
+    let geo = api::geo::GeoDb::open_files(
+        "tests/data/GeoIP2-City-Test.mmdb".into(),
+        "tests/data/GeoLite2-ASN-Test.mmdb".into(),
+    );
+    State {
+        geo: std::sync::Arc::new(geo),
+        ..State::for_tests()
+    }
 }
 
 /// Sends one request to a fresh router built from `state`.

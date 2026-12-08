@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -10,6 +10,7 @@
 pub mod client_ip;
 pub mod error;
 pub mod format;
+pub mod geo;
 pub mod rate_limit;
 mod routes;
 
@@ -23,6 +24,7 @@ pub use error::ApiError;
 /// Everything the handlers share. Cheap to clone.
 #[derive(Clone)]
 pub struct State {
+    pub geo: Arc<geo::GeoDb>,
     pub origin_secret: Option<String>,
     pub limiter: Arc<rate_limit::Limiter>,
     pub started: Instant,
@@ -32,6 +34,7 @@ impl State {
     /// A state with no data files and no secret, for tests and local runs.
     pub fn for_tests() -> Self {
         Self {
+            geo: Arc::new(geo::GeoDb::empty()),
             origin_secret: None,
             limiter: Arc::new(rate_limit::Limiter::new(
                 rate_limit::LIMIT,

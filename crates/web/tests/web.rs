@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -582,6 +582,11 @@ async fn docs_content_follows_the_product_rules() {
     assert!(!api.contains("Requests this month"));
     let ack = docs_text("Acknowledgements").await;
     assert!(ack.contains("MaxMind") && ack.contains("Leptos"));
+    assert!(
+        ack.contains("reqwest") && ack.contains("IEEE"),
+        "credits what the API ships"
+    );
+    assert!(!ack.contains("country databases") && !ack.contains("DNSSEC validation"));
     assert!(!docs_text("About").await.contains("SPONSORED BY"));
 }
 
