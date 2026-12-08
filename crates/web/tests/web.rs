@@ -516,3 +516,71 @@ async fn settings_footer_links_previous_and_next() {
     assert!(text_of(&root, "[data-nav='next']").contains("Globe & Visuals"));
     root.remove();
 }
+
+fn docs_order() -> Vec<&'static str> {
+    web::components::doc_layout::page_order(web::components::doc_layout::DocMode::Docs)
+}
+
+fn docs_hash(page: &str) -> String {
+    shared::route::to_hash(&Route::Docs(page.to_string()))
+}
+
+#[wasm_bindgen_test]
+async fn every_docs_page_has_a_heading() {
+    let order = docs_order();
+    assert!(order.len() > 30, "docs + tool pages, got {}", order.len());
+    let root = mount_app(&docs_hash(order[0]));
+    for page in &order {
+        web::router::navigate(&Route::Docs(page.to_string()));
+        tick().await;
+        let h1 = text_of(&root, "main h1");
+        assert!(!h1.trim().is_empty(), "{page} has an empty h1");
+        assert!(
+            !text_of(&root, "main").contains("being built"),
+            "{page} is a placeholder"
+        );
+    }
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn next_walks_every_docs_page_in_order() {
+    let order = docs_order();
+    let root = mount_app(&docs_hash(order[0]));
+    tick().await;
+    for expected in order.iter().skip(1) {
+        click(&root, "[data-nav='next']");
+        tick().await;
+        assert_eq!(hash(), docs_hash(expected));
+    }
+    assert!(root.query_selector("[data-nav='next']").unwrap().is_none());
+    root.remove();
+}
+
+async fn docs_text(page: &str) -> String {
+    let root = mount_app(&docs_hash(page));
+    tick().await;
+    let text = text_of(&root, "main");
+    root.remove();
+    text
+}
+
+#[wasm_bindgen_test]
+async fn docs_content_follows_the_product_rules() {
+    let about = docs_text("About").await;
+    for claim in ["6MB", "0.15ms", "Three.js", "HTTP/3"] {
+        assert!(!about.contains(claim), "About still claims {claim}");
+    }
+    assert!(about.contains("Leptos"));
+    assert!(docs_text("Changelog").await.contains("0.1.0"));
+    let privacy = docs_text("Privacy Policy").await;
+    assert!(privacy.contains("2026"));
+    assert!(privacy.contains("STUN"));
+    let api = docs_text("API Reference").await;
+    assert!(api.contains("v0.1"));
+    assert!(!api.contains("API key"));
+    assert!(!api.contains("Requests this month"));
+    let ack = docs_text("Acknowledgements").await;
+    assert!(ack.contains("MaxMind") && ack.contains("Leptos"));
+    assert!(!docs_text("About").await.contains("SPONSORED BY"));
+}

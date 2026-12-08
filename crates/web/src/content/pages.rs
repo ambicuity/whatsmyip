@@ -1,0 +1,358 @@
+// Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+// Version: 0.1.0 · Updated: 2026-12-08
+// Copyright © 2026 Ritesh Rana. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Text of the general docs pages, from `Docs.dc.html`, corrected where the design claimed
+//! things this build does not do (see the private UI notes).
+
+/// Architecture diagram boxes: `(icon, title, lines)`.
+pub type ArchBox = (&'static str, &'static str, &'static [&'static str]);
+
+pub const ARCH_CLIENT: ArchBox = (
+    "i-monitor",
+    "CLIENT",
+    &["• Browser / WebAssembly UI", "• CLI Terminal / curl"],
+);
+pub const ARCH_EDGE: ArchBox = (
+    "i-share",
+    "EDGE & ROUTING",
+    &[
+        "• Cloudflare Anycast Proxy",
+        "• Cloudflare Worker router",
+        "• CF-Connecting-IP",
+    ],
+);
+pub const ARCH_BACKEND: ArchBox = (
+    "i-cpu",
+    "BACKEND (RUST + AXUM)",
+    &[
+        "• Async Tokio Runtime",
+        "• Content Negotiation (CLI / Web)",
+        "• Visitor IPs never logged",
+    ],
+);
+pub const ARCH_FRONTEND: ArchBox = (
+    "icon-globe",
+    "FRONTEND (LEPTOS / WASM)",
+    &[
+        "• Leptos site on GitHub Pages",
+        "• Dot-Matrix Canvas Globe",
+        "• Route Arcs & Beacons",
+    ],
+);
+pub const ARCH_DATABASE: ArchBox = (
+    "i-layers",
+    "LOCAL DATABASE",
+    &[
+        "• MaxMind GeoLite2-City (.mmdb)",
+        "• In-Memory Lookup",
+        "• No External API Calls for GeoIP",
+    ],
+);
+
+pub const ABOUT_CLI: &str = "curl whatsmyip.riteshrana.engineer\n# Returns raw public IP directly\n\ncurl whatsmyip.riteshrana.engineer/api/ip\n# Returns complete JSON telemetry";
+
+/// Sample `/api/ip` response lines: `(pre, key, mid, value, post)`. RFC 5737 / documentation values.
+pub const SAMPLE_JSON: [(&str, &str, &str, &str, &str); 10] = [
+    ("{", "", "", "", ""),
+    ("  \"", "ip", "\": ", "\"203.0.113.142\"", ","),
+    ("  \"", "ipv6", "\": ", "\"2606:4700:4700::1111\"", ","),
+    ("  \"", "asn", "\": ", "\"AS13335 (Cloudflare)\"", ","),
+    ("  \"", "location", "\": ", "\"San Francisco, CA, US\"", ","),
+    ("  \"", "lat", "\": ", "37.7749", ", \"lng\": -122.4194,"),
+    ("  \"", "timezone", "\": ", "\"America/Los_Angeles\"", ","),
+    (
+        "  \"",
+        "privacy",
+        "\": ",
+        "{ \"vpn\": false, \"proxy\": false }",
+        ",",
+    ),
+    ("  \"", "latency_ms", "\": ", "4", ""),
+    ("}", "", "", "", ""),
+];
+
+/// About page stat tiles: `(value, label)`. Facts about the build, not benchmarks.
+pub const ABOUT_STATS: [(&str, &str); 4] = [
+    ("25", "Network & privacy tools"),
+    ("0", "Cookies or analytics scripts"),
+    ("0", "Visitor IPs logged"),
+    ("AGPL-3.0", "Open-source licence"),
+];
+
+/// `(name, licence, use)`.
+pub type Ack = (&'static str, &'static str, &'static str);
+
+pub const ACK_GROUPS: [(&str, &[Ack]); 3] = [
+    (
+        "RUNTIME & BACKEND",
+        &[
+            (
+                "Rust",
+                "MIT / Apache-2.0",
+                "Language and toolchain for the site and the API.",
+            ),
+            ("Tokio", "MIT", "Async runtime powering every connection."),
+            ("Axum", "MIT", "HTTP routing and content negotiation."),
+            ("maxminddb", "ISC", "Reader for GeoLite2 .mmdb files."),
+            (
+                "hickory-dns",
+                "MIT / Apache-2.0",
+                "DNS resolution and DNSSEC validation.",
+            ),
+        ],
+    ),
+    (
+        "FRONTEND & VISUALS",
+        &[
+            (
+                "Leptos",
+                "MIT",
+                "Reactive interface compiled to WebAssembly.",
+            ),
+            ("d3-geo", "ISC", "Map projection behind the globe."),
+            (
+                "topojson-client",
+                "ISC",
+                "Decodes the land outlines for the globe.",
+            ),
+            (
+                "Inter",
+                "OFL-1.1",
+                "Interface typeface by Rasmus Andersson.",
+            ),
+            (
+                "JetBrains Mono",
+                "OFL-1.1",
+                "Monospace for addresses and code.",
+            ),
+            ("Lucide", "ISC", "Icon set used across the app."),
+        ],
+    ),
+    (
+        "DATA SOURCES",
+        &[
+            (
+                "MaxMind GeoLite2",
+                "GeoLite2 EULA",
+                "City, ASN and country databases.",
+            ),
+            (
+                "world-atlas",
+                "ISC",
+                "TopoJSON land outlines for the globe.",
+            ),
+            (
+                "Natural Earth",
+                "Public domain",
+                "Coastlines behind world-atlas.",
+            ),
+        ],
+    ),
+];
+
+pub const ACK_NOTE: &str = "This product includes GeoLite2 data created by MaxMind, available from maxmind.com. Globe topology derived from Natural Earth public-domain datasets.";
+
+/// `(version, date, title, [(tag, text)])`. Only real releases.
+pub type Release = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
+pub const RELEASES: [Release; 1] = [(
+    "0.1.0",
+    "Dec 8, 2026",
+    "Project start",
+    &[(
+        "NEW",
+        "Site shell: header, tool sidebar, search, keyboard shortcuts, settings and documentation.",
+    )],
+)];
+
+/// `(icon, title, text, colour)`.
+pub const PRIVACY_TLDR: [(&str, &str, &str, &str); 4] = [
+    (
+        "i-eyeoff",
+        "No IP logging",
+        "Addresses are processed in memory and discarded after the response.",
+        "var(--blue)",
+    ),
+    (
+        "icon-shield",
+        "No trackers",
+        "No analytics or ad scripts. Outside services are contacted only by tools you run.",
+        "var(--green-text)",
+    ),
+    (
+        "i-layers",
+        "Local by default",
+        "Snapshots and settings live in your browser.",
+        "var(--blue)",
+    ),
+    (
+        "i-ban",
+        "Never sold",
+        "We do not sell, rent or share any data.",
+        "var(--red)",
+    ),
+];
+
+/// `(heading, body)`.
+pub const PRIVACY_SECTIONS: [(&str, &str); 7] = [
+    (
+        "What we process",
+        "Your IP address and standard request headers, only to answer the request you made. Diagnostic tools may also process data you type in (a domain, MAC or list of IPs).",
+    ),
+    (
+        "What we store",
+        "Nothing tied to you. Servers keep aggregate counters (requests per minute, error rates) with no IPs.",
+    ),
+    (
+        "Third parties",
+        "The site is served by GitHub Pages through Cloudflare. Some tools contact outside services only when you run them: the WebRTC test uses Cloudflare STUN, the latency test uses AWS regional endpoints, the blocklist check queries DNSBL operators, Whois queries RDAP and WHOIS servers, and DNS tools query DNS-over-HTTPS resolvers.",
+    ),
+    (
+        "Your browser",
+        "Settings and snapshot history are saved in localStorage on your device. Clear them anytime in Settings → Data & Reset.",
+    ),
+    (
+        "Cookies",
+        "None. Theme and preferences use localStorage, which is never sent to the server.",
+    ),
+    (
+        "Your rights",
+        "Under GDPR and CCPA you can contact us about your data at contact@riteshrana.engineer.",
+    ),
+    (
+        "Changes",
+        "Material changes are announced in the Changelog at least 14 days before they take effect.",
+    ),
+];
+
+pub const PRIVACY_EFFECTIVE: &str =
+    "Effective December 8, 2026 · Plain-language summary first, details below.";
+
+/// `(group, [(keys, description)])`.
+pub type KeyGroup = (
+    &'static str,
+    &'static [(&'static [&'static str], &'static str)],
+);
+
+pub const KEY_GROUPS: [KeyGroup; 3] = [
+    (
+        "NAVIGATION",
+        &[
+            (&["g", "h"], "Go to home"),
+            (&["g", "d"], "Go to all tools"),
+            (&["g", "n"], "Snapshot history"),
+            (&["g", "o"], "Open docs"),
+            (&["g", "s"], "Open settings"),
+            (&["?"], "Show this page"),
+        ],
+    ),
+    (
+        "ACTIONS",
+        &[
+            (&["/"], "Search tools and docs"),
+            (&["r"], "Create diagnostic report"),
+            (&["b"], "Blur or show IP addresses"),
+            (&["t"], "Cycle theme: light, night, system"),
+        ],
+    ),
+    (
+        "IN DIALOGS",
+        &[
+            (&["Esc"], "Close dialog or search"),
+            (&["Enter"], "Open first search result"),
+        ],
+    ),
+];
+
+/// Overview cards: `(icon, title, text, call to action, target doc or "" for the dashboard)`.
+pub const WAYS: [(&str, &str, &str, &str, &str); 3] = [
+    (
+        "i-grid",
+        "Web dashboard",
+        "Interactive tools, the 3D globe and visual reports in your browser.",
+        "Open dashboard",
+        "",
+    ),
+    (
+        "icon-terminal",
+        "Command line",
+        "One-line curl commands that return plain text. No install.",
+        "CLI Quickstart",
+        "CLI Quickstart",
+    ),
+    (
+        "i-code",
+        "JSON API",
+        "Structured endpoints for every tool. Free, no sign-up.",
+        "API Reference",
+        "API Reference",
+    ),
+];
+
+/// CLI steps: `(title, text, command, output)`.
+pub const CLI_STEPS: [(&str, &str, &str, &str); 6] = [
+    (
+        "Get your IP",
+        "The bare domain returns only your address, perfect for scripts.",
+        "curl whatsmyip.riteshrana.engineer",
+        "203.0.113.142",
+    ),
+    (
+        "Force IPv4 or IPv6",
+        "Use curl’s -4 / -6 flags, or the dedicated subdomains.",
+        "curl -6 whatsmyip.riteshrana.engineer",
+        "2606:4700:4700::1111",
+    ),
+    (
+        "Full JSON telemetry",
+        "Pipe into jq to pick fields.",
+        "curl -s whatsmyip.riteshrana.engineer/api/ip | jq .asn",
+        "\"AS13335 (Cloudflare)\"",
+    ),
+    (
+        "Run a tool",
+        "Every tool has an endpoint. Hosts, domains and ASNs go in the path.",
+        "curl whatsmyip.riteshrana.engineer/api/mtr/riteshrana.engineer",
+        "",
+    ),
+    (
+        "Batch lookups",
+        "POST a file of IPs, one per line (up to 50).",
+        "curl -X POST -d @ips.txt whatsmyip.riteshrana.engineer/api/bulk",
+        "",
+    ),
+    (
+        "Add a shell alias",
+        "Put this in ~/.bashrc or ~/.zshrc.",
+        "alias myip='curl -s whatsmyip.riteshrana.engineer'",
+        "",
+    ),
+];
+
+/// `(option, default, effect)`.
+pub const CLI_FLAGS: [(&str, &str, &str); 5] = [
+    ("-4 / -6", "auto", "Force IPv4 or IPv6 transport"),
+    (
+        "Accept: application/json",
+        "text/plain",
+        "Return JSON from any endpoint",
+    ),
+    (
+        "?format=yaml",
+        "json",
+        "Alternative output format on /api routes",
+    ),
+    ("?fields=ip,asn", "all", "Limit JSON keys"),
+    (
+        "-H \"X-No-Color: 1\"",
+        "color on TTY",
+        "Disable ANSI colours in text output",
+    ),
+];

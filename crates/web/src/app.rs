@@ -8,6 +8,7 @@
 use crate::components::header::{Header, HeaderStatus, NavKey};
 use crate::components::search::PendingInput;
 use crate::pages::dashboard::{Dashboard, DrawerCtx, NotAvailable};
+use crate::pages::docs::DocsPage;
 use crate::pages::settings::SettingsPage;
 use crate::{router, shortcuts, theme};
 use leptos::prelude::*;
@@ -47,7 +48,7 @@ pub fn App() -> impl IntoView {
         Route::Tool(name) => view! { <Dashboard tool=Some(name) /> }.into_any(),
         Route::Home => view! { <main class="page"><NotAvailable title="Home" /></main> }.into_any(),
         Route::Settings(p) => view! { <SettingsPage section=p /> }.into_any(),
-        Route::Docs(p) => view! { <main class="page"><NotAvailable title=p /></main> }.into_any(),
+        Route::Docs(p) => view! { <DocsPage page=p /> }.into_any(),
         Route::NotFound(p) => {
             view! { <main class="page"><NotAvailable title=p /></main> }.into_any()
         }
