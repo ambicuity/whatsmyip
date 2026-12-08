@@ -1,0 +1,44 @@
+// Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+// Version: 0.1.0 · Updated: 2026-12-08
+// Copyright © 2026 Ritesh Rana. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Health, unknown paths and CORS.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+use axum::http::StatusCode;
+use common::{get, json, state};
+
+#[tokio::test]
+async fn health_reports_ok_and_version() {
+    let (status, _, body) = get(state(), "/api/health", &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    let v = json(&body);
+    assert_eq!(v["status"], "ok");
+    assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
+    assert!(v["uptime_s"].is_u64());
+    assert!(v["geoip"].is_object());
+}
+
+#[tokio::test]
+async fn unknown_path_is_uniform_not_found() {
+    let (status, _, body) = get(state(), "/api/nope", &[]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let v = json(&body);
+    assert_eq!(v["error"]["code"], "not_found");
+    assert!(
+        v["error"]["message"]
+            .as_str()
+            .is_some_and(|m| !m.is_empty())
+    );
+}
+
+#[tokio::test]
+async fn every_response_allows_any_origin() {
+    for path in ["/api/health", "/api/nope"] {
+        let (_, headers, _) = get(state(), path, &[("Origin", "https://example.org")]).await;
+        assert_eq!(headers["access-control-allow-origin"], "*", "{path}");
+    }
+}
