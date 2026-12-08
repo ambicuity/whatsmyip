@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -10,69 +10,11 @@ mod bottom;
 mod controls;
 mod identity;
 
+use crate::components::fit;
 use crate::components::globe::{Globe, GlobeVariant};
 use crate::theme::use_theme;
 use crate::visitor::{Load, use_results, use_visitor};
 use leptos::prelude::*;
-use std::time::Duration;
-
-/// Below this width the design stacks the cards under a shorter globe.
-const NARROW_PX: f64 = 900.0;
-/// Height of the sticky header.
-const HEADER_PX: f64 = 64.0;
-/// Smallest zoom the design's fit allows.
-const MIN_ZOOM: f64 = 0.45;
-
-fn css_px(v: f64) -> String {
-    format!("{v}px")
-}
-
-/// Scales the card grid down so it fits the window, as the design's `fitHome` does.
-fn fit(grid: &web_sys::HtmlElement) {
-    let Some(win) = web_sys::window() else { return };
-    let style = grid.style();
-    let size = |v: Result<wasm_bindgen::JsValue, _>| v.ok().and_then(|v| v.as_f64());
-    let (Some(w), Some(h)) = (size(win.inner_width()), size(win.inner_height())) else {
-        return;
-    };
-    if w < NARROW_PX {
-        let _ = style.remove_property("zoom");
-        let _ = style.remove_property("height");
-        return;
-    }
-    let avail = h - HEADER_PX;
-    let mut zoom = 1.0;
-    let _ = style.set_property("zoom", "1");
-    let _ = style.set_property("height", &css_px(avail));
-    for _ in 0..6 {
-        let need = f64::from(grid.scroll_height()) * zoom;
-        if need <= avail + 1.0 {
-            break;
-        }
-        zoom = (zoom * avail / need * 0.99).max(MIN_ZOOM);
-        let _ = style.set_property("zoom", &zoom.to_string());
-        let _ = style.set_property("height", &css_px(avail / zoom));
-    }
-}
-
-/// Fits the grid after mount, after fonts settle, and on every resize.
-fn install_fit(grid: NodeRef<leptos::html::Div>) {
-    let run = move || {
-        if let Some(el) = grid.get_untracked() {
-            fit(&el);
-        }
-    };
-    Effect::new(move |_| {
-        if grid.get().is_some() {
-            run();
-            for ms in [600, 1500] {
-                set_timeout(run, Duration::from_millis(ms));
-            }
-        }
-    });
-    let handle = window_event_listener(leptos::ev::resize, move |_| run());
-    on_cleanup(move || handle.remove());
-}
 
 #[component]
 pub fn Home() -> impl IntoView {
@@ -94,7 +36,7 @@ pub fn Home() -> impl IntoView {
         })
     });
     let grid = NodeRef::<leptos::html::Div>::new();
-    install_fit(grid);
+    fit::install(grid, fit::fit_home, || ());
     view! {
         <main class="home-main">
             <div class="home-globe">

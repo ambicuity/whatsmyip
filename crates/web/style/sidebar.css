@@ -1,5 +1,5 @@
 /* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-   Version: 0.1.0 · Updated: 2026-12-08
+   Version: 0.1.1 · Updated: 2026-12-08
    Copyright © 2026 Ritesh Rana. All rights reserved.
    SPDX-License-Identifier: AGPL-3.0-or-later */
 
@@ -8,6 +8,7 @@
 .dash{flex:1;display:grid;grid-template-columns:240px minmax(0,1fr)}
 .dash-aside{overflow:auto;background:var(--sidebar);border-right:1px solid var(--border-soft);padding:14px 12px 24px;display:flex;flex-direction:column;gap:14px}
 .dash-main{padding:20px 24px 16px;min-width:0}
+.dash-fit{transform-origin:top left}
 .dash-scrim{position:fixed;inset:64px 0 0 0;z-index:39;background:rgba(0,0,0,.55)}
 .side-group{display:flex;align-items:center;gap:6px;min-height:26px;padding:0 6px;border:0;background:transparent;color:var(--text-2);font-size:11.5px;font-weight:500;letter-spacing:.03em;white-space:nowrap;cursor:pointer;text-align:left}
 .side-group[aria-expanded="false"] svg{transform:rotate(-90deg)}

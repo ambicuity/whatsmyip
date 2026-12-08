@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -18,7 +18,7 @@ use web_sys::CanvasRenderingContext2d;
 static LAND_MASK: &[u8] = include_bytes!("../../../assets/land-110m.mask");
 /// Points per route arc.
 const ARC_STEPS: usize = 60;
-/// Seed of the decorative city glow (globe.js used `Math.random`).
+/// Seed of the decorative city glow, so every visit draws the same lights.
 const GLOW_SEED: u64 = 11;
 thread_local! {
     static MASK: OnceCell<Option<Rc<LandMask>>> = const { OnceCell::new() };

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -105,12 +105,8 @@ pub fn ControlsCard() -> impl IntoView {
     });
     let origin_label = Signal::derive(move || {
         info.with(|l| match l {
-            Load::Ready(i) => i
-                .city
-                .clone()
-                .or_else(|| i.country_code.clone())
-                .unwrap_or_default()
-                .to_uppercase(),
+            // A short code, as the design's "SFO": the panel has no room for a city name.
+            Load::Ready(i) => i.country_code.clone().unwrap_or_default().to_uppercase(),
             _ => String::new(),
         })
     });

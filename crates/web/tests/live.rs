@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -482,4 +482,51 @@ async fn tool_loading_shows_tool_name_and_real_step() {
     assert!(text(&host_el).contains("Measuring download…"));
     drop(handle);
     host_el.remove();
+}
+
+#[wasm_bindgen_test]
+fn fit_tool_scales_tall_content_on_wide_windows() {
+    let el = host("height:5000px");
+    web::components::fit::fit_tool(&el);
+    let zoom = el.style().get_property_value("zoom").unwrap();
+    let wide = web_sys::window()
+        .unwrap()
+        .inner_width()
+        .unwrap()
+        .as_f64()
+        .unwrap()
+        >= 900.0;
+    if wide {
+        let z: f64 = zoom.parse().unwrap();
+        assert!((0.55..1.0).contains(&z), "zoom {z}");
+    } else {
+        assert!(zoom.is_empty(), "narrow windows are not scaled: {zoom}");
+    }
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+fn fit_home_shrinks_like_the_design() {
+    let grid = host("display:grid;padding-bottom:22px;box-sizing:border-box");
+    let card: web_sys::HtmlElement = doc().create_element("div").unwrap().unchecked_into();
+    card.set_attribute("style", "height:100px").unwrap();
+    grid.append_child(&card).unwrap();
+    web::components::fit::fit_home(&grid);
+    let zoom = grid.style().get_property_value("zoom").unwrap();
+    let wide = web_sys::window()
+        .unwrap()
+        .inner_width()
+        .unwrap()
+        .as_f64()
+        .unwrap()
+        >= 900.0;
+    if wide {
+        // The design counts the space under the lowest card on top of the full height,
+        // so even a short grid settles below 1.
+        let z: f64 = zoom.parse().unwrap();
+        assert!((0.45..1.0).contains(&z), "zoom {z}");
+    } else {
+        assert!(zoom.is_empty(), "{zoom}");
+    }
+    grid.remove();
 }

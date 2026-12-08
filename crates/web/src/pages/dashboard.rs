@@ -1,10 +1,11 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Dashboard frame: sidebar (a drawer below 900 px) and the selected tool.
 
+use crate::components::fit;
 use crate::components::offline::Online;
 use crate::components::search::PendingInput;
 use crate::components::sidebar::Sidebar;
@@ -12,6 +13,7 @@ use crate::pages::ip_info::IpInfoView;
 use crate::pages::status::{StatusKind, StatusPage};
 use crate::router::navigate;
 use crate::storage;
+use crate::visitor::{use_results, use_visitor};
 use leptos::prelude::*;
 use shared::catalogue::TOOL_GROUPS;
 use shared::route::Route;
@@ -65,6 +67,17 @@ pub fn Dashboard(
         drawer.set(false);
         navigate(&Route::Tool(name));
     });
+    let fit_node = NodeRef::<leptos::html::Div>::new();
+    let (visitor, results) = (use_visitor(), use_results());
+    fit::install(fit_node, fit::fit_tool, move || {
+        current.track();
+        online.track();
+        visitor.info.track();
+        results.speed.track();
+        results.leak.track();
+        results.latency.track();
+        results.security.track();
+    });
     view! {
         <div class="dash">
             <Show when=move || drawer.get()>
@@ -80,11 +93,13 @@ pub fn Dashboard(
                     pending.get().filter(|(t, _)| Some(t) == tool.as_ref()).map(|(_, input)| input)
                 }
             >
+                <div class="dash-fit" node_ref=fit_node>
                 {move || match (online.get(), not_found.clone()) {
                     (false, _) => view! { <StatusPage kind=StatusKind::Offline /> }.into_any(),
                     (true, Some(path)) => view! { <StatusPage kind=StatusKind::NotFound(path) /> }.into_any(),
                     (true, None) => tool_view(current),
                 }}
+                </div>
             </main>
         </div>
     }
