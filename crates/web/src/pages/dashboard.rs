@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -9,6 +9,7 @@ use crate::components::fit;
 use crate::components::offline::Online;
 use crate::components::search::PendingInput;
 use crate::components::sidebar::Sidebar;
+use crate::pages::calc::{self, CalcPage};
 use crate::pages::ip_info::IpInfoView;
 use crate::pages::status::{StatusKind, StatusPage};
 use crate::router::navigate;
@@ -37,15 +38,29 @@ pub fn NotAvailable(#[prop(into)] title: Signal<String>) -> impl IntoView {
 }
 
 /// The selected tool's page; tools not built yet say so.
+/// Which page serves a tool; several tools share one page, as the design's `PAGE` map does.
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    IpInfo,
+    Calc,
+    Other,
+}
+
+fn page_of(tool: &str) -> Page {
+    match tool {
+        DEFAULT_TOOL => Page::IpInfo,
+        calc::CALC | calc::BULK => Page::Calc,
+        _ => Page::Other,
+    }
+}
+
 fn tool_view(current: Signal<Option<String>>) -> AnyView {
-    let ip_info = Memo::new(move |_| current.with(|t| t.as_deref() == Some(DEFAULT_TOOL)));
-    (move || {
-        if ip_info.get() {
-            view! { <IpInfoView /> }.into_any()
-        } else {
-            let title = Signal::derive(move || current.get().unwrap_or_default());
-            view! { <NotAvailable title=title /> }.into_any()
-        }
+    let page = Memo::new(move |_| current.with(|t| page_of(t.as_deref().unwrap_or_default())));
+    let name = Signal::derive(move || current.get().unwrap_or_default());
+    (move || match page.get() {
+        Page::IpInfo => view! { <IpInfoView /> }.into_any(),
+        Page::Calc => view! { <CalcPage tool=name /> }.into_any(),
+        Page::Other => view! { <NotAvailable title=name /> }.into_any(),
     })
     .into_any()
 }

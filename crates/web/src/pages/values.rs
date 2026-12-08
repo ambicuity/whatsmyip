@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -72,6 +72,19 @@ pub fn open_tool(name: &str, input: Option<String>) {
     navigate(&Route::Tool(name.to_string()));
 }
 
+/// `16777214` → `16,777,214`.
+pub fn thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Mbps with no decimals from 100 up, one below.
 pub fn mbps(v: f64) -> String {
     if v >= 100.0 {
@@ -101,6 +114,14 @@ pub fn webrtc_text(leak: Option<&LeakResult>) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn thousands_groups_digits() {
+        assert_eq!(super::thousands(0), "0");
+        assert_eq!(super::thousands(254), "254");
+        assert_eq!(super::thousands(16_777_214), "16,777,214");
+        assert_eq!(super::thousands(4_294_967_294), "4,294,967,294");
+    }
+
     use super::*;
 
     fn leak(webrtc: bool, dns: Option<usize>) -> LeakResult {

@@ -9,12 +9,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use leptos::prelude::*;
+use shared::api::{BulkItem, IpInfo};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::*;
 use web::components::charts::{Spark, SparkVariant};
 use web::components::search::PendingInput;
 use web::net::{self, NetError};
+use web::pages::calc::{BulkCard, BulkState, CalcPage, rows as calc_rows};
 use web::pages::values::pending_for;
+use web::visitor::{Load, VisitorCtx};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
@@ -99,4 +102,180 @@ fn pending_input_is_consumed_once() {
         Some("02:00:00:00:00:01")
     );
     assert_eq!(pending_for("MAC Lookup"), None, "taken once");
+}
+
+fn london_visitor() -> VisitorCtx {
+    VisitorCtx {
+        info: RwSignal::new(Load::Ready(IpInfo::new("81.2.69.142".into()))),
+        latency_ms: RwSignal::new(None),
+    }
+}
+
+/// Mounts a page with a visitor and an optional search input; returns host and handle.
+fn mount_page(
+    pending: Option<(&str, &str)>,
+    page: impl FnOnce() -> AnyView + 'static,
+) -> (web_sys::HtmlElement, impl Drop) {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host("width:1280px;position:relative");
+    let pending = pending.map(|(t, i)| (t.to_string(), i.to_string()));
+    let handle = leptos::mount::mount_to(el.clone(), move || {
+        provide_context(PendingInput(RwSignal::new(pending)));
+        provide_context(london_visitor());
+        page()
+    });
+    (el, handle)
+}
+
+fn text(el: &web_sys::HtmlElement) -> String {
+    el.text_content().unwrap_or_default()
+}
+
+fn input_value(el: &web_sys::HtmlElement, sel: &str) -> String {
+    let i: web_sys::HtmlInputElement = el.query_selector(sel).unwrap().unwrap().unchecked_into();
+    i.value()
+}
+
+fn type_into(el: &web_sys::HtmlElement, sel: &str, value: &str) {
+    let i: web_sys::HtmlInputElement = el.query_selector(sel).unwrap().unwrap().unchecked_into();
+    i.set_value(value);
+    i.dispatch_event(&web_sys::Event::new("input").unwrap())
+        .unwrap();
+}
+
+fn calc_page(tool: &'static str) -> impl FnOnce() -> AnyView {
+    move || view! { <CalcPage tool=tool.to_string() /> }.into_any()
+}
+
+#[wasm_bindgen_test]
+async fn calc_uses_visitor_ipv4_and_design_maths() {
+    let (el, _h) = mount_page(None, calc_page("IP Calculator"));
+    tick(30).await;
+    assert_eq!(input_value(&el, ".cb-input"), "81.2.69.142");
+    let t = text(&el);
+    for want in [
+        "255.255.255.0",
+        "81.2.69.0",
+        "81.2.69.255",
+        "254 (Class A)",
+        "0.0.0.255",
+    ] {
+        assert!(t.contains(want), "{want} in {t}");
+    }
+    assert!(
+        el.query_selector("[data-part=calc].active")
+            .unwrap()
+            .is_some()
+    );
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn calc_invalid_ip_shows_invalid_tile() {
+    let (el, _h) = mount_page(None, calc_page("IP Calculator"));
+    tick(30).await;
+    type_into(&el, ".cb-input", "300.1.1.1");
+    tick(10).await;
+    assert!(text(&el).contains("Enter a valid IPv4 address"));
+    assert!(el.query_selector(".cb-input.invalid").unwrap().is_some());
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn calc_pending_input_sets_prefix() {
+    let (el, _h) = mount_page(
+        Some(("IP Calculator", "10.0.0.0/8")),
+        calc_page("IP Calculator"),
+    );
+    tick(30).await;
+    assert_eq!(
+        input_value(&el, ".cb-input"),
+        "10.0.0.0",
+        "search input beats the visitor's IP"
+    );
+    assert!(text(&el).contains("16,777,214 (Class A)"));
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn bulk_empty_state_and_count() {
+    let (el, _h) = mount_page(None, calc_page("Bulk IP Lookup"));
+    tick(30).await;
+    let t = text(&el);
+    assert!(
+        t.contains("No results yet. Paste IPs and analyze the batch."),
+        "{t}"
+    );
+    assert!(t.contains("Analyze Batch (0 IPs detected)"));
+    let area: web_sys::HtmlTextAreaElement = el
+        .query_selector(".cb-batch")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    area.set_value("1.1.1.1, 8.8.8.8");
+    area.dispatch_event(&web_sys::Event::new("input").unwrap())
+        .unwrap();
+    tick(10).await;
+    assert!(text(&el).contains("Analyze Batch (2 IPs detected)"));
+    assert!(
+        el.query_selector("[data-part=bulk].active")
+            .unwrap()
+            .is_some()
+    );
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn bulk_table_renders_preset_rows() {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host("width:1280px;position:relative");
+    let _h = leptos::mount::mount_to(el.clone(), || {
+        let state = BulkState::default();
+        state.rows.set(calc_rows(vec![
+            BulkItem {
+                ip: "81.2.69.142".into(),
+                country: Some("GB".into()),
+                asn: Some("AS20712 (Andrews & Arnold Ltd)".into()),
+                location: Some("London, England, United Kingdom".into()),
+                error: None,
+                org: Some("Andrews & Arnold Ltd".into()),
+                network: Some("81.2.69.128/26".into()),
+            },
+            BulkItem::failed("nope".into(), "Not a valid IP address".into()),
+        ]));
+        view! { <BulkCard state=state active=false /> }
+    });
+    tick(20).await;
+    let t = text(&el);
+    for want in [
+        "GB",
+        "London, England",
+        "AS20712",
+        "Andrews & Arnold Ltd",
+        "81.2.69.128/26",
+        "Not a valid IP address",
+        "✓",
+        "!",
+    ] {
+        assert!(t.contains(want), "{want} in {t}");
+    }
+    assert!(!t.contains("No results yet"));
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn calc_page_never_shows_design_samples() {
+    let (el, _h) = mount_page(None, calc_page("Bulk IP Lookup"));
+    tick(30).await;
+    let t = text(&el);
+    for sample in [
+        "203.0.113.142",
+        "Mountain View",
+        "Cloudflare",
+        "CleanBrowsing",
+        "Zürich",
+    ] {
+        assert!(!t.contains(sample), "{sample}");
+    }
+    el.remove();
 }
