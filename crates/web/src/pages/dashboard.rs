@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,6 +8,7 @@
 use crate::components::offline::Online;
 use crate::components::search::PendingInput;
 use crate::components::sidebar::Sidebar;
+use crate::pages::ip_info::IpInfoView;
 use crate::pages::status::{StatusKind, StatusPage};
 use crate::router::navigate;
 use crate::storage;
@@ -31,6 +32,20 @@ pub fn NotAvailable(#[prop(into)] title: Signal<String>) -> impl IntoView {
             <p>"This tool is being built."</p>
         </section>
     }
+}
+
+/// The selected tool's page; tools not built yet say so.
+fn tool_view(current: Signal<Option<String>>) -> AnyView {
+    let ip_info = Memo::new(move |_| current.with(|t| t.as_deref() == Some(DEFAULT_TOOL)));
+    (move || {
+        if ip_info.get() {
+            view! { <IpInfoView /> }.into_any()
+        } else {
+            let title = Signal::derive(move || current.get().unwrap_or_default());
+            view! { <NotAvailable title=title /> }.into_any()
+        }
+    })
+    .into_any()
 }
 
 #[component]
@@ -68,10 +83,7 @@ pub fn Dashboard(
                 {move || match (online.get(), not_found.clone()) {
                     (false, _) => view! { <StatusPage kind=StatusKind::Offline /> }.into_any(),
                     (true, Some(path)) => view! { <StatusPage kind=StatusKind::NotFound(path) /> }.into_any(),
-                    (true, None) => {
-                        let title = Signal::derive(move || current.get().unwrap_or_default());
-                        view! { <NotAvailable title=title /> }.into_any()
-                    }
+                    (true, None) => tool_view(current),
                 }}
             </main>
         </div>

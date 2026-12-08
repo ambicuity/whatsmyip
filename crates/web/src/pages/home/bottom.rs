@@ -5,40 +5,11 @@
 
 //! Bottom row of Home: last speed test, leak checks and the CLI command.
 
-use super::{NA, copy_flash};
 use crate::components::charts::{Spark, SparkVariant};
 use crate::components::icon::Icon;
+use crate::pages::values::{CLI, NA, copy_flash, dns_text, mbps, webrtc_text};
 use crate::visitor::{Load, use_results, use_visitor};
 use leptos::prelude::*;
-use shared::results::LeakResult;
-
-/// The command shown in CLI QUICK ACCESS.
-const CLI: &str = "curl whatsmyip.riteshrana.engineer";
-
-/// Mbps with no decimals above 100, one below, as tools report it.
-pub(crate) fn mbps(v: f64) -> String {
-    if v >= 100.0 {
-        format!("{v:.0} Mbps")
-    } else {
-        format!("{v:.1} Mbps")
-    }
-}
-
-pub(crate) fn dns_text(leak: Option<&LeakResult>) -> &'static str {
-    match leak.and_then(|l| l.dns_leaks) {
-        None => NA,
-        Some(0) => "Safe",
-        Some(_) => "Leaking",
-    }
-}
-
-pub(crate) fn webrtc_text(leak: Option<&LeakResult>) -> &'static str {
-    match leak.map(|l| l.webrtc_leak) {
-        None => NA,
-        Some(false) => "Secure",
-        Some(true) => "Leaking",
-    }
-}
 
 fn check_row(label: &'static str, value: Signal<&'static str>) -> impl IntoView {
     let good = move || matches!(value.get(), "Safe" | "Secure" | "Not detected");
@@ -127,36 +98,5 @@ pub fn BottomRow() -> impl IntoView {
             {leaks_card()}
             {cli_card()}
         </div>
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn leak(webrtc: bool, dns: Option<usize>) -> LeakResult {
-        LeakResult {
-            webrtc_leak: webrtc,
-            local_ip: None,
-            dns_servers: None,
-            dns_leaks: dns,
-        }
-    }
-
-    #[test]
-    fn leak_texts_only_from_results() {
-        assert_eq!(dns_text(None), NA);
-        assert_eq!(webrtc_text(None), NA);
-        assert_eq!(dns_text(Some(&leak(false, None))), NA);
-        assert_eq!(dns_text(Some(&leak(false, Some(0)))), "Safe");
-        assert_eq!(dns_text(Some(&leak(false, Some(2)))), "Leaking");
-        assert_eq!(webrtc_text(Some(&leak(false, None))), "Secure");
-        assert_eq!(webrtc_text(Some(&leak(true, None))), "Leaking");
-    }
-
-    #[test]
-    fn mbps_rounds_like_tools() {
-        assert_eq!(mbps(942.4), "942 Mbps");
-        assert_eq!(mbps(48.26), "48.3 Mbps");
     }
 }

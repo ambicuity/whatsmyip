@@ -5,8 +5,8 @@
 
 //! The "YOUR PUBLIC IDENTIFIER" card: address, network and place of this visitor.
 
-use super::{NA, copy_flash, field, open_tool};
 use crate::components::icon::Icon;
+use crate::pages::values::{LOOKING, NA, copy_flash, field, open_tool};
 use crate::router::navigate;
 use crate::visitor::{self, Load, VisitorCtx, timezone_label, use_visitor};
 use leptos::prelude::*;
@@ -115,7 +115,7 @@ fn network_block(ctx: VisitorCtx) -> impl IntoView {
         info.with(|l| matches!(l, Load::Loading)),
         ctx.latency_ms.get(),
     ) {
-        (true, _) => super::LOOKING.to_string(),
+        (true, _) => LOOKING.to_string(),
         (false, Some(ms)) => format!("{}ms", ms.round()),
         (false, None) => NA.to_string(),
     };

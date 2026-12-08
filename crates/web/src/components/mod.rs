@@ -14,3 +14,4 @@ pub mod icon;
 pub mod offline;
 pub mod search;
 pub mod sidebar;
+pub mod tool_loading;

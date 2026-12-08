@@ -1,0 +1,129 @@
+// Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+// Version: 0.1.0 · Updated: 2026-12-08
+// Copyright © 2026 Ritesh Rana. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! How live values read on Home and Your IP Info: measured values, "Looking up…" while
+//! loading, and "not available" for anything not measured in this visit.
+
+use crate::components::search::PendingInput;
+use crate::router::navigate;
+use crate::storage;
+use crate::visitor::Load;
+use leptos::prelude::*;
+use shared::api::IpInfo;
+use shared::results::LeakResult;
+use shared::route::Route;
+use std::time::Duration;
+
+/// Shown for anything this visit could not measure or look up.
+pub const NA: &str = "not available";
+/// Shown while `/api/ip` is loading.
+pub const LOOKING: &str = "Looking up…";
+/// The command shown in the CLI cards.
+pub const CLI: &str = "curl whatsmyip.riteshrana.engineer";
+/// How long a copy button reads COPIED, as in the design.
+const COPIED_MS: u64 = 1500;
+
+/// The text for one field of the visitor's data.
+pub fn field(info: &Load<IpInfo>, pick: impl Fn(&IpInfo) -> Option<String>) -> String {
+    match info {
+        Load::Loading => LOOKING.to_string(),
+        Load::Ready(i) => pick(i).unwrap_or_else(|| NA.to_string()),
+        Load::Failed(_) => NA.to_string(),
+    }
+}
+
+/// Copies `text` and marks `key` as copied for a moment.
+pub fn copy_flash(text: &str, key: &'static str, copied: RwSignal<Option<&'static str>>) {
+    if let Some(w) = web_sys::window() {
+        // Not awaited: the label changes at once and resets itself.
+        let _pending = w.navigator().clipboard().write_text(text);
+    }
+    copied.set(Some(key));
+    set_timeout(
+        move || {
+            if copied.get_untracked() == Some(key) {
+                copied.set(None);
+            }
+        },
+        Duration::from_millis(COPIED_MS),
+    );
+}
+
+/// Opens a tool, handing it `input` when given.
+pub fn open_tool(name: &str, input: Option<String>) {
+    if let Some(pending) = use_context::<PendingInput>() {
+        pending.0.set(input.map(|i| (name.to_string(), i)));
+    }
+    storage::set_last_tool(name);
+    navigate(&Route::Tool(name.to_string()));
+}
+
+/// Mbps with no decimals from 100 up, one below.
+pub fn mbps(v: f64) -> String {
+    if v >= 100.0 {
+        format!("{v:.0} Mbps")
+    } else {
+        format!("{v:.1} Mbps")
+    }
+}
+
+/// DNS leak result: `Safe`, `Leaking`, or not available before the test ran.
+pub fn dns_text(leak: Option<&LeakResult>) -> &'static str {
+    match leak.and_then(|l| l.dns_leaks) {
+        None => NA,
+        Some(0) => "Safe",
+        Some(_) => "Leaking",
+    }
+}
+
+/// WebRTC result: `Secure`, `Leaking`, or not available before the test ran.
+pub fn webrtc_text(leak: Option<&LeakResult>) -> &'static str {
+    match leak.map(|l| l.webrtc_leak) {
+        None => NA,
+        Some(false) => "Secure",
+        Some(true) => "Leaking",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn leak(webrtc: bool, dns: Option<usize>) -> LeakResult {
+        LeakResult {
+            webrtc_leak: webrtc,
+            local_ip: None,
+            dns_servers: None,
+            dns_leaks: dns,
+        }
+    }
+
+    #[test]
+    fn field_reads_loading_ready_and_failed() {
+        let ip = |i: &IpInfo| Some(i.ip.clone());
+        assert_eq!(field(&Load::Loading, ip), LOOKING);
+        assert_eq!(field(&Load::Failed("x".into()), ip), NA);
+        let ready = Load::Ready(IpInfo::new("198.51.100.7".into()));
+        assert_eq!(field(&ready, ip), "198.51.100.7");
+        assert_eq!(field(&ready, |i| i.city.clone()), NA);
+    }
+
+    #[test]
+    fn leak_texts_only_from_results() {
+        assert_eq!(dns_text(None), NA);
+        assert_eq!(webrtc_text(None), NA);
+        assert_eq!(dns_text(Some(&leak(false, None))), NA);
+        assert_eq!(dns_text(Some(&leak(false, Some(0)))), "Safe");
+        assert_eq!(dns_text(Some(&leak(false, Some(2)))), "Leaking");
+        assert_eq!(webrtc_text(Some(&leak(false, None))), "Secure");
+        assert_eq!(webrtc_text(Some(&leak(true, None))), "Leaking");
+    }
+
+    #[test]
+    fn mbps_rounds_like_tools() {
+        assert_eq!(mbps(942.4), "942 Mbps");
+        assert_eq!(mbps(48.26), "48.3 Mbps");
+    }
+}

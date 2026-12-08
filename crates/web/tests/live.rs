@@ -15,8 +15,10 @@ use wasm_bindgen_test::*;
 use web::components::charts::{ArcViz, FlatMap, Spark, SparkVariant};
 use web::components::globe::{Globe, GlobeVariant};
 use web::components::search::PendingInput;
+use web::components::tool_loading::ToolLoading;
 use web::net::{self, NetError};
 use web::pages::home::Home;
+use web::pages::ip_info::IpInfoView;
 use web::visitor::{self, Load, VisitorCtx};
 use web::{router, storage, theme};
 
@@ -248,6 +250,11 @@ fn london() -> IpInfo {
 
 /// Mounts the home page with a visitor context that never fetches.
 fn mount_home(info: Load<IpInfo>) -> (web_sys::HtmlElement, impl Drop) {
+    mount_live(info, || view! { <Home /> }.into_any())
+}
+
+/// Mounts `page` under the contexts the app provides, with a visitor that never fetches.
+fn mount_live(info: Load<IpInfo>, page: fn() -> AnyView) -> (web_sys::HtmlElement, impl Drop) {
     let _ = any_spawner::Executor::init_wasm_bindgen();
     let el = host("width:1280px;height:800px;position:relative");
     let handle = leptos::mount::mount_to(el.clone(), move || {
@@ -259,7 +266,7 @@ fn mount_home(info: Load<IpInfo>) -> (web_sys::HtmlElement, impl Drop) {
             latency_ms: RwSignal::new(Some(8.4)),
         });
         visitor::provide_results();
-        view! { <Home /> }
+        page()
     });
     (el, handle)
 }
@@ -369,4 +376,110 @@ async fn home_never_shows_design_samples() {
         assert!(!t.contains(sample), "design sample {sample:?} shown");
     }
     el.remove();
+}
+
+fn part(el: &web_sys::HtmlElement, name: &str) -> String {
+    el.query_selector(&format!("[data-part={name}]"))
+        .unwrap()
+        .unwrap_or_else(|| panic!("no data-part={name}"))
+        .text_content()
+        .unwrap_or_default()
+}
+
+#[wasm_bindgen_test]
+async fn ip_info_summary_bar_live_values() {
+    let (el, _h) = mount_live(Load::Ready(london()), || {
+        view! { <IpInfoView /> }.into_any()
+    });
+    tick(30).await;
+    let bar = part(&el, "summary");
+    for want in [
+        "AS64500 (Example Net)",
+        "London, England, United Kingdom",
+        "Latency: 8ms",
+        "WebRTC: not available",
+        "DNS: not available",
+    ] {
+        assert!(bar.contains(want), "missing {want:?} in {bar}");
+    }
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn ip_info_cards_not_available_until_run() {
+    let (el, _h) = mount_live(Load::Ready(london()), || {
+        view! { <IpInfoView /> }.into_any()
+    });
+    tick(30).await;
+    let speed = part(&el, "speed");
+    for want in [
+        "Download:not available",
+        "Upload:not available",
+        "Ping:not available",
+    ] {
+        assert!(speed.contains(want), "missing {want:?} in {speed}");
+    }
+    let leak = part(&el, "leak");
+    for want in [
+        "Local IP:not available",
+        "WebRTC:not available",
+        "DNS Servers:not available",
+        "Leaks:not available",
+    ] {
+        assert!(leak.contains(want), "missing {want:?} in {leak}");
+    }
+    assert!(part(&el, "latency").contains("not available"));
+    let sec = part(&el, "security");
+    for want in [
+        "Progress:not available",
+        "Archetype:not available",
+        "Blocklists:not available",
+    ] {
+        assert!(sec.contains(want), "missing {want:?} in {sec}");
+    }
+    let t = text(&el);
+    for sample in [
+        "203.0.113.142",
+        "192.168.1.45",
+        "SFO",
+        "98%",
+        "Privacy Guarded",
+        "0/124",
+    ] {
+        assert!(!t.contains(sample), "design sample {sample:?} shown");
+    }
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn ip_info_public_ip_row_matches_visitor() {
+    let (el, _h) = mount_live(Load::Ready(london()), || {
+        view! { <IpInfoView /> }.into_any()
+    });
+    tick(30).await;
+    assert!(part(&el, "leak").contains("Public IP:198.51.100.7"));
+    assert!(part(&el, "identity").contains("198.51.100.7"));
+    assert!(part(&el, "identity").contains("not detected [IPv6]"));
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn tool_loading_shows_tool_name_and_real_step() {
+    let (el, _h) = mount_live(Load::Loading, || view! { <IpInfoView /> }.into_any());
+    tick(30).await;
+    let t = text(&el);
+    assert!(t.contains("Running Your IP Info"), "{t}");
+    assert!(t.contains("Contacting the API…"), "{t}");
+    assert!(!t.contains("SFO-Edge"), "{t}");
+    el.remove();
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let host_el = host("width:600px");
+    let handle = leptos::mount::mount_to(host_el.clone(), || {
+        view! { <ToolLoading tool="Speed Test" step="Measuring download…" /> }
+    });
+    tick(30).await;
+    assert!(text(&host_el).contains("Running Speed Test"));
+    assert!(text(&host_el).contains("Measuring download…"));
+    drop(handle);
+    host_el.remove();
 }
