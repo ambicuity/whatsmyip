@@ -20,11 +20,11 @@ const MARKERS: [&str; 6] = [
 /// How many leading lines may hold the header.
 const HEADER_LINES: usize = 10;
 
-const EXEMPT_NAMES: [&str; 2] = ["LICENSE", "Cargo.lock"];
+const EXEMPT_NAMES: [&str; 3] = ["LICENSE", "Cargo.lock", "CNAME"];
 const EXEMPT_EXTENSIONS: [&str; 12] = [
     "json", "png", "jpg", "jpeg", "gif", "ico", "woff", "woff2", "ttf", "otf", "wasm", "mmdb",
 ];
-const EXEMPT_DIRS: [&str; 1] = ["crates/web/public/vendor/"];
+const EXEMPT_DIRS: [&str; 2] = ["crates/web/public/vendor/", "crates/web/public/fonts/"];
 
 /// True when a file needs no header: licences, lock files, JSON, binaries, vendored code.
 pub fn is_exempt(path: &Path) -> bool {
@@ -88,6 +88,16 @@ mod tests {
     fn header_after_line_ten_does_not_count() {
         let text = format!("{}{}", "\n".repeat(11), RS_OK);
         assert_eq!(missing(Path::new("src/a.rs"), &text).len(), 6);
+    }
+
+    #[test]
+    fn vendored_font_licences_are_exempt() {
+        assert!(missing(Path::new("crates/web/public/fonts/LICENSE-Inter.txt"), "Copyright 2016").is_empty());
+    }
+
+    #[test]
+    fn github_pages_cname_is_exempt() {
+        assert!(missing(Path::new("crates/web/public/CNAME"), "whatsmyip.riteshrana.engineer\n").is_empty());
     }
 
     #[test]

@@ -1,0 +1,20 @@
+/* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+   Version: 0.1.0 · Updated: 2026-12-08
+   Copyright © 2026 Ritesh Rana. All rights reserved.
+   SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Global rules from the design's stylesheet (sponsor marquee removed) and self-hosted fonts. */
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("../fonts/inter-latin-opsz-normal.woff2") format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:400;font-display:swap;src:url("../fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:500;font-display:swap;src:url("../fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:600;font-display:swap;src:url("../fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2")}
+@keyframes wmiSpin { to { transform: rotate(360deg); } }
+@keyframes wmiBar { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+@keyframes wmiShimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { [data-marquee] { animation: none !important; } }
+:root[data-reduce-motion] [data-marquee] { animation: none !important; }
+:root[data-reduce-motion] *, :root[data-reduce-motion] *::before { transition-duration: 0s !important; }
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;font-optical-sizing:auto;-webkit-font-smoothing:antialiased}
+a{color:var(--cyan);text-decoration:none}a:hover{color:var(--text)}
+button{font-family:inherit}
+input::placeholder{color:var(--text-2)}
