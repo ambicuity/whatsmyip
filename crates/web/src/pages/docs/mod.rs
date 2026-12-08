@@ -18,11 +18,17 @@ const COPIED_MS: u64 = 1500;
 
 /// Page heading and lead paragraph.
 #[component]
-fn DocHead(#[prop(into)] title: String, #[prop(into)] lead: String) -> impl IntoView {
+fn DocHead(
+    #[prop(into)] title: String,
+    #[prop(into)] lead: String,
+    /// The design's plain lead (normal line height) used on Changelog, Privacy and Shortcuts.
+    #[prop(optional)]
+    plain: bool,
+) -> impl IntoView {
     view! {
         <div class="dc-head">
             <h1 class="doc-h1">{title}</h1>
-            <p class="dc-lead">{lead}</p>
+            <p class="dc-lead" class:plain=plain>{lead}</p>
         </div>
     }
 }

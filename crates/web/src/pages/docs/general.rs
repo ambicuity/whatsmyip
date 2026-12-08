@@ -212,7 +212,7 @@ pub fn Changelog() -> impl IntoView {
         })
         .collect_view();
     view! {
-        <DocHead title="Changelog" lead="Every release of the web app, API and CLI. Dates are UTC." />
+        <DocHead plain=true title="Changelog" lead="Every release of the web app, API and CLI. Dates are UTC." />
         <div style="display:flex;flex-direction:column;">{releases}</div>
     }
 }
@@ -220,7 +220,7 @@ pub fn Changelog() -> impl IntoView {
 #[component]
 pub fn Privacy() -> impl IntoView {
     view! {
-        <DocHead title="Privacy Policy" lead=PRIVACY_EFFECTIVE />
+        <DocHead plain=true title="Privacy Policy" lead=PRIVACY_EFFECTIVE />
         <div class="tldr">
             {PRIVACY_TLDR
                 .iter()
@@ -247,8 +247,7 @@ pub fn Privacy() -> impl IntoView {
 #[component]
 pub fn Shortcuts() -> impl IntoView {
     view! {
-        <DocHead
-            title="Keyboard Shortcuts"
+        <DocHead plain=true title="Keyboard Shortcuts"
             lead="Work faster without the mouse. Shortcuts are ignored while you are typing in a field."
         />
         <div class="dc-grid2">

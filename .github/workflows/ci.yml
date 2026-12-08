@@ -1,0 +1,50 @@
+# Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+# Version: 0.1.0 · Updated: 2026-12-08
+# Copyright © 2026 Ritesh Rana. All rights reserved.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov,cargo-audit,trunk@0.22.2,wasm-bindgen-cli@0.2.130
+      - name: Private files are not tracked
+        run: cargo xtask check-private
+      - name: File headers
+        run: cargo xtask check-headers
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy (host)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy (web, wasm)
+        run: cargo clippy -p web --target wasm32-unknown-unknown --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --workspace
+      - name: Coverage (shared ≥ 80%)
+        run: cargo llvm-cov -p shared --fail-under-lines 80
+      - name: Browser tests (headless Chrome)
+        run: CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" cargo test -p web --target wasm32-unknown-unknown --test web
+      - name: Audit dependencies
+        run: cargo audit
+      - name: Build site
+        run: trunk build --release --config crates/web/Trunk.toml
+      - name: Site loads nothing from other hosts
+        run: cargo xtask check-offline crates/web/dist
