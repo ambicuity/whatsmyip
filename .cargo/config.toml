@@ -5,3 +5,7 @@
 
 [alias]
 xtask = "run --quiet -p xtask --"
+
+# Browser tests: cargo test -p web --target wasm32-unknown-unknown (needs CHROMEDRIVER).
+[target.wasm32-unknown-unknown]
+runner = "wasm-bindgen-test-runner"

@@ -16,3 +16,5 @@
 /tools/visual/baselines/
 /tools/visual/node_modules/
 /tools/visual/test-results/
+/crates/web/dist/
+/.playwright-mcp/

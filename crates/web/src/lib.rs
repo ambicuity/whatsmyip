@@ -4,3 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! whatsmyip website (Leptos, client-side rendered).
+
+pub mod app;
+pub mod router;
+pub mod storage;
+pub mod theme;
+
+/// Mounts the app on `<body>`. Called once from `main`.
+pub fn mount() {
+    console_error_panic_hook::set_once();
+    leptos::mount::mount_to_body(app::App);
+}

@@ -92,12 +92,24 @@ mod tests {
 
     #[test]
     fn vendored_font_licences_are_exempt() {
-        assert!(missing(Path::new("crates/web/public/fonts/LICENSE-Inter.txt"), "Copyright 2016").is_empty());
+        assert!(
+            missing(
+                Path::new("crates/web/public/fonts/LICENSE-Inter.txt"),
+                "Copyright 2016"
+            )
+            .is_empty()
+        );
     }
 
     #[test]
     fn github_pages_cname_is_exempt() {
-        assert!(missing(Path::new("crates/web/public/CNAME"), "whatsmyip.riteshrana.engineer\n").is_empty());
+        assert!(
+            missing(
+                Path::new("crates/web/public/CNAME"),
+                "whatsmyip.riteshrana.engineer\n"
+            )
+            .is_empty()
+        );
     }
 
     #[test]
