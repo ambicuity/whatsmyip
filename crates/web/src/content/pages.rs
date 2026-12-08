@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -97,9 +97,14 @@ pub const ACK_GROUPS: [(&str, &[Ack]); 3] = [
             ("Axum", "MIT", "HTTP routing and content negotiation."),
             ("maxminddb", "ISC", "Reader for GeoLite2 .mmdb files."),
             (
+                "reqwest",
+                "MIT / Apache-2.0",
+                "HTTPS client for RDAP domain lookups.",
+            ),
+            (
                 "hickory-dns",
                 "MIT / Apache-2.0",
-                "DNS resolution and DNSSEC validation.",
+                "DNS lookups against public resolvers.",
             ),
         ],
     ),
@@ -136,7 +141,12 @@ pub const ACK_GROUPS: [(&str, &[Ack]); 3] = [
             (
                 "MaxMind GeoLite2",
                 "GeoLite2 EULA",
-                "City, ASN and country databases.",
+                "City and ASN databases.",
+            ),
+            (
+                "IEEE OUI registry",
+                "Public registry",
+                "Vendor names for MAC address prefixes.",
             ),
             (
                 "world-atlas",

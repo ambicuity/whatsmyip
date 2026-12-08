@@ -1,5 +1,5 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.0 · Updated: 2026-12-08
+# Version: 0.1.1 · Updated: 2026-12-08
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -17,3 +17,17 @@ publish = false
 workspace = true
 
 [dependencies]
+axum = "0.8.9"
+hickory-resolver = "0.26.4"
+maxminddb = "0.33.0"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+shared = { version = "0.1.0", path = "../shared" }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["full"] }
+tower-http = { version = "0.7.1", features = ["cors"] }
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+tower = { version = "0.5.3", features = ["util"] }

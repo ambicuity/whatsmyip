@@ -1,8 +1,110 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.2.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! whatsmyip API server. Built in Phase 2.
+//! whatsmyip API server. Logs start-up and data-file status only: never request data.
 
-fn main() {}
+use api::config::Config;
+use api::dns::HickoryDns;
+use api::geo::GeoDb;
+use api::oui::OuiTable;
+use api::rdap::ReqwestRdap;
+use api::{State, UPSTREAM_TIMEOUT};
+use std::error::Error;
+use std::net::SocketAddr;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// How often GeoLite2 files are checked for a newer copy.
+const GEO_CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let config = match Config::from_env() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("whatsmyip-api: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    match run(config).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("whatsmyip-api: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
+    let geo = GeoDb::open(&c.geoip_dir);
+    let (city, asn) = geo.builds();
+    eprintln!(
+        "geoip: city {city:?}, asn {asn:?} from {}",
+        c.geoip_dir.display()
+    );
+    let oui = OuiTable::load(&c.oui_path).unwrap_or_else(|e| {
+        eprintln!("oui: {e}; MAC lookups will answer not_found");
+        OuiTable::empty()
+    });
+    eprintln!("oui: {} vendor prefixes", oui.len());
+    if c.origin_secret.is_none() {
+        eprintln!("origin secret: not set; X-Client-IP is ignored (loopback-only run)");
+    }
+    Ok(State {
+        geo: Arc::new(geo),
+        dns: Arc::new(HickoryDns::new()?),
+        rdap: Arc::new(ReqwestRdap::new(UPSTREAM_TIMEOUT)?),
+        oui: Arc::new(oui),
+        origin_secret: c.origin_secret.clone(),
+        ..State::for_tests()
+    })
+}
+
+fn spawn_geo_reload(geo: Arc<GeoDb>) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(GEO_CHECK_EVERY);
+        tick.tick().await; // the first tick fires at once; files were just opened
+        loop {
+            tick.tick().await;
+            if geo.reload_if_changed() {
+                let (city, asn) = geo.builds();
+                eprintln!("geoip: reloaded, city {city:?}, asn {asn:?}");
+            }
+        }
+    });
+}
+
+async fn shutdown() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    tokio::select! { () = ctrl_c => {}, () = term => {} }
+    eprintln!("whatsmyip-api: shutting down");
+}
+
+async fn run(c: Config) -> Result<(), Box<dyn Error>> {
+    let state = build_state(&c)?;
+    spawn_geo_reload(state.geo.clone());
+    let listener = tokio::net::TcpListener::bind(c.bind).await?;
+    eprintln!(
+        "whatsmyip-api {} listening on {}",
+        env!("CARGO_PKG_VERSION"),
+        c.bind
+    );
+    let service = api::app(state).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, service)
+        .with_graceful_shutdown(shutdown())
+        .await?;
+    Ok(())
+}

@@ -1,0 +1,43 @@
+// Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+// Version: 0.1.5 · Updated: 2026-12-08
+// Copyright © 2026 Ritesh Rana. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Route table.
+
+mod asn;
+mod bulk;
+mod dns;
+mod health;
+mod ip;
+mod mac;
+mod whois;
+
+use crate::{ApiError, State};
+use axum::Router;
+use axum::extract::DefaultBodyLimit;
+use axum::routing::{get, post};
+use serde::Serialize;
+
+/// Any response type as a JSON value for `Out::send`.
+pub(crate) fn to_value<T: Serialize>(v: &T) -> Result<serde_json::Value, ApiError> {
+    serde_json::to_value(v).map_err(|_| ApiError::Internal)
+}
+
+pub fn router() -> Router<State> {
+    Router::new()
+        .route("/", get(ip::plain))
+        .route("/ip", get(ip::plain))
+        .route("/json", get(ip::mine))
+        .route("/api/ip", get(ip::mine))
+        .route("/api/ip/{ip}", get(ip::lookup))
+        .route(
+            "/api/bulk",
+            post(bulk::bulk).layer(DefaultBodyLimit::max(bulk::MAX_BODY)),
+        )
+        .route("/api/asn/{asn}", get(asn::profile))
+        .route("/api/dns/{domain}", get(dns::records))
+        .route("/api/whois/{domain}", get(whois::whois))
+        .route("/api/mac/{mac}", get(mac::vendor))
+        .route("/api/health", get(health::health))
+}

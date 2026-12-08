@@ -1,0 +1,100 @@
+// Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+// Version: 0.1.0 · Updated: 2026-12-08
+// Copyright © 2026 Ritesh Rana. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! `GET /api/whois/{domain}` against a fake RDAP client (no network in tests).
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+use api::State;
+use api::dns::BoxFut;
+use api::rdap::{Rdap, RdapError};
+use axum::http::StatusCode;
+use common::{get, json};
+use serde_json::Value;
+use std::sync::Arc;
+use std::time::Duration;
+
+const EXAMPLE: &str = include_str!("data/rdap-example-com.json");
+
+enum Reply {
+    Record,
+    Missing,
+    NoServer,
+    Fail,
+    Slow,
+}
+
+struct FakeRdap(Reply);
+
+impl Rdap for FakeRdap {
+    fn domain<'a>(&'a self, _: &'a str) -> BoxFut<'a, Result<Value, RdapError>> {
+        Box::pin(async move {
+            match self.0 {
+                Reply::Record => Ok(serde_json::from_str(EXAMPLE).unwrap()),
+                Reply::Missing => Err(RdapError::NotFound),
+                Reply::NoServer => Err(RdapError::NoServer),
+                Reply::Fail => Err(RdapError::Upstream),
+                Reply::Slow => {
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                    Err(RdapError::Upstream)
+                }
+            }
+        })
+    }
+}
+
+fn with(reply: Reply) -> State {
+    State {
+        rdap: Arc::new(FakeRdap(reply)),
+        upstream_timeout: Duration::from_millis(50),
+        ..common::state()
+    }
+}
+
+#[tokio::test]
+async fn whois_shape_matches_reference() {
+    let (status, _, body) = get(with(Reply::Record), "/api/whois/Example.com", &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    let v = json(&body);
+    assert_eq!(v["domain"], "example.com");
+    assert_eq!(
+        v["registrar"],
+        "RESERVED-Internet Assigned Numbers Authority"
+    );
+    assert_eq!(v["expires"], "2027-08-13");
+    assert_eq!(v["created"], "1995-08-14");
+    assert_eq!(v["nameservers"][0], "elliott.ns.cloudflare.com");
+}
+
+#[tokio::test]
+async fn unknown_domain_or_tld_is_404() {
+    for (reply, needle) in [(Reply::Missing, "example.com"), (Reply::NoServer, ".com")] {
+        let (status, _, body) = get(with(reply), "/api/whois/example.com", &[]).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let v = json(&body);
+        assert_eq!(v["error"]["code"], "not_found");
+        assert!(v["error"]["message"].as_str().unwrap().contains(needle));
+    }
+}
+
+#[tokio::test]
+async fn registry_failure_or_timeout_is_503() {
+    for reply in [Reply::Fail, Reply::Slow] {
+        let started = std::time::Instant::now();
+        let (status, _, body) = get(with(reply), "/api/whois/example.com", &[]).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(json(&body)["error"]["code"], "upstream_unavailable");
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+}
+
+#[tokio::test]
+async fn invalid_domain_is_400() {
+    for d in ["localhost", "1.2.3.4", "a..b"] {
+        let (status, _, _) = get(with(Reply::Record), &format!("/api/whois/{d}"), &[]).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{d}");
+    }
+}

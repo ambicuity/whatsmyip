@@ -1,0 +1,75 @@
+// Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+// Version: 0.1.6 · Updated: 2026-12-08
+// Copyright © 2026 Ritesh Rana. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! whatsmyip API: the router and everything it serves.
+
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod client_ip;
+pub mod config;
+pub mod dns;
+pub mod error;
+pub mod format;
+pub mod geo;
+pub mod oui;
+pub mod rate_limit;
+pub mod rdap;
+mod routes;
+
+use axum::Router;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tower_http::cors::CorsLayer;
+
+pub use error::ApiError;
+
+/// Longest wait for DNS or RDAP (ARCHITECTURE.md / plan).
+pub const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// Everything the handlers share. Cheap to clone.
+#[derive(Clone)]
+pub struct State {
+    pub geo: Arc<geo::GeoDb>,
+    pub dns: Arc<dyn dns::DnsLookup>,
+    pub rdap: Arc<dyn rdap::Rdap>,
+    pub oui: Arc<oui::OuiTable>,
+    /// Longest wait for a resolver or registry before answering 503.
+    pub upstream_timeout: Duration,
+    pub origin_secret: Option<String>,
+    pub limiter: Arc<rate_limit::Limiter>,
+    pub started: Instant,
+}
+
+impl State {
+    /// A state with no data files and no secret, for tests and local runs.
+    pub fn for_tests() -> Self {
+        Self {
+            geo: Arc::new(geo::GeoDb::empty()),
+            dns: Arc::new(dns::NoDns),
+            rdap: Arc::new(rdap::NoRdap),
+            oui: Arc::new(oui::OuiTable::empty()),
+            upstream_timeout: UPSTREAM_TIMEOUT,
+            origin_secret: None,
+            limiter: Arc::new(rate_limit::Limiter::new(
+                rate_limit::LIMIT,
+                rate_limit::WINDOW,
+            )),
+            started: Instant::now(),
+        }
+    }
+}
+
+/// The whole API: routes, CORS `*`, and the uniform 404.
+pub fn app(state: State) -> Router {
+    routes::router()
+        .fallback(|| async { ApiError::NotFound("No such endpoint".into()) })
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            rate_limit::limit,
+        ))
+        .layer(axum::middleware::from_fn(format::format_errors))
+        .layer(CorsLayer::permissive())
+        .with_state(state)
+}

@@ -1,5 +1,5 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.0 · Updated: 2026-12-08
+# Version: 0.1.1 · Updated: 2026-12-08
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -38,8 +38,8 @@ jobs:
         run: cargo clippy -p web --target wasm32-unknown-unknown --all-targets -- -D warnings
       - name: Tests
         run: cargo test --workspace
-      - name: Coverage (shared ≥ 80%)
-        run: cargo llvm-cov -p shared --fail-under-lines 80
+      - name: Coverage (api + shared ≥ 80%)
+        run: cargo llvm-cov -p api -p shared --fail-under-lines 80
       - name: Browser tests (headless Chrome)
         run: CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" cargo test -p web --target wasm32-unknown-unknown --test web
       - name: Audit dependencies
