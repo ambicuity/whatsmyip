@@ -1,10 +1,11 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Route table.
 
+mod asn;
 mod bulk;
 mod health;
 mod ip;
@@ -31,5 +32,6 @@ pub fn router() -> Router<State> {
             "/api/bulk",
             post(bulk::bulk).layer(DefaultBodyLimit::max(bulk::MAX_BODY)),
         )
+        .route("/api/asn/{asn}", get(asn::profile))
         .route("/api/health", get(health::health))
 }
