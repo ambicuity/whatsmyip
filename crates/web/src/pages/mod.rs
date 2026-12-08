@@ -10,6 +10,7 @@ pub mod dashboard;
 pub mod docs;
 pub mod home;
 pub mod ip_info;
+pub mod research;
 pub mod settings;
 pub mod status;
 pub mod values;

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-08
+// Version: 0.1.4 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -11,6 +11,7 @@ use crate::components::search::PendingInput;
 use crate::components::sidebar::Sidebar;
 use crate::pages::calc::{self, CalcPage};
 use crate::pages::ip_info::IpInfoView;
+use crate::pages::research::{self, ResearchPage};
 use crate::pages::status::{StatusKind, StatusPage};
 use crate::router::navigate;
 use crate::storage;
@@ -43,6 +44,7 @@ pub fn NotAvailable(#[prop(into)] title: Signal<String>) -> impl IntoView {
 enum Page {
     IpInfo,
     Calc,
+    Research,
     Other,
 }
 
@@ -50,6 +52,7 @@ fn page_of(tool: &str) -> Page {
     match tool {
         DEFAULT_TOOL => Page::IpInfo,
         calc::CALC | calc::BULK => Page::Calc,
+        research::WHOIS | research::ASN | research::MAC => Page::Research,
         _ => Page::Other,
     }
 }
@@ -60,6 +63,7 @@ fn tool_view(current: Signal<Option<String>>) -> AnyView {
     (move || match page.get() {
         Page::IpInfo => view! { <IpInfoView /> }.into_any(),
         Page::Calc => view! { <CalcPage tool=name /> }.into_any(),
+        Page::Research => view! { <ResearchPage tool=name /> }.into_any(),
         Page::Other => view! { <NotAvailable title=name /> }.into_any(),
     })
     .into_any()

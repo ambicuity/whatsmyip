@@ -9,13 +9,16 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use leptos::prelude::*;
-use shared::api::{BulkItem, IpInfo};
+use shared::api::{AsnProfile, BulkItem, IpInfo, Whois};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::*;
 use web::components::charts::{Spark, SparkVariant};
 use web::components::search::PendingInput;
 use web::net::{self, NetError};
 use web::pages::calc::{BulkCard, BulkState, CalcPage, rows as calc_rows};
+use web::pages::research::{
+    AsnCard, AsnState, MacCard, MacResult, MacState, Query, ResearchPage, WhoisCard, WhoisState,
+};
 use web::pages::values::pending_for;
 use web::visitor::{Load, VisitorCtx};
 
@@ -276,6 +279,196 @@ async fn calc_page_never_shows_design_samples() {
         "Zürich",
     ] {
         assert!(!t.contains(sample), "{sample}");
+    }
+    el.remove();
+}
+
+/// Mounts one card on its own (no visitor, no search input).
+fn mount_card(card: impl FnOnce() -> AnyView + 'static) -> (web_sys::HtmlElement, impl Drop) {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host("width:1280px;position:relative");
+    let handle = leptos::mount::mount_to(el.clone(), card);
+    (el, handle)
+}
+
+fn research_page(tool: &'static str) -> impl FnOnce() -> AnyView {
+    move || view! { <ResearchPage tool=tool.to_string() /> }.into_any()
+}
+
+fn record() -> Whois {
+    Whois {
+        domain: "example.com".into(),
+        registrar: Some("RESERVED-Internet Assigned Numbers Authority".into()),
+        created: Some("1995-08-14".into()),
+        updated: None,
+        expires: Some("2027-08-13".into()),
+        status: vec![
+            "client delete prohibited".into(),
+            "client transfer prohibited".into(),
+        ],
+        nameservers: vec!["a.iana-servers.net".into(), "b.iana-servers.net".into()],
+        dnssec: Some(true),
+        registrant: Some("Redacted for privacy".into()),
+    }
+}
+
+#[wasm_bindgen_test]
+async fn whois_card_shows_record_and_ok_badge() {
+    let (el, _h) = mount_card(|| {
+        let state = WhoisState::default();
+        state.query.set(Query::Done(record()));
+        view! { <WhoisCard state=state active=true /> }.into_any()
+    });
+    tick(20).await;
+    let t = text(&el);
+    for want in [
+        "RDAP Registry Record · example.com",
+        "200 OK · VERIFIED",
+        "client delete prohibited / client transfer prohibited",
+        "RESERVED-Internet Assigned Numbers Authority",
+        "1995-08-14",
+        "2027-08-13",
+        "a.iana-servers.net, b.iana-servers.net",
+        "Redacted for privacy",
+        "Signed",
+        "Domain Name: EXAMPLE.COM",
+    ] {
+        assert!(t.contains(want), "{want} in {t}");
+    }
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn whois_failure_badge_not_ok() {
+    let (el, _h) = mount_card(|| {
+        let state = WhoisState::default();
+        state.query.set(Query::Failed {
+            status: Some(503),
+            message: "The registry did not answer.".into(),
+        });
+        view! { <WhoisCard state=state active=true /> }.into_any()
+    });
+    tick(20).await;
+    let t = text(&el);
+    assert!(!t.contains("200 OK"), "{t}");
+    assert!(t.contains("503 · FAILED") && t.contains("The registry did not answer."));
+    assert!(
+        el.query_selector("[data-part=whois] [data-action=retry]")
+            .unwrap()
+            .is_some()
+    );
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn asn_card_from_profile() {
+    let (el, _h) = mount_card(|| {
+        let state = AsnState::default();
+        state.query.set(Query::Done(AsnProfile {
+            asn: "AS1221".into(),
+            name: "Telstra Pty Ltd".into(),
+            prefixes_v4: 1842,
+            prefixes_v6: 12,
+            ipv4_addresses: 14_800_000,
+        }));
+        view! { <AsnCard state=state active=true /> }.into_any()
+    });
+    tick(20).await;
+    let t = text(&el);
+    for want in [
+        "AS1221 · TELSTRA PTY LTD",
+        "IPv4: 1,842 prefixes  |  IPv6: 12 prefixes",
+        "~14.8M IPv4 addresses",
+        "GeoLite2 ASN",
+    ] {
+        assert!(t.contains(want), "{want} in {t}");
+    }
+    assert!(
+        el.query_selector("[data-part=asn].active")
+            .unwrap()
+            .is_some()
+    );
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn mac_local_needs_no_request() {
+    let (el, _h) = mount_page(None, research_page("MAC Lookup"));
+    tick(20).await;
+    type_into(&el, "[data-part=mac] input", "02:00:5e:10:00:01");
+    let btn: web_sys::HtmlElement = el
+        .query_selector("[data-part=mac] [data-action=lookup]")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    btn.click();
+    tick(10).await;
+    let t = text(&el);
+    assert!(t.contains("Locally Administered (Randomized)"), "{t}");
+    assert!(t.contains("PRIVATE / RANDOM") && t.contains("Randomized by device (privacy MAC)"));
+    assert!(t.contains("curl -s whatsmyip.riteshrana.engineer/api/mac/02:00:5E:10:00:01"));
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn links_avg_na_before_queries() {
+    let (el, _h) = mount_page(None, research_page("MAC Lookup"));
+    tick(20).await;
+    let t = text(&el);
+    assert!(t.contains("Query Latency (Avg: not available)"), "{t}");
+    for want in ["MaxMind GeoLite2", "RDAP (IANA bootstrap)", "IEEE MA-L"] {
+        assert!(t.contains(want), "{want}");
+    }
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn research_page_never_shows_design_samples() {
+    let (el, _h) = mount_page(None, research_page("Whois Search"));
+    tick(30).await;
+    let t = text(&el);
+    for sample in [
+        "riteshrana.engineer · ",
+        "Cloudflare, Inc.",
+        "2023-11-14",
+        "Privacy Protected",
+        "3C:D9:2B",
+        "742",
+        "Avg: 22ms",
+        "Updated 1 hr ago",
+        "Routeviews",
+        "Tier-1",
+    ] {
+        assert!(!t.contains(sample), "{sample} in {t}");
+    }
+    assert!(t.contains("Enter a domain and query its registry record."));
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn mac_unregistered_text() {
+    let (el, _h) = mount_card(|| {
+        let state = MacState::default();
+        let facts = shared::macfacts::facts("00:00:0c:12:34:56").unwrap();
+        state.result.set(MacResult::Global(
+            facts,
+            Query::Failed {
+                status: Some(404),
+                message: "Not found".into(),
+            },
+        ));
+        view! { <MacCard state=state active=false /> }.into_any()
+    });
+    tick(20).await;
+    let t = text(&el);
+    for want in [
+        "IEEE OUI Registration Result · Unregistered OUI",
+        "NOT IN REGISTRY",
+        "Not in IEEE registry",
+        "Assignment Date: not available",
+        "00:00:0C:00:00:00 to 00:00:0C:FF:FF:FF",
+    ] {
+        assert!(t.contains(want), "{want} in {t}");
     }
     el.remove();
 }
