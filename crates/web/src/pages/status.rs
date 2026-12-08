@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -147,8 +147,6 @@ const NET_STATS: [(&str, &str, &str); 3] = [
     ),
 ];
 
-const OFFLINE_TERM: &str = "$ ping -c 3 whatsmyip.riteshrana.engineer\nping: sendto: Network is unreachable\n$ curl -I whatsmyip.riteshrana.engineer\ncurl: (6) Could not resolve host: whatsmyip.riteshrana.engineer";
-
 fn view_of(kind: &StatusKind) -> &'static View {
     match kind {
         StatusKind::NotFound(_) => &NOT_FOUND,
@@ -159,10 +157,11 @@ fn view_of(kind: &StatusKind) -> &'static View {
 
 fn term_of(kind: &StatusKind) -> Option<String> {
     match kind {
-        StatusKind::NotFound(path) => Some(format!(
-            "$ curl -I https://{HOST}{path}\nHTTP/2 404\ncontent-type: text/html; charset=utf-8"
-        )),
-        StatusKind::Offline => Some(OFFLINE_TERM.to_string()),
+        // Only what the browser knows: the address it was given. No invented command output.
+        StatusKind::NotFound(_) => web_sys::window()
+            .and_then(|w| w.location().href().ok())
+            .map(|href| format!("Requested: {href}\nNo page on this site matches that address.")),
+        StatusKind::Offline => None,
         StatusKind::Fault(_) => None,
     }
 }

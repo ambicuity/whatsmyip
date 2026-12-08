@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -272,7 +272,7 @@ fn save(ctx: ThemeCtx, saved: Saved, next: Settings) {
 }
 
 #[component]
-fn Toggle(key: &'static str) -> impl IntoView {
+fn Toggle(key: &'static str, label: &'static str) -> impl IntoView {
     let ctx = use_theme();
     let saved = expect_context::<Saved>();
     let on = move || ctx.settings.with(|s| is_on(s, key));
@@ -280,6 +280,7 @@ fn Toggle(key: &'static str) -> impl IntoView {
         <button
             role="switch"
             class="set-switch"
+            aria-label=label
             aria-checked=move || on().to_string()
             style:background=move || if on() { "var(--blue)" } else { "var(--track)" }
             on:click=move |_| {
@@ -293,18 +294,18 @@ fn Toggle(key: &'static str) -> impl IntoView {
 }
 
 #[component]
-fn Seg(key: &'static str) -> impl IntoView {
+fn Seg(key: &'static str, label: &'static str) -> impl IntoView {
     let ctx = use_theme();
     let saved = expect_context::<Saved>();
     let current = move || ctx.settings.with(|s| text_of(s, key));
     let buttons = options(key)
         .into_iter()
-        .map(|(value, label)| {
+        .map(|(value, text)| {
             let on = move || current() == value;
             view! {
                 <button
                     class="set-seg-btn"
-                    data-option=label
+                    data-option=text
                     aria-pressed=move || on().to_string()
                     style:background=move || if on() { "var(--card)" } else { "transparent" }
                     style:box-shadow=move || if on() { "0 1px 3px rgba(15,23,42,.12)" } else { "none" }
@@ -314,12 +315,12 @@ fn Seg(key: &'static str) -> impl IntoView {
                         save(ctx, saved, with_field(&s, key, Field::Text(value.into())));
                     }
                 >
-                    {label}
+                    {text}
                 </button>
             }
         })
         .collect_view();
-    view! { <div class="set-seg" role="group">{buttons}</div> }
+    view! { <div class="set-seg" role="group" aria-label=label>{buttons}</div> }
 }
 
 #[component]
@@ -454,8 +455,8 @@ fn ActionButton(action: Action) -> impl IntoView {
 #[component]
 fn SettingRow(row: Row) -> impl IntoView {
     let control = match row.kind {
-        Kind::Toggle => view! { <Toggle key=row.key /> }.into_any(),
-        Kind::Seg => view! { <Seg key=row.key /> }.into_any(),
+        Kind::Toggle => view! { <Toggle key=row.key label=row.label /> }.into_any(),
+        Kind::Seg => view! { <Seg key=row.key label=row.label /> }.into_any(),
         Kind::Select => view! { <Select key=row.key label=row.label /> }.into_any(),
         Kind::Action(a) => view! { <ActionButton action=a /> }.into_any(),
     };

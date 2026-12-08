@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -28,7 +28,13 @@ fn current_route() -> Route {
 /// Creates the route signal from the current hash and follows `hashchange`.
 pub fn provide_router() {
     let route = RwSignal::new(current_route());
-    let handle = window_event_listener(leptos::ev::hashchange, move |_| route.set(current_route()));
+    let handle = window_event_listener(leptos::ev::hashchange, move |_| {
+        route.set(current_route());
+        // A new page starts at the top; hash routes never match an element id to scroll to.
+        if let Some(w) = web_sys::window() {
+            w.scroll_to_with_x_and_y(0.0, 0.0);
+        }
+    });
     on_cleanup(move || handle.remove());
     provide_context(RouteCtx(route));
 }

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -29,6 +29,69 @@ fn has_sidebar(route: &Route) -> bool {
     !matches!(route, Route::Home)
 }
 
+/// Which page component is mounted. Moving within a section keeps its frame (sidebar,
+/// open groups, sidebar scroll); only the content follows the route.
+#[derive(Clone, PartialEq)]
+enum Section {
+    Dashboard,
+    Home,
+    Settings,
+    Docs,
+    NotFound(String),
+}
+
+fn section_of(route: &Route) -> Section {
+    match route {
+        Route::Dashboard | Route::Tool(_) => Section::Dashboard,
+        Route::Home => Section::Home,
+        Route::Settings(_) => Section::Settings,
+        Route::Docs(_) => Section::Docs,
+        Route::NotFound(p) => Section::NotFound(p.clone()),
+    }
+}
+
+/// The route's value for one section, keeping the last one while another section shows.
+fn follow<T: Clone + PartialEq + Send + Sync + Default + 'static>(
+    route: ReadSignal<Route>,
+    pick: fn(&Route) -> Option<T>,
+) -> Signal<T> {
+    Memo::new(move |prev: Option<&T>| {
+        route
+            .with(pick)
+            .unwrap_or_else(|| prev.cloned().unwrap_or_default())
+    })
+    .into()
+}
+
+fn section_view(route: ReadSignal<Route>) -> impl Fn() -> AnyView {
+    let section = Memo::new(move |_| section_of(&route.get()));
+    let tool = follow(route, |r| match r {
+        Route::Tool(name) => Some(Some(name.clone())),
+        Route::Dashboard => Some(None),
+        _ => None,
+    });
+    let docs = follow(route, |r| match r {
+        Route::Docs(p) => Some(p.clone()),
+        _ => None,
+    });
+    let settings = follow(route, |r| match r {
+        Route::Settings(p) => Some(p.clone()),
+        _ => None,
+    });
+    move || match section.get() {
+        Section::Dashboard => view! { <Dashboard tool=tool /> }.into_any(),
+        Section::Home => {
+            view! { <main class="page"><NotAvailable title="Home" /></main> }.into_any()
+        }
+        Section::Settings => view! { <SettingsPage section=settings /> }.into_any(),
+        Section::Docs => view! { <DocsPage page=docs /> }.into_any(),
+        Section::NotFound(p) => {
+            let none: Option<String> = None;
+            view! { <Dashboard tool=none not_found=p /> }.into_any()
+        }
+    }
+}
+
 #[component]
 pub fn App() -> impl IntoView {
     router::provide_router();
@@ -48,24 +111,12 @@ pub fn App() -> impl IntoView {
         }
     });
     let on_menu = Callback::new(move |_| drawer.set(!drawer.get_untracked()));
-    let page = move || match route.get() {
-        Route::Dashboard => {
-            let none: Option<String> = None;
-            view! { <Dashboard tool=none /> }.into_any()
-        }
-        Route::Tool(name) => view! { <Dashboard tool=Some(name) /> }.into_any(),
-        Route::Home => view! { <main class="page"><NotAvailable title="Home" /></main> }.into_any(),
-        Route::Settings(p) => view! { <SettingsPage section=p /> }.into_any(),
-        Route::Docs(p) => view! { <DocsPage page=p /> }.into_any(),
-        Route::NotFound(p) => {
-            let none: Option<String> = None;
-            view! { <Dashboard tool=none not_found=p /> }.into_any()
-        }
-    };
+    let side = Memo::new(move |_| has_sidebar(&route.get()));
+    let page = section_view(route);
     view! {
         <div class="app">
             {move || {
-                if has_sidebar(&route.get()) {
+                if side.get() {
                     view! { <Header active=active status=status on_menu=on_menu /> }.into_any()
                 } else {
                     view! { <Header active=active status=status /> }.into_any()

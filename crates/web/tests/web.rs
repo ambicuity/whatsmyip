@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -623,5 +623,74 @@ async fn going_offline_shows_the_offline_page_and_header_pill() {
             .is_none()
     );
     assert!(!text_of(&root, "header").contains("OFFLINE"));
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn changing_docs_page_scrolls_to_top_and_keeps_the_sidebar() {
+    let w = web_sys::window().unwrap();
+    let spacer: web_sys::HtmlElement = doc().create_element("div").unwrap().unchecked_into();
+    spacer.style().set_property("height", "5000px").unwrap();
+    doc().body().unwrap().append_child(&spacer).unwrap();
+    let root = mount_app("#/docs/About");
+    tick().await;
+    let aside = root.query_selector(".doc-aside").unwrap().expect("aside");
+    w.scroll_to_with_x_and_y(0.0, 600.0);
+    tick().await;
+    assert!(w.scroll_y().unwrap() > 0.0);
+    w.location().set_hash("#/docs/Changelog").unwrap();
+    tick().await;
+    assert_eq!(w.scroll_y().unwrap(), 0.0, "new page starts at the top");
+    assert!(aside.is_connected(), "sidebar kept, not rebuilt");
+    assert!(text_of(&root, "main").contains("Changelog"));
+    root.remove();
+    spacer.remove();
+}
+
+#[wasm_bindgen_test]
+async fn settings_switches_and_groups_are_named_by_their_row() {
+    let root = mount_app("#/settings/Appearance");
+    tick().await;
+    let named = |sel: &str| {
+        let list = root.query_selector_all(sel).unwrap();
+        assert!(list.length() > 0, "{sel}");
+        (0..list.length()).all(|i| {
+            let el: web_sys::Element = list.item(i).unwrap().unchecked_into();
+            el.get_attribute("aria-label")
+                .is_some_and(|l| !l.is_empty())
+        })
+    };
+    assert!(named("[role='switch']"), "every switch has a name");
+    assert!(
+        named(".set-seg[role='group']"),
+        "every choice group has a name"
+    );
+    let motion = root
+        .query_selector("[data-key='motion'] [role='switch']")
+        .unwrap()
+        .unwrap();
+    let label = text_of(&root, "[data-key='motion'] .set-label");
+    assert_eq!(motion.get_attribute("aria-label").unwrap(), label);
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn status_pages_show_no_made_up_output() {
+    let root = mount_app("#/nope");
+    tick().await;
+    let page = text_of(&root, "[data-status='notfound']");
+    let href = web_sys::window().unwrap().location().href().unwrap();
+    assert!(page.contains(&href), "shows the real address: {page}");
+    assert!(!page.contains("HTTP/2 404"), "no invented status line");
+    root.remove();
+    let root = mount_app("#/dashboard");
+    tick().await;
+    fire("offline");
+    tick().await;
+    let page = text_of(&root, "[data-status='offline']");
+    assert!(!page.contains("ping"), "no invented ping output: {page}");
+    assert!(!page.contains("curl"), "no invented curl output");
+    fire("online");
+    tick().await;
     root.remove();
 }
