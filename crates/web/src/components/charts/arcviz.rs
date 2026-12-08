@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -113,8 +113,17 @@ fn origin(ctx: &CanvasRenderingContext2d, l: &Layout, label: &str, t: f64, dark:
         "rgba(100,116,139,1)"
     });
     ctx.set_text_align("center");
-    let _ = ctx.fill_text(&format!("YOU · {label}"), l.ox + 2.0, l.oy + 17.0);
+    let _ = ctx.fill_text(&you_label(label), l.ox + 2.0, l.oy + 17.0);
     ctx.set_text_align("left");
+}
+
+/// `YOU · US`, or just `YOU` when the place is unknown.
+pub(crate) fn you_label(place: &str) -> String {
+    if place.is_empty() {
+        "YOU".to_string()
+    } else {
+        format!("YOU · {place}")
+    }
 }
 
 #[component]
@@ -161,4 +170,15 @@ pub fn ArcViz(
         })
     };
     view! { <AnimatedCanvas label="Route arcs" make=Box::new(make) /> }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::you_label;
+
+    #[test]
+    fn you_label_drops_separator_without_a_place() {
+        assert_eq!(you_label("US"), "YOU · US");
+        assert_eq!(you_label(""), "YOU");
+    }
 }
