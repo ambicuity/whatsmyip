@@ -5,6 +5,7 @@
 
 //! Shared UI pieces.
 
+pub mod doc_layout;
 pub mod header;
 pub mod icon;
 pub mod search;

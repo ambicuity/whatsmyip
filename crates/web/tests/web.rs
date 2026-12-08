@@ -352,3 +352,167 @@ async fn escape_clears_the_search() {
     assert!(root.query_selector("[role='listbox']").unwrap().is_none());
     root.remove();
 }
+
+fn html_attr(name: &str) -> Option<String> {
+    doc().document_element().unwrap().get_attribute(name)
+}
+
+fn text_of(root: &web_sys::HtmlElement, selector: &str) -> String {
+    root.query_selector(selector)
+        .unwrap()
+        .expect(selector)
+        .text_content()
+        .unwrap()
+}
+
+#[wasm_bindgen_test]
+async fn settings_sidebar_lists_the_six_sections() {
+    let root = mount_app("#/settings/General");
+    tick().await;
+    let items = root.query_selector_all(".doc-aside [data-page]").unwrap();
+    assert_eq!(items.length(), 6);
+    assert_eq!(text_of(&root, "main h1"), "General");
+    click(&root, ".doc-aside [data-page='Privacy']");
+    tick().await;
+    assert_eq!(hash(), "#/settings/Privacy");
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn reduce_motion_toggle_applies_and_saves() {
+    local().clear().unwrap();
+    let root = mount_app("#/settings/Appearance");
+    tick().await;
+    assert_eq!(text_of(&root, ".saved-label"), "Changes save automatically");
+    click(&root, "[data-key='motion'] [role='switch']");
+    tick().await;
+    assert!(html_attr("data-reduce-motion").is_some());
+    assert!(storage::load_settings().motion);
+    assert_eq!(text_of(&root, ".saved-label"), "Saved");
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn segmented_choice_sets_density() {
+    local().clear().unwrap();
+    let root = mount_app("#/settings/Appearance");
+    tick().await;
+    click(&root, "[data-key='density'] button[data-option='Compact']");
+    tick().await;
+    assert_eq!(storage::load_settings().density, "Compact");
+    assert_eq!(html_attr("data-density").as_deref(), Some("Compact"));
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn theme_row_uses_the_design_labels() {
+    local().clear().unwrap();
+    let root = mount_app("#/settings/Appearance");
+    tick().await;
+    click(&root, "[data-key='theme'] button[data-option='Night']");
+    tick().await;
+    assert_eq!(storage::load_settings().theme, ThemePref::Dark);
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn select_row_saves_the_choice() {
+    local().clear().unwrap();
+    let root = mount_app("#/settings/General");
+    tick().await;
+    let select: web_sys::HtmlSelectElement = root
+        .query_selector("[data-key='interval'] select")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    select.set_value("5 minutes");
+    select
+        .dispatch_event(&web_sys::Event::new("change").unwrap())
+        .unwrap();
+    tick().await;
+    assert_eq!(storage::load_settings().interval, "5 minutes");
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn removed_settings_are_not_shown() {
+    let root = mount_app("#/settings/General");
+    tick().await;
+    assert!(root.query_selector("[data-key='lang']").unwrap().is_none());
+    root.remove();
+    let root = mount_app("#/settings/Privacy");
+    tick().await;
+    assert!(
+        root.query_selector("[data-key='telemetry']")
+            .unwrap()
+            .is_none()
+    );
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn reset_needs_a_second_click_to_confirm() {
+    local().clear().unwrap();
+    let root = mount_app("#/settings/Appearance");
+    tick().await;
+    click(&root, "[data-key='motion'] [role='switch']");
+    tick().await;
+    web::router::navigate(&Route::Settings("Data & Reset".into()));
+    tick().await;
+    click(&root, "[data-action='reset']");
+    tick().await;
+    assert!(storage::load_settings().motion);
+    assert_eq!(text_of(&root, "[data-action='reset']"), "Confirm reset");
+    click(&root, "[data-action='reset']");
+    tick().await;
+    assert_eq!(
+        storage::load_settings(),
+        shared::settings::Settings::default()
+    );
+    root.remove();
+}
+
+/// Puts a file with `text` into the settings import field and fires `change`.
+fn choose_file(root: &web_sys::HtmlElement, text: &str) {
+    let input: web_sys::HtmlInputElement = root
+        .query_selector("input[type='file']")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    let parts = js_sys::Array::of1(&text.into());
+    let file = web_sys::File::new_with_str_sequence(&parts, "settings.json").unwrap();
+    let dt = web_sys::DataTransfer::new().unwrap();
+    dt.items().add_with_file(&file).unwrap();
+    input.set_files(dt.files().as_ref());
+    input
+        .dispatch_event(&web_sys::Event::new("change").unwrap())
+        .unwrap();
+}
+
+#[wasm_bindgen_test]
+async fn import_keeps_other_values_and_reports_bad_files() {
+    local().clear().unwrap();
+    let root = mount_app("#/settings/Data%20%26%20Reset");
+    tick().await;
+    choose_file(&root, r#"{"mono":false}"#);
+    tick().await;
+    tick().await;
+    let s = storage::load_settings();
+    assert!(!s.mono);
+    assert!(s.rotate);
+    assert!(root.query_selector(".import-error").unwrap().is_none());
+    choose_file(&root, "nope");
+    tick().await;
+    tick().await;
+    assert!(text_of(&root, ".import-error").contains("not a whatsmyip settings file"));
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn settings_footer_links_previous_and_next() {
+    let root = mount_app("#/settings/Appearance");
+    tick().await;
+    assert!(text_of(&root, "[data-nav='prev']").contains("General"));
+    assert!(text_of(&root, "[data-nav='next']").contains("Globe & Visuals"));
+    root.remove();
+}

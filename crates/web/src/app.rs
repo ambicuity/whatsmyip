@@ -8,6 +8,7 @@
 use crate::components::header::{Header, HeaderStatus, NavKey};
 use crate::components::search::PendingInput;
 use crate::pages::dashboard::{Dashboard, DrawerCtx, NotAvailable};
+use crate::pages::settings::SettingsPage;
 use crate::{router, shortcuts, theme};
 use leptos::prelude::*;
 use shared::route::Route;
@@ -21,11 +22,9 @@ fn nav_key(route: &Route) -> NavKey {
     }
 }
 
-fn is_dashboard(route: &Route) -> bool {
-    matches!(
-        route,
-        Route::Dashboard | Route::Tool(_) | Route::NotFound(_)
-    )
+/// Pages with a sidebar get the drawer button on narrow screens.
+fn has_sidebar(route: &Route) -> bool {
+    !matches!(route, Route::Home)
 }
 
 #[component]
@@ -47,9 +46,8 @@ pub fn App() -> impl IntoView {
         }
         Route::Tool(name) => view! { <Dashboard tool=Some(name) /> }.into_any(),
         Route::Home => view! { <main class="page"><NotAvailable title="Home" /></main> }.into_any(),
-        Route::Docs(p) | Route::Settings(p) => {
-            view! { <main class="page"><NotAvailable title=p /></main> }.into_any()
-        }
+        Route::Settings(p) => view! { <SettingsPage section=p /> }.into_any(),
+        Route::Docs(p) => view! { <main class="page"><NotAvailable title=p /></main> }.into_any(),
         Route::NotFound(p) => {
             view! { <main class="page"><NotAvailable title=p /></main> }.into_any()
         }
@@ -57,7 +55,7 @@ pub fn App() -> impl IntoView {
     view! {
         <div class="app">
             {move || {
-                if is_dashboard(&route.get()) {
+                if has_sidebar(&route.get()) {
                     view! { <Header active=active status=status on_menu=on_menu /> }.into_any()
                 } else {
                     view! { <Header active=active status=status /> }.into_any()

@@ -6,3 +6,4 @@
 //! Top-level pages.
 
 pub mod dashboard;
+pub mod settings;

@@ -83,6 +83,45 @@ fn set_html_attr(name: &str, value: Option<&str>) {
     }
 }
 
+fn set_html_style(name: &str, value: &str) {
+    let root = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.document_element())
+        .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
+    if let Some(r) = root
+        && r.style().set_property(name, value).is_err()
+    {
+        web_sys::console::warn_1(&format!("whatsmyip: cannot set {name}").into());
+    }
+}
+
+/// Mirrors appearance settings onto \`<html>\` as the design does (reduce motion, globe speed,
+/// address font), plus density and streamer mode for the tool pages.
+fn apply_appearance(s: &Settings) {
+    set_html_attr("data-reduce-motion", s.motion.then_some(""));
+    set_html_attr("data-globe-speed", Some(&s.speed));
+    set_html_attr("data-density", Some(&s.density));
+    set_html_attr("data-blur-ip", s.blur_ip.then_some(""));
+    set_html_style(
+        "--ip-font",
+        if s.mono {
+            "'JetBrains Mono',monospace"
+        } else {
+            "inherit"
+        },
+    );
+}
+
+/// "Clear data on exit": wipes everything this site stored when the tab is closed.
+fn install_clear_on_exit(settings: RwSignal<Settings>) {
+    let handle = window_event_listener(leptos::ev::pagehide, move |_| {
+        if settings.with_untracked(|s| s.clear_exit) {
+            storage::clear_all();
+        }
+    });
+    on_cleanup(move || handle.remove());
+}
+
 /// Loads settings, saves them on change, and keeps `data-theme` up to date.
 pub fn provide_theme() -> ThemeCtx {
     let settings = RwSignal::new(storage::load_settings());
@@ -95,6 +134,8 @@ pub fn provide_theme() -> ThemeCtx {
     });
     Effect::new(move |_| settings.with(storage::save_settings));
     Effect::new(move |_| set_html_attr("data-theme", Some(effective.get().attr())));
+    Effect::new(move |_| settings.with(apply_appearance));
+    install_clear_on_exit(settings);
     let ctx = ThemeCtx {
         settings,
         effective,

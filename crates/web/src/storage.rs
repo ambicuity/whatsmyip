@@ -38,6 +38,26 @@ pub fn set(key: &str, value: &str) {
     }
 }
 
+/// Removes a stored value; logs a warning when storage refuses.
+pub fn remove(key: &str) {
+    if let Some(s) = local()
+        && s.remove_item(key).is_err()
+    {
+        warn(&format!("whatsmyip: could not remove {key}"));
+    }
+}
+
+/// Removes everything this site stored (keys starting with \`wmi-\`).
+pub fn clear_all() {
+    let Some(s) = local() else { return };
+    let len = s.length().unwrap_or(0);
+    let keys: Vec<String> = (0..len)
+        .filter_map(|i| s.key(i).ok().flatten())
+        .filter(|k| k.starts_with("wmi-"))
+        .collect();
+    keys.iter().for_each(|k| remove(k));
+}
+
 /// Stored settings, or defaults for anything missing or invalid.
 pub fn load_settings() -> Settings {
     from_json(&get(SETTINGS_KEY).unwrap_or_default())

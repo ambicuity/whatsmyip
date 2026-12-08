@@ -121,27 +121,59 @@ fn is_valid(key: &str, value: &Value, default: &Value) -> bool {
     }
 }
 
+/// Applies every valid field of the JSON object `text` on top of `base`; other fields keep
+/// their `base` value. `None` when `text` is not a JSON object.
+pub fn merge_json(base: &Settings, text: &str) -> Option<Settings> {
+    let Ok(Value::Object(stored)) = serde_json::from_str::<Value>(text) else {
+        return None;
+    };
+    let Ok(Value::Object(current)) = serde_json::to_value(base) else {
+        return None;
+    };
+    let merged: Map<String, Value> = current
+        .into_iter()
+        .map(|(key, old)| {
+            let value = stored
+                .get(&key)
+                .filter(|v| is_valid(&key, v, &old))
+                .cloned();
+            (key, value.unwrap_or(old))
+        })
+        .collect();
+    serde_json::from_value(Value::Object(merged)).ok()
+}
+
+/// One setting's value, addressed by its stored (camelCase) key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Field {
+    Bool(bool),
+    Text(String),
+}
+
+/// The value stored under `key`, or `None` for an unknown key.
+pub fn field(settings: &Settings, key: &str) -> Option<Field> {
+    match serde_json::to_value(settings).ok()?.get(key)? {
+        Value::Bool(b) => Some(Field::Bool(*b)),
+        Value::String(t) => Some(Field::Text(t.clone())),
+        _ => None,
+    }
+}
+
+/// `settings` with `key` set to `value`; an unknown key or invalid value changes nothing.
+pub fn with_field(settings: &Settings, key: &str, value: Field) -> Settings {
+    let value = match value {
+        Field::Bool(b) => Value::Bool(b),
+        Field::Text(t) => Value::String(t),
+    };
+    let patch = Value::Object(Map::from_iter([(key.to_string(), value)])).to_string();
+    merge_json(settings, &patch).unwrap_or_else(|| settings.clone())
+}
+
 /// Reads stored settings. Never fails: a missing or invalid field takes its default,
 /// unknown keys are dropped, and anything that is not a JSON object gives all defaults.
 pub fn from_json(text: &str) -> Settings {
     let defaults = Settings::default();
-    let Ok(Value::Object(stored)) = serde_json::from_str::<Value>(text) else {
-        return defaults;
-    };
-    let Ok(Value::Object(base)) = serde_json::to_value(&defaults) else {
-        return defaults;
-    };
-    let merged: Map<String, Value> = base
-        .into_iter()
-        .map(|(key, default)| {
-            let value = stored
-                .get(&key)
-                .filter(|v| is_valid(&key, v, &default))
-                .cloned();
-            (key, value.unwrap_or(default))
-        })
-        .collect();
-    serde_json::from_value(Value::Object(merged)).unwrap_or(defaults)
+    merge_json(&defaults, text).unwrap_or(defaults)
 }
 
 /// Settings as the JSON stored under `wmi-settings-v1`.
@@ -226,5 +258,51 @@ mod tests {
             let val = v[key].as_str().unwrap();
             assert!(opts.contains(&val), "{key}={val}");
         }
+    }
+
+    #[test]
+    fn import_applies_valid_fields_over_current_settings() {
+        let current = Settings {
+            units: "Imperial".into(),
+            motion: true,
+            ..Settings::default()
+        };
+        let merged = merge_json(&current, r#"{"mono":false,"density":"Nope"}"#).unwrap();
+        assert!(!merged.mono);
+        assert_eq!(merged.units, "Imperial");
+        assert!(merged.motion);
+        assert_eq!(merged.density, current.density);
+    }
+
+    #[test]
+    fn import_rejects_text_that_is_not_a_json_object() {
+        let current = Settings::default();
+        assert!(merge_json(&current, "not json").is_none());
+        assert!(merge_json(&current, "[1]").is_none());
+    }
+
+    #[test]
+    fn field_reads_toggles_and_choices_by_stored_key() {
+        let s = Settings::default();
+        assert_eq!(field(&s, "rotate"), Some(Field::Bool(true)));
+        assert_eq!(field(&s, "packets"), Some(Field::Text("10".into())));
+        assert_eq!(field(&s, "theme"), Some(Field::Text("system".into())));
+        assert_eq!(field(&s, "nope"), None);
+    }
+
+    #[test]
+    fn with_field_changes_one_value_and_ignores_invalid_ones() {
+        let s = Settings::default();
+        assert!(with_field(&s, "motion", Field::Bool(true)).motion);
+        assert_eq!(
+            with_field(&s, "density", Field::Text("Compact".into())).density,
+            "Compact"
+        );
+        assert_eq!(
+            with_field(&s, "theme", Field::Text("dark".into())).theme,
+            ThemePref::Dark
+        );
+        assert_eq!(with_field(&s, "density", Field::Text("Huge".into())), s);
+        assert_eq!(with_field(&s, "motion", Field::Text("yes".into())), s);
     }
 }
