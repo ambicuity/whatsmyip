@@ -109,7 +109,7 @@ pub fn parse_whois(domain: &str, v: &Value) -> Whois {
 }
 
 /// `(suffix, https base URL ending in '/')` pairs from IANA's `dns.json`.
-pub fn parse_bootstrap(v: &Value) -> Vec<(String, String)> {
+pub fn parse_bootstrap(v: &Value) -> Table {
     let Some(services) = v.get("services").and_then(Value::as_array) else {
         return Vec::new();
     };
@@ -149,11 +149,14 @@ pub fn server_for(table: &[(String, String)], domain: &str) -> Option<String> {
         .map(|(_, base)| base.clone())
 }
 
+/// `(suffix, base URL)` rows from IANA's bootstrap list.
+type Table = Vec<(String, String)>;
+
 /// The real client.
 pub struct ReqwestRdap {
     client: reqwest::Client,
     bootstrap_url: String,
-    table: Mutex<Option<(Instant, Vec<(String, String)>)>>,
+    table: Mutex<Option<(Instant, Table)>>,
 }
 
 impl ReqwestRdap {
@@ -202,7 +205,7 @@ impl ReqwestRdap {
         serde_json::from_slice(&body).map_err(|_| RdapError::Upstream)
     }
 
-    async fn table(&self) -> Result<Vec<(String, String)>, RdapError> {
+    async fn table(&self) -> Result<Table, RdapError> {
         if let Ok(guard) = self.table.lock()
             && let Some((at, t)) = guard.as_ref()
             && at.elapsed() < BOOTSTRAP_TTL
