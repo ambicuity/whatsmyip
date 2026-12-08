@@ -9,6 +9,7 @@
 
 pub mod api;
 pub mod catalogue;
+pub mod globe;
 pub mod labels;
 pub mod land;
 pub mod results;

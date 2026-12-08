@@ -28,7 +28,7 @@ shared = { path = "../shared" }
 leptos = { version = "=0.8.23", features = ["csr"] }
 wasm-bindgen = "=0.2.130"
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "Storage", "Location", "MediaQueryList", "MediaQueryListEvent", "HashChangeEvent", "KeyboardEvent", "Navigator", "Clipboard", "CssStyleDeclaration", "PageTransitionEvent", "FileReader", "KeyboardEventInit", "Event", "EventInit", "HtmlInputElement", "HtmlSelectElement", "File", "FileList", "Blob", "BlobPropertyBag", "DataTransfer", "DataTransferItemList", "DataTransferItem", "NodeList", "Url", "HtmlAnchorElement", "console", "Request", "RequestInit", "RequestCache", "RequestCredentials", "Headers", "Response", "Performance"] }
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "Storage", "Location", "MediaQueryList", "MediaQueryListEvent", "HashChangeEvent", "KeyboardEvent", "Navigator", "Clipboard", "CssStyleDeclaration", "PageTransitionEvent", "FileReader", "KeyboardEventInit", "Event", "EventInit", "HtmlInputElement", "HtmlSelectElement", "File", "FileList", "Blob", "BlobPropertyBag", "DataTransfer", "DataTransferItemList", "DataTransferItem", "NodeList", "Url", "HtmlAnchorElement", "console", "Request", "RequestInit", "RequestCache", "RequestCredentials", "Headers", "Response", "Performance", "HtmlCanvasElement", "CanvasRenderingContext2d", "CanvasGradient", "Path2d", "PointerEvent", "MouseEvent"] }
 console_error_panic_hook = "0.1"
 wasm-bindgen-futures = "0.4"
 serde = "1"

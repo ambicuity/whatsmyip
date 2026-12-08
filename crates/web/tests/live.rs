@@ -9,7 +9,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
 use wasm_bindgen_test::*;
+use web::components::globe::{Globe, GlobeVariant};
 use web::net::{self, NetError};
 use web::visitor::{self, Load};
 
@@ -102,4 +104,64 @@ async fn visitor_load_fails_cleanly_without_api() {
     );
     let results = visitor::provide_results();
     assert!(results.speed.get_untracked().is_none() && results.leak.get_untracked().is_none());
+}
+
+fn doc() -> web_sys::Document {
+    web_sys::window().unwrap().document().unwrap()
+}
+
+/// A host element of the given CSS size, attached to the body.
+fn host(style: &str) -> web_sys::HtmlElement {
+    let el: web_sys::HtmlElement = doc().create_element("div").unwrap().unchecked_into();
+    el.set_attribute("style", style).unwrap();
+    doc().body().unwrap().append_child(&el).unwrap();
+    el
+}
+
+fn globe_view(variant: GlobeVariant) -> impl IntoView {
+    view! {
+        <Globe
+            variant=variant
+            rotate=true
+            satellite=false
+            ping=true
+            arcs=true
+            origin=Some((51.5, -0.12))
+            targets=vec![(40.71, -74.0)]
+        />
+    }
+}
+
+#[wasm_bindgen_test]
+async fn globe_mounts_canvas_with_label() {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host("width:400px;height:300px;position:relative");
+    let handle = leptos::mount::mount_to(el.clone(), || globe_view(GlobeVariant::Hero));
+    tick(80).await;
+    let canvas: web_sys::HtmlCanvasElement = el
+        .query_selector("canvas")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    assert_eq!(canvas.get_attribute("role").as_deref(), Some("img"));
+    assert_eq!(canvas.get_attribute("aria-label").as_deref(), Some("Globe"));
+    assert!(
+        canvas.width() >= 400,
+        "canvas sized from its box: {}",
+        canvas.width()
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn globe_survives_zero_size_and_unmount() {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host("width:0;height:0");
+    let handle = leptos::mount::mount_to(el.clone(), || globe_view(GlobeVariant::Panel));
+    tick(80).await;
+    drop(handle);
+    tick(80).await;
+    assert!(el.query_selector("canvas").unwrap().is_none());
+    el.remove();
 }
