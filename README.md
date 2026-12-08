@@ -1,0 +1,61 @@
+**Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
+**Version:** 0.1.0 · **Updated:** 2026-12-08\
+**Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
+
+# whatsmyip.riteshrana.engineer
+
+A privacy-first network toolkit written in Rust. See your IP and what your connection reveals, from a browser or a terminal. Free, anonymous, no sign-up.
+
+```bash
+curl whatsmyip.riteshrana.engineer
+```
+
+**Status:** in development; not yet live.
+
+## Tools
+
+| Group | Tools |
+|---|---|
+| IP & network | Your IP info, connectivity test, WebRTC leak test, DNS leak test, speed test |
+| Advanced | Global latency, MTR traceroute, routing test, DNS resolution, censorship check, service status, browser information, ad & tracker blocking, snapshot history |
+| Security | Invisibility test, in-depth DNS leak test, IP blocklist check, persona check, security checklist |
+| Utilities | Whois, ASN profile, MAC lookup, IP calculator, bulk IP lookup |
+
+## API
+
+Base URL `https://whatsmyip.riteshrana.engineer/api`. No key needed, 60 requests per minute per IP, formats `json · text · yaml · csv`.
+
+```bash
+curl -H 'Accept: application/json' https://whatsmyip.riteshrana.engineer/api/ip
+curl https://whatsmyip.riteshrana.engineer/api/ip/1.1.1.1
+curl https://whatsmyip.riteshrana.engineer/api/dns/example.com
+```
+
+## Privacy
+
+- Location and network data come from a local GeoLite2 database, not an outside API.
+- Visitor IPs are not logged or sold.
+- Outside services are contacted only by tools you run yourself (for example Whois or a blocklist check).
+- Settings and snapshots stay in your browser.
+
+## Built with
+
+| Part | Stack |
+|---|---|
+| Website | Rust, Leptos, WebAssembly, served from GitHub Pages |
+| API | Rust, Axum, Tokio |
+| Edge | Cloudflare |
+
+## Build from source
+
+```bash
+cargo test --workspace
+trunk serve --config crates/web/Trunk.toml   # website on :8080
+cargo run -p api                             # API on :8090
+```
+
+## Licence
+
+AGPL-3.0-or-later. See `LICENSE`.
+
+This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com.
