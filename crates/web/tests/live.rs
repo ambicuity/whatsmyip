@@ -9,12 +9,16 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use leptos::prelude::*;
+use shared::api::IpInfo;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::*;
 use web::components::charts::{ArcViz, FlatMap, Spark, SparkVariant};
 use web::components::globe::{Globe, GlobeVariant};
+use web::components::search::PendingInput;
 use web::net::{self, NetError};
-use web::visitor::{self, Load};
+use web::pages::home::Home;
+use web::visitor::{self, Load, VisitorCtx};
+use web::{router, storage, theme};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
@@ -222,4 +226,147 @@ async fn flatmap_and_arcviz_mount() {
         view! { <ArcViz edges={vec![("FRA".to_string(), 21.0)]} origin_label="LON" /> }.into_any()
     })
     .await;
+}
+
+fn london() -> IpInfo {
+    IpInfo {
+        ip: "198.51.100.7".into(),
+        asn: Some("AS64500 (Example Net)".into()),
+        asn_number: Some(64500),
+        org: Some("Example Net".into()),
+        location: Some("London, England, GB".into()),
+        city: Some("London".into()),
+        region: Some("England".into()),
+        country: Some("United Kingdom".into()),
+        country_code: Some("GB".into()),
+        lat: Some(51.5074),
+        lng: Some(-0.1278),
+        timezone: Some("Europe/London".into()),
+        ..IpInfo::default()
+    }
+}
+
+/// Mounts the home page with a visitor context that never fetches.
+fn mount_home(info: Load<IpInfo>) -> (web_sys::HtmlElement, impl Drop) {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host("width:1280px;height:800px;position:relative");
+    let handle = leptos::mount::mount_to(el.clone(), move || {
+        router::provide_router();
+        theme::provide_theme();
+        provide_context(PendingInput(RwSignal::new(None)));
+        provide_context(VisitorCtx {
+            info: RwSignal::new(info),
+            latency_ms: RwSignal::new(Some(8.4)),
+        });
+        visitor::provide_results();
+        view! { <Home /> }
+    });
+    (el, handle)
+}
+
+fn text(el: &web_sys::HtmlElement) -> String {
+    el.text_content().unwrap_or_default()
+}
+
+#[wasm_bindgen_test]
+async fn home_shows_visitor_values() {
+    let (el, _h) = mount_home(Load::Ready(london()));
+    tick(30).await;
+    let t = text(&el);
+    for want in [
+        "198.51.100.7",
+        "IPv4",
+        "London, England, United Kingdom",
+        "Coords: 51.5074° N, 0.1278° W",
+        "Example Net / AS64500",
+        "Latency: 8ms",
+        "BGP Status: Advertised",
+        "not detected",
+    ] {
+        assert!(t.contains(want), "missing {want:?} in {t}");
+    }
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn home_loading_and_failed_states() {
+    let (el, _h) = mount_home(Load::Loading);
+    tick(30).await;
+    assert!(text(&el).contains("Looking up…"), "{}", text(&el));
+    el.remove();
+    let (el, _h) = mount_home(Load::Failed("Can't reach the server.".into()));
+    tick(30).await;
+    let t = text(&el);
+    assert!(t.contains("Can't reach the server."), "{t}");
+    let retry = el.query_selector("[data-action=retry]").unwrap();
+    assert!(retry.is_some(), "retry button");
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn home_untested_values_not_available() {
+    let (el, _h) = mount_home(Load::Ready(london()));
+    tick(30).await;
+    let t = text(&el);
+    for want in [
+        "Down: not available",
+        "Up: not available",
+        "Ping: not available",
+        "DNS Leak: not available",
+        "WebRTC: not available",
+        "Proxy/VPN: not available",
+    ] {
+        assert!(t.contains(want), "missing {want:?} in {t}");
+    }
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn home_controls_persist() {
+    web_sys::window()
+        .unwrap()
+        .local_storage()
+        .unwrap()
+        .unwrap()
+        .clear()
+        .unwrap();
+    let (el, _h) = mount_home(Load::Ready(london()));
+    tick(30).await;
+    assert!(storage::load_settings().rotate);
+    let rotate: web_sys::HtmlElement = el
+        .query_selector("[data-control=rotate]")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    rotate.click();
+    tick(30).await;
+    assert!(!storage::load_settings().rotate);
+    assert!(text(&el).contains("Paused. Drag to rotate"));
+    let sat: web_sys::HtmlElement = el
+        .query_selector("[data-control=satellite]")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    sat.click();
+    tick(30).await;
+    assert_eq!(storage::load_settings().layer, "Satellite");
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn home_never_shows_design_samples() {
+    let (el, _h) = mount_home(Load::Ready(london()));
+    tick(30).await;
+    let t = text(&el);
+    for sample in [
+        "203.0.113.142",
+        "AS13335",
+        "942 Mbps",
+        "San Francisco",
+        "2606:4700",
+        "WARP",
+    ] {
+        assert!(!t.contains(sample), "design sample {sample:?} shown");
+    }
+    el.remove();
 }
