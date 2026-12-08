@@ -11,6 +11,7 @@
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::*;
+use web::components::charts::{ArcViz, FlatMap, Spark, SparkVariant};
 use web::components::globe::{Globe, GlobeVariant};
 use web::net::{self, NetError};
 use web::visitor::{self, Load};
@@ -137,7 +138,6 @@ async fn globe_mounts_canvas_with_label() {
     let _ = any_spawner::Executor::init_wasm_bindgen();
     let el = host("width:400px;height:300px;position:relative");
     let handle = leptos::mount::mount_to(el.clone(), || globe_view(GlobeVariant::Hero));
-    tick(80).await;
     let canvas: web_sys::HtmlCanvasElement = el
         .query_selector("canvas")
         .unwrap()
@@ -145,6 +145,7 @@ async fn globe_mounts_canvas_with_label() {
         .unchecked_into();
     assert_eq!(canvas.get_attribute("role").as_deref(), Some("img"));
     assert_eq!(canvas.get_attribute("aria-label").as_deref(), Some("Globe"));
+    first_frame(&canvas, 400).await;
     assert!(
         canvas.width() >= 400,
         "canvas sized from its box: {}",
@@ -164,4 +165,61 @@ async fn globe_survives_zero_size_and_unmount() {
     tick(80).await;
     assert!(el.query_selector("canvas").unwrap().is_none());
     el.remove();
+}
+
+/// Waits for the first animation frame to size `canvas`; a busy test browser can be
+/// late, so this polls for up to ~1 s.
+async fn first_frame(canvas: &web_sys::HtmlCanvasElement, width: u32) {
+    for _ in 0..20 {
+        if canvas.width() >= width {
+            return;
+        }
+        tick(50).await;
+    }
+}
+
+async fn mounted_canvas(view: impl FnOnce() -> AnyView + 'static) {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host("width:320px;height:120px;position:relative");
+    let handle = leptos::mount::mount_to(el.clone(), view);
+    let canvas: web_sys::HtmlCanvasElement = el
+        .query_selector("canvas")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    first_frame(&canvas, 320).await;
+    assert!(
+        canvas.width() >= 320,
+        "drawn at its box size: {}",
+        canvas.width()
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn spark_empty_draws_without_series() {
+    mounted_canvas(|| {
+        view! { <Spark variant=SparkVariant::Line samples={Vec::<f64>::new()} /> }.into_any()
+    })
+    .await;
+    mounted_canvas(|| {
+        view! { <Spark variant=SparkVariant::Area samples={vec![0.1, 0.5, 0.3]} /> }.into_any()
+    })
+    .await;
+}
+
+#[wasm_bindgen_test]
+async fn flatmap_and_arcviz_mount() {
+    mounted_canvas(|| view! { <FlatMap route={Vec::<(f64, f64)>::new()} /> }.into_any()).await;
+    mounted_canvas(|| view! { <FlatMap route={vec![(51.5, -0.1), (40.7, -74.0)]} /> }.into_any())
+        .await;
+    mounted_canvas(|| {
+        view! { <ArcViz edges={Vec::<(String, f64)>::new()} origin_label="LON" /> }.into_any()
+    })
+    .await;
+    mounted_canvas(|| {
+        view! { <ArcViz edges={vec![("FRA".to_string(), 21.0)]} origin_label="LON" /> }.into_any()
+    })
+    .await;
 }

@@ -5,6 +5,8 @@
 
 //! Shared UI pieces.
 
+pub mod canvas_loop;
+pub mod charts;
 pub mod doc_layout;
 pub mod globe;
 pub mod header;

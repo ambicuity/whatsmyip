@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -9,10 +9,11 @@
 mod paint;
 mod scene;
 
+use crate::components::canvas_loop::{CANVAS_STYLE, HOST_STYLE, run_on};
 use leptos::prelude::*;
+pub(crate) use scene::land_mask;
 use scene::{Drag, Motion, Props, lock};
 pub use shared::globe::Variant as GlobeVariant;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Degrees of turn per pixel dragged, and tilt per pixel, as in the design.
@@ -36,8 +37,6 @@ pub fn Globe(
 ) -> impl IntoView {
     let canvas = NodeRef::<leptos::html::Canvas>::new();
     let motion = Arc::new(Mutex::new(Motion::default()));
-    let alive = Arc::new(AtomicBool::new(true));
-    let started = Arc::new(AtomicBool::new(false));
     let props = Props {
         variant,
         rotate,
@@ -47,23 +46,15 @@ pub fn Globe(
         origin,
         targets,
     };
-    let stop = alive.clone();
-    on_cleanup(move || stop.store(false, Ordering::Relaxed));
     let loop_motion = motion.clone();
-    Effect::new(move |_| {
-        if let Some(el) = canvas.get()
-            && !started.swap(true, Ordering::Relaxed)
-        {
-            scene::start(el, props, loop_motion.clone(), alive.clone());
-        }
-    });
+    run_on(canvas, move || scene::draw_fn(props, loop_motion.clone()));
     let (down, moved, up) = (motion.clone(), motion.clone(), motion);
     view! {
-        <div class="globe" style="display:block;position:relative;width:100%;height:100%">
+        <div class="globe" style=HOST_STYLE>
             <canvas
                 node_ref=canvas
                 class="globe-canvas"
-                style="position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none"
+                style=format!("{CANVAS_STYLE};touch-action:none")
                 role="img"
                 aria-label="Globe"
                 on:pointerdown=move |e: web_sys::PointerEvent| {
