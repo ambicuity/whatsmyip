@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-08
+// Version: 0.1.4 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,6 +8,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod client_ip;
+pub mod dns;
 pub mod error;
 pub mod format;
 pub mod geo;
@@ -16,15 +17,21 @@ mod routes;
 
 use axum::Router;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tower_http::cors::CorsLayer;
 
 pub use error::ApiError;
+
+/// Longest wait for DNS or RDAP (ARCHITECTURE.md / plan).
+pub const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// Everything the handlers share. Cheap to clone.
 #[derive(Clone)]
 pub struct State {
     pub geo: Arc<geo::GeoDb>,
+    pub dns: Arc<dyn dns::DnsLookup>,
+    /// Longest wait for a resolver or registry before answering 503.
+    pub upstream_timeout: Duration,
     pub origin_secret: Option<String>,
     pub limiter: Arc<rate_limit::Limiter>,
     pub started: Instant,
@@ -35,6 +42,8 @@ impl State {
     pub fn for_tests() -> Self {
         Self {
             geo: Arc::new(geo::GeoDb::empty()),
+            dns: Arc::new(dns::NoDns),
+            upstream_timeout: UPSTREAM_TIMEOUT,
             origin_secret: None,
             limiter: Arc::new(rate_limit::Limiter::new(
                 rate_limit::LIMIT,
