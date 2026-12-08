@@ -6,8 +6,9 @@
 //! Root component: providers, header and the page switch.
 
 use crate::components::header::{Header, HeaderStatus, NavKey};
+use crate::components::search::PendingInput;
 use crate::pages::dashboard::{Dashboard, DrawerCtx, NotAvailable};
-use crate::{router, theme};
+use crate::{router, shortcuts, theme};
 use leptos::prelude::*;
 use shared::route::Route;
 
@@ -30,9 +31,11 @@ fn is_dashboard(route: &Route) -> bool {
 #[component]
 pub fn App() -> impl IntoView {
     router::provide_router();
-    theme::provide_theme();
+    let theme = theme::provide_theme();
     let drawer = RwSignal::new(false);
     provide_context(DrawerCtx(drawer));
+    provide_context(PendingInput(RwSignal::new(None)));
+    shortcuts::install(theme);
     let route = router::use_route();
     let active = Signal::derive(move || nav_key(&route.get()));
     let status = Signal::derive(|| HeaderStatus::Live);

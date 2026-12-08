@@ -6,6 +6,7 @@
 //! Site header, ported from `Site Header.dc.html`. Breakpoints live in `style/header.css`.
 
 use crate::components::icon::Icon;
+use crate::components::search::Search;
 use crate::router::navigate;
 use crate::theme::use_theme;
 use leptos::prelude::*;
@@ -124,7 +125,6 @@ pub fn Header(
     #[prop(into)] active: Signal<NavKey>,
     #[prop(into)] status: Signal<HeaderStatus>,
     #[prop(optional)] on_menu: Option<Callback<()>>,
-    #[prop(optional)] search: Option<ChildrenFn>,
 ) -> impl IntoView {
     let status_view = move || {
         status.get().text_and_color().map(|(text, color)| {
@@ -154,7 +154,7 @@ pub fn Header(
                     {status_view}
                 </span>
             </a>
-            {search.map(|s| s())}
+            <Search />
             <nav class="hdr-nav">
                 <ThemeSwitch />
                 <NavLinks active=active />

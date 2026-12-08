@@ -189,3 +189,166 @@ async fn header_nav_marks_the_active_section() {
     );
     root.remove();
 }
+
+fn key(target: &web_sys::EventTarget, k: &str) {
+    let init = web_sys::KeyboardEventInit::new();
+    init.set_key(k);
+    init.set_bubbles(true);
+    init.set_cancelable(true);
+    let ev = web_sys::KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).unwrap();
+    target.dispatch_event(&ev).unwrap();
+}
+
+fn body() -> web_sys::EventTarget {
+    doc().body().unwrap().into()
+}
+
+fn hash() -> String {
+    web_sys::window().unwrap().location().hash().unwrap()
+}
+
+fn search_input(root: &web_sys::HtmlElement) -> web_sys::HtmlInputElement {
+    root.query_selector("header input[type='search']")
+        .unwrap()
+        .unwrap()
+        .unchecked_into()
+}
+
+fn type_into(input: &web_sys::HtmlInputElement, text: &str) {
+    input.set_value(text);
+    let ev = web_sys::Event::new_with_event_init_dict("input", &{
+        let i = web_sys::EventInit::new();
+        i.set_bubbles(true);
+        i
+    })
+    .unwrap();
+    input.dispatch_event(&ev).unwrap();
+}
+
+#[wasm_bindgen_test]
+async fn g_then_d_opens_all_tools() {
+    let root = mount_app("#/docs/About");
+    tick().await;
+    key(&body(), "g");
+    key(&body(), "d");
+    tick().await;
+    assert_eq!(hash(), "#/dashboard");
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn shortcuts_are_ignored_while_typing() {
+    let root = mount_app("#/docs/About");
+    tick().await;
+    let input = search_input(&root);
+    input.focus().unwrap();
+    key(&input.clone().into(), "g");
+    key(&input.clone().into(), "d");
+    tick().await;
+    assert_eq!(hash(), "#/docs/About");
+    input.blur().unwrap();
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn question_mark_opens_the_shortcuts_page() {
+    let root = mount_app("#/dashboard");
+    tick().await;
+    key(&body(), "?");
+    tick().await;
+    assert_eq!(hash(), "#/docs/Keyboard%20Shortcuts");
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn t_cycles_the_theme_and_returns_after_three_presses() {
+    local().clear().unwrap();
+    let root = mount_app("#/dashboard");
+    tick().await;
+    let start = storage::load_settings().theme;
+    key(&body(), "t");
+    tick().await;
+    assert_ne!(storage::load_settings().theme, start);
+    key(&body(), "t");
+    key(&body(), "t");
+    tick().await;
+    assert_eq!(storage::load_settings().theme, start);
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn b_toggles_streamer_mode() {
+    local().clear().unwrap();
+    let root = mount_app("#/dashboard");
+    tick().await;
+    key(&body(), "b");
+    tick().await;
+    assert!(storage::load_settings().blur_ip);
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn slash_focuses_the_search_box() {
+    let root = mount_app("#/dashboard");
+    tick().await;
+    key(&body(), "/");
+    tick().await;
+    let active = doc().active_element().unwrap();
+    assert_eq!(active.get_attribute("type").as_deref(), Some("search"));
+    search_input(&root).blur().unwrap();
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn enter_opens_the_first_result_and_clears_the_box() {
+    let root = mount_app("#/dashboard");
+    tick().await;
+    let input = search_input(&root);
+    type_into(&input, "speed");
+    tick().await;
+    let first = root
+        .query_selector("[role='listbox'] [role='option']")
+        .unwrap()
+        .unwrap();
+    assert!(first.text_content().unwrap().contains("Speed Test"));
+    key(&input.clone().into(), "Enter");
+    tick().await;
+    assert_eq!(hash(), "#/tool/Speed%20Test");
+    assert_eq!(input.value(), "");
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn ip_result_carries_the_address_to_the_tool() {
+    let root = mount_app("#/dashboard");
+    tick().await;
+    let input = search_input(&root);
+    type_into(&input, "8.8.8.8");
+    tick().await;
+    click(&root, "[role='listbox'] [role='option']");
+    tick().await;
+    assert_eq!(hash(), "#/tool/Bulk%20IP%20Lookup");
+    let pending = root
+        .query_selector("[data-pending-input]")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        pending.get_attribute("data-pending-input").as_deref(),
+        Some("8.8.8.8")
+    );
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn escape_clears_the_search() {
+    let root = mount_app("#/dashboard");
+    tick().await;
+    let input = search_input(&root);
+    type_into(&input, "speed");
+    tick().await;
+    key(&input.clone().into(), "Escape");
+    tick().await;
+    assert_eq!(input.value(), "");
+    assert!(root.query_selector("[role='listbox']").unwrap().is_none());
+    root.remove();
+}

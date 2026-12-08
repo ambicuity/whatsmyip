@@ -7,4 +7,5 @@
 
 pub mod header;
 pub mod icon;
+pub mod search;
 pub mod sidebar;

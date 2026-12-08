@@ -5,6 +5,7 @@
 
 //! Dashboard frame: sidebar (a drawer below 900 px) and the selected tool.
 
+use crate::components::search::PendingInput;
 use crate::components::sidebar::Sidebar;
 use crate::router::navigate;
 use crate::storage;
@@ -33,6 +34,7 @@ pub fn NotAvailable(#[prop(into)] title: Signal<String>) -> impl IntoView {
 #[component]
 pub fn Dashboard(#[prop(into)] tool: Signal<Option<String>>) -> impl IntoView {
     let drawer = expect_context::<DrawerCtx>().0;
+    let pending = expect_context::<PendingInput>().0;
     let current =
         Signal::derive(move || Some(tool.get().unwrap_or_else(|| DEFAULT_TOOL.to_string())));
     let on_pick = Callback::new(move |name: String| {
@@ -48,7 +50,13 @@ pub fn Dashboard(#[prop(into)] tool: Signal<Option<String>>) -> impl IntoView {
             <aside class="dash-aside" class:open=move || drawer.get()>
                 <Sidebar groups=TOOL_GROUPS current=current on_pick=on_pick />
             </aside>
-            <main class="dash-main">
+            <main
+                class="dash-main"
+                data-pending-input=move || {
+                    let tool = current.get();
+                    pending.get().filter(|(t, _)| Some(t) == tool.as_ref()).map(|(_, input)| input)
+                }
+            >
                 <NotAvailable title=Signal::derive(move || current.get().unwrap_or_default()) />
             </main>
         </div>
