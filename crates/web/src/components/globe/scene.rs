@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -103,16 +103,32 @@ fn html_attr(name: &str) -> Option<String> {
         .get_attribute(name)
 }
 
-/// Degrees per second, from Settings › Appearance (reduce motion wins).
-fn spin_speed() -> f64 {
-    if html_attr("data-reduce-motion").is_some() {
-        return 1.5;
+/// Degrees per second: stopped when motion is reduced (UI-UX), else Settings › Appearance.
+fn speed_for(reduced: bool, setting: Option<&str>) -> f64 {
+    if reduced {
+        return 0.0;
     }
-    match html_attr("data-globe-speed").as_deref() {
+    match setting {
         Some("Slow") => 2.0,
         Some("Fast") => 10.0,
         _ => 5.0,
     }
+}
+
+/// The in-app setting or the system's `prefers-reduced-motion`.
+fn motion_reduced() -> bool {
+    let system = web_sys::window()
+        .and_then(|w| {
+            w.match_media("(prefers-reduced-motion: reduce)")
+                .ok()
+                .flatten()
+        })
+        .is_some_and(|m| m.matches());
+    system || html_attr("data-reduce-motion").is_some()
+}
+
+fn spin_speed() -> f64 {
+    speed_for(motion_reduced(), html_attr("data-globe-speed").as_deref())
 }
 
 /// Advances the camera by the time since the last frame; returns it.
@@ -191,4 +207,22 @@ pub fn draw_fn(props: Props, motion: Arc<Mutex<Motion>>) -> Draw {
         atlas,
     };
     Box::new(move |ctx, w, h, t| scene.draw(ctx, w, h, t))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::speed_for;
+
+    #[test]
+    fn reduced_motion_stops_rotation() {
+        assert_eq!(speed_for(true, Some("Fast")), 0.0);
+        assert_eq!(speed_for(true, None), 0.0);
+    }
+
+    #[test]
+    fn speed_follows_setting() {
+        assert_eq!(speed_for(false, Some("Slow")), 2.0);
+        assert_eq!(speed_for(false, Some("Fast")), 10.0);
+        assert_eq!(speed_for(false, None), 5.0);
+    }
 }

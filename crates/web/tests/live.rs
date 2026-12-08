@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -529,4 +529,63 @@ fn fit_home_shrinks_like_the_design() {
         assert!(zoom.is_empty(), "{zoom}");
     }
     grid.remove();
+}
+
+/// Collects uncaught errors (a Rust panic in a timer surfaces as one) until dropped.
+struct ErrorLog {
+    seen: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+    listener: wasm_bindgen::closure::Closure<dyn Fn(web_sys::ErrorEvent)>,
+}
+
+impl Drop for ErrorLog {
+    fn drop(&mut self) {
+        let f = self.listener.as_ref().unchecked_ref();
+        let _ = web_sys::window()
+            .unwrap()
+            .remove_event_listener_with_callback("error", f);
+    }
+}
+
+fn error_log() -> ErrorLog {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let sink = seen.clone();
+    let listener = wasm_bindgen::closure::Closure::<dyn Fn(web_sys::ErrorEvent)>::new(
+        move |e: web_sys::ErrorEvent| sink.borrow_mut().push(e.message()),
+    );
+    web_sys::window()
+        .unwrap()
+        .add_event_listener_with_callback("error", listener.as_ref().unchecked_ref())
+        .unwrap();
+    ErrorLog { seen, listener }
+}
+
+fn button_with_text(el: &web_sys::HtmlElement, label: &str) -> web_sys::HtmlElement {
+    let all = el.query_selector_all("button").unwrap();
+    (0..all.length())
+        .filter_map(|i| all.item(i))
+        .find(|b| b.text_content().unwrap_or_default().trim() == label)
+        .expect(label)
+        .unchecked_into()
+}
+
+#[wasm_bindgen_test]
+async fn leaving_home_early_never_panics_in_timers() {
+    let log = error_log();
+    let (el, handle) = mount_home(Load::Ready(london()));
+    tick(30).await;
+    button_with_text(&el, "COPY IP").click();
+    drop(handle);
+    el.remove();
+    tick(1700).await;
+    assert!(log.seen.borrow().is_empty(), "{:?}", log.seen.borrow());
+}
+
+#[wasm_bindgen_test]
+async fn slow_api_times_out_with_clear_text() {
+    let got = net::get_json_within::<serde_json::Value>("/api/ip", std::time::Duration::ZERO).await;
+    assert_eq!(got, Err(NetError::Timeout));
+    assert_eq!(
+        NetError::Timeout.user_text(),
+        "The server is taking too long to answer. Try again."
+    );
 }

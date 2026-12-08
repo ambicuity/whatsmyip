@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -117,8 +117,9 @@ pub fn install(
     fit: fn(&HtmlElement),
     watch: impl Fn() + 'static,
 ) {
+    // Timers may fire after the page is gone; `try_` reads skip a disposed node.
     let run = move || {
-        if let Some(el) = node.get_untracked() {
+        if let Some(el) = node.try_get_untracked().flatten() {
             fit(&el);
         }
     };

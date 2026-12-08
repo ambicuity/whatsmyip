@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -43,7 +43,8 @@ pub fn copy_flash(text: &str, key: &'static str, copied: RwSignal<Option<&'stati
     copied.set(Some(key));
     set_timeout(
         move || {
-            if copied.get_untracked() == Some(key) {
+            // The page may be gone by now; a disposed signal reads as `None`.
+            if copied.try_get_untracked().flatten() == Some(key) {
                 copied.set(None);
             }
         },
