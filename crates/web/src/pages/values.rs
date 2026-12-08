@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -50,6 +50,17 @@ pub fn copy_flash(text: &str, key: &'static str, copied: RwSignal<Option<&'stati
         },
         Duration::from_millis(COPIED_MS),
     );
+}
+
+/// Takes the input the search handed to `tool`, once; other tools' input is left alone.
+pub fn pending_for(tool: &str) -> Option<String> {
+    let pending = use_context::<PendingInput>()?.0;
+    let input = pending
+        .get_untracked()
+        .filter(|(t, _)| t == tool)
+        .map(|(_, i)| i)?;
+    pending.set(None);
+    Some(input)
 }
 
 /// Opens a tool, handing it `input` when given.

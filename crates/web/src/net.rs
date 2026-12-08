@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -55,9 +55,17 @@ fn abort_after(controller: &AbortController, deadline: Duration) -> Result<(), N
         .map_err(|_| NetError::Offline)
 }
 
-async fn fetch(path: &str, controller: &AbortController) -> Result<Response, NetError> {
+/// GET, or POST with a plain-text body when `body` is given.
+async fn fetch(
+    path: &str,
+    body: Option<&str>,
+    controller: &AbortController,
+) -> Result<Response, NetError> {
     let init = RequestInit::new();
-    init.set_method("GET");
+    init.set_method(if body.is_some() { "POST" } else { "GET" });
+    if let Some(text) = body {
+        init.set_body(&wasm_bindgen::JsValue::from_str(text));
+    }
     init.set_cache(RequestCache::NoStore);
     init.set_credentials(RequestCredentials::Omit);
     init.set_signal(Some(&controller.signal()));
@@ -83,10 +91,14 @@ fn failure(controller: &AbortController) -> NetError {
 }
 
 /// Starts a request that gives up after `deadline`; returns the response and its body.
-async fn fetch_text(path: &str, deadline: Duration) -> Result<(Response, String), NetError> {
+async fn fetch_text(
+    path: &str,
+    body: Option<&str>,
+    deadline: Duration,
+) -> Result<(Response, String), NetError> {
     let controller = AbortController::new().map_err(|_| NetError::Offline)?;
     abort_after(&controller, deadline)?;
-    let response = fetch(path, &controller).await?;
+    let response = fetch(path, body, &controller).await?;
     let text = body_text(&response).await.map_err(|e| {
         if controller.signal().aborted() {
             NetError::Timeout
@@ -115,7 +127,15 @@ pub async fn get_json_within<T: DeserializeOwned>(
     path: &str,
     deadline: Duration,
 ) -> Result<T, NetError> {
-    let (response, text) = fetch_text(path, deadline).await?;
+    decode(fetch_text(path, None, deadline).await?)
+}
+
+/// POST `body` (plain text) to `path` and decode the JSON answer, as `get_json` does.
+pub async fn post_json<T: DeserializeOwned>(path: &str, body: &str) -> Result<T, NetError> {
+    decode(fetch_text(path, Some(body), DEADLINE).await?)
+}
+
+fn decode<T: DeserializeOwned>((response, text): (Response, String)) -> Result<T, NetError> {
     if !response.ok() {
         let message = shared::api::parse_error(&text)
             .map(|(_, m)| m)
@@ -135,7 +155,7 @@ fn now_ms() -> Option<f64> {
 /// Round-trip time of a GET to `path`, in milliseconds (headers and body received).
 pub async fn timed_get(path: &str) -> Result<f64, NetError> {
     let start = now_ms().ok_or(NetError::Offline)?;
-    fetch_text(path, DEADLINE).await?;
+    fetch_text(path, None, DEADLINE).await?;
     let end = now_ms().ok_or(NetError::Offline)?;
     Ok((end - start).max(0.0))
 }
