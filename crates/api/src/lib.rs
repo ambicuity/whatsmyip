@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-08
+// Version: 0.1.6 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -12,6 +12,7 @@ pub mod dns;
 pub mod error;
 pub mod format;
 pub mod geo;
+pub mod oui;
 pub mod rate_limit;
 pub mod rdap;
 mod routes;
@@ -32,6 +33,7 @@ pub struct State {
     pub geo: Arc<geo::GeoDb>,
     pub dns: Arc<dyn dns::DnsLookup>,
     pub rdap: Arc<dyn rdap::Rdap>,
+    pub oui: Arc<oui::OuiTable>,
     /// Longest wait for a resolver or registry before answering 503.
     pub upstream_timeout: Duration,
     pub origin_secret: Option<String>,
@@ -46,6 +48,7 @@ impl State {
             geo: Arc::new(geo::GeoDb::empty()),
             dns: Arc::new(dns::NoDns),
             rdap: Arc::new(rdap::NoRdap),
+            oui: Arc::new(oui::OuiTable::empty()),
             upstream_timeout: UPSTREAM_TIMEOUT,
             origin_secret: None,
             limiter: Arc::new(rate_limit::Limiter::new(

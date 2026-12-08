@@ -19,3 +19,4 @@ GeoIP.conf
 /tools/visual/test-results/
 /crates/web/dist/
 /.playwright-mcp/
+/data/
