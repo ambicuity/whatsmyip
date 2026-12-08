@@ -14,6 +14,7 @@ pub mod router;
 pub mod shortcuts;
 pub mod storage;
 pub mod theme;
+pub mod visitor;
 
 /// Mounts the app on `<body>`. Called once from `main`.
 pub fn mount() {

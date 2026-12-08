@@ -8,8 +8,10 @@
 #![cfg(target_arch = "wasm32")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use leptos::prelude::*;
 use wasm_bindgen_test::*;
 use web::net::{self, NetError};
+use web::visitor::{self, Load};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
@@ -49,4 +51,55 @@ async fn get_json_reports_http_status_without_an_api() {
 async fn timed_get_measures_a_real_request() {
     let ms = net::timed_get("/").await;
     assert!(matches!(ms, Ok(t) if t >= 0.0), "{ms:?}");
+}
+
+async fn tick(ms: i32) {
+    let p = js_sys::Promise::new(&mut |resolve, _| {
+        web_sys::window()
+            .unwrap()
+            .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms)
+            .unwrap();
+    });
+    wasm_bindgen_futures::JsFuture::from(p).await.unwrap();
+}
+
+fn setup() -> Owner {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let owner = Owner::new();
+    owner.set();
+    owner
+}
+
+#[wasm_bindgen_test]
+fn timezone_label_formats_offset_and_abbrev() {
+    let label = visitor::timezone_label("America/Los_Angeles").unwrap();
+    assert!(label.starts_with("UTC-") && label.contains('('), "{label}");
+    let utc = visitor::timezone_label("Etc/UTC").unwrap();
+    assert!(utc.starts_with("UTC+0"), "{utc}");
+}
+
+#[wasm_bindgen_test]
+fn timezone_label_none_for_bad_zone() {
+    assert_eq!(visitor::timezone_label("Not/AZone"), None);
+    assert_eq!(visitor::timezone_label(""), None);
+}
+
+#[wasm_bindgen_test]
+async fn visitor_load_fails_cleanly_without_api() {
+    let _owner = setup();
+    let ctx = visitor::provide_visitor();
+    assert!(matches!(ctx.info.get_untracked(), Load::Loading));
+    for _ in 0..50 {
+        if !matches!(ctx.info.get_untracked(), Load::Loading) {
+            break;
+        }
+        tick(20).await;
+    }
+    assert!(
+        matches!(ctx.info.get_untracked(), Load::Failed(_)),
+        "{:?}",
+        ctx.info.get_untracked()
+    );
+    let results = visitor::provide_results();
+    assert!(results.speed.get_untracked().is_none() && results.leak.get_untracked().is_none());
 }
