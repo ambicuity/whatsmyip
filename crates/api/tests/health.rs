@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -41,4 +41,22 @@ async fn every_response_allows_any_origin() {
         let (_, headers, _) = get(state(), path, &[("Origin", "https://example.org")]).await;
         assert_eq!(headers["access-control-allow-origin"], "*", "{path}");
     }
+}
+
+#[tokio::test]
+async fn errors_follow_the_negotiated_format() {
+    let (status, headers, body) = get(state(), "/api/nope", &[("User-Agent", "curl/8.7.1")]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(
+        headers["content-type"]
+            .to_str()
+            .unwrap()
+            .starts_with("text/plain")
+    );
+    assert_eq!(body, "error: not_found: No such endpoint\n");
+    let (_, _, body) = get(state(), "/api/nope?format=yaml", &[]).await;
+    assert_eq!(
+        body,
+        "error:\n  code: \"not_found\"\n  message: \"No such endpoint\"\n"
+    );
 }

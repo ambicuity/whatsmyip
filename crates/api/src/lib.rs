@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,6 +8,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod error;
+pub mod format;
 mod routes;
 
 use axum::Router;
@@ -37,6 +38,7 @@ impl State {
 pub fn app(state: State) -> Router {
     routes::router()
         .fallback(|| async { ApiError::NotFound("No such endpoint".into()) })
+        .layer(axum::middleware::from_fn(format::format_errors))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
