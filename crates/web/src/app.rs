@@ -6,6 +6,7 @@
 //! Root component: providers, header and the page switch.
 
 use crate::components::header::{Header, HeaderStatus, NavKey};
+use crate::components::offline::provide_network;
 use crate::components::search::PendingInput;
 use crate::pages::dashboard::{Dashboard, DrawerCtx, NotAvailable};
 use crate::pages::docs::DocsPage;
@@ -38,7 +39,14 @@ pub fn App() -> impl IntoView {
     shortcuts::install(theme);
     let route = router::use_route();
     let active = Signal::derive(move || nav_key(&route.get()));
-    let status = Signal::derive(|| HeaderStatus::Live);
+    let online = provide_network().0;
+    let status = Signal::derive(move || {
+        if online.get() {
+            HeaderStatus::Live
+        } else {
+            HeaderStatus::Offline
+        }
+    });
     let on_menu = Callback::new(move |_| drawer.set(!drawer.get_untracked()));
     let page = move || match route.get() {
         Route::Dashboard => {
@@ -50,7 +58,8 @@ pub fn App() -> impl IntoView {
         Route::Settings(p) => view! { <SettingsPage section=p /> }.into_any(),
         Route::Docs(p) => view! { <DocsPage page=p /> }.into_any(),
         Route::NotFound(p) => {
-            view! { <main class="page"><NotAvailable title=p /></main> }.into_any()
+            let none: Option<String> = None;
+            view! { <Dashboard tool=none not_found=p /> }.into_any()
         }
     };
     view! {

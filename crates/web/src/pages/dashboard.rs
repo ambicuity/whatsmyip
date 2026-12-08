@@ -5,8 +5,10 @@
 
 //! Dashboard frame: sidebar (a drawer below 900 px) and the selected tool.
 
+use crate::components::offline::Online;
 use crate::components::search::PendingInput;
 use crate::components::sidebar::Sidebar;
+use crate::pages::status::{StatusKind, StatusPage};
 use crate::router::navigate;
 use crate::storage;
 use leptos::prelude::*;
@@ -32,8 +34,14 @@ pub fn NotAvailable(#[prop(into)] title: Signal<String>) -> impl IntoView {
 }
 
 #[component]
-pub fn Dashboard(#[prop(into)] tool: Signal<Option<String>>) -> impl IntoView {
+pub fn Dashboard(
+    #[prop(into)] tool: Signal<Option<String>>,
+    /// The unknown path when the route did not match.
+    #[prop(optional)]
+    not_found: Option<String>,
+) -> impl IntoView {
     let drawer = expect_context::<DrawerCtx>().0;
+    let online = expect_context::<Online>().0;
     let pending = expect_context::<PendingInput>().0;
     let current =
         Signal::derive(move || Some(tool.get().unwrap_or_else(|| DEFAULT_TOOL.to_string())));
@@ -57,7 +65,14 @@ pub fn Dashboard(#[prop(into)] tool: Signal<Option<String>>) -> impl IntoView {
                     pending.get().filter(|(t, _)| Some(t) == tool.as_ref()).map(|(_, input)| input)
                 }
             >
-                <NotAvailable title=Signal::derive(move || current.get().unwrap_or_default()) />
+                {move || match (online.get(), not_found.clone()) {
+                    (false, _) => view! { <StatusPage kind=StatusKind::Offline /> }.into_any(),
+                    (true, Some(path)) => view! { <StatusPage kind=StatusKind::NotFound(path) /> }.into_any(),
+                    (true, None) => {
+                        let title = Signal::derive(move || current.get().unwrap_or_default());
+                        view! { <NotAvailable title=title /> }.into_any()
+                    }
+                }}
             </main>
         </div>
     }

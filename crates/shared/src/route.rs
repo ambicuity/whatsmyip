@@ -56,6 +56,19 @@ pub fn parse(hash: &str) -> Route {
     }
 }
 
+/// Paths that serve the app itself; anything else came through `404.html`.
+pub const APP_PATHS: [&str; 4] = ["", "/", "/index.html", "/404.html"];
+
+/// Route for a full location: an unknown path (served by `404.html`) is `NotFound`,
+/// otherwise the hash decides.
+pub fn from_location(pathname: &str, hash: &str) -> Route {
+    if APP_PATHS.contains(&pathname) {
+        parse(hash)
+    } else {
+        Route::NotFound(pathname.to_string())
+    }
+}
+
 /// The `location.hash` value for a route.
 pub fn to_hash(route: &Route) -> String {
     let enc = |s: &str| utf8_percent_encode(s, COMPONENT).to_string();
@@ -147,5 +160,22 @@ mod tests {
         {
             assert_eq!(parse(&to_hash(&r)), r);
         }
+    }
+
+    #[test]
+    fn unknown_paths_from_the_404_page_are_not_found() {
+        assert_eq!(from_location("/nope", ""), Route::NotFound("/nope".into()));
+        assert_eq!(
+            from_location("/a/b", "#/docs"),
+            Route::NotFound("/a/b".into())
+        );
+    }
+
+    #[test]
+    fn root_paths_use_the_hash() {
+        assert_eq!(from_location("/", "#/docs"), Route::Docs("About".into()));
+        assert_eq!(from_location("/index.html", ""), Route::Home);
+        assert_eq!(from_location("/404.html", "#/dashboard"), Route::Dashboard);
+        assert_eq!(from_location("", ""), Route::Home);
     }
 }

@@ -584,3 +584,44 @@ async fn docs_content_follows_the_product_rules() {
     assert!(ack.contains("MaxMind") && ack.contains("Leptos"));
     assert!(!docs_text("About").await.contains("SPONSORED BY"));
 }
+
+#[wasm_bindgen_test]
+async fn unknown_route_shows_not_found_with_its_path() {
+    let root = mount_app("#/nope");
+    tick().await;
+    let page = text_of(&root, "[data-status='notfound']");
+    assert!(page.contains("/nope"), "{page}");
+    assert!(page.contains("ROUTE NOT FOUND"));
+    root.remove();
+}
+
+fn fire(name: &str) {
+    web_sys::window()
+        .unwrap()
+        .dispatch_event(&web_sys::Event::new(name).unwrap())
+        .unwrap();
+}
+
+#[wasm_bindgen_test]
+async fn going_offline_shows_the_offline_page_and_header_pill() {
+    let root = mount_app("#/dashboard");
+    tick().await;
+    assert!(
+        root.query_selector("[data-status='offline']")
+            .unwrap()
+            .is_none()
+    );
+    fire("offline");
+    tick().await;
+    assert!(text_of(&root, "[data-status='offline']").contains("CONNECTION LOST"));
+    assert!(text_of(&root, "header").contains("OFFLINE // DISCONNECTED"));
+    fire("online");
+    tick().await;
+    assert!(
+        root.query_selector("[data-status='offline']")
+            .unwrap()
+            .is_none()
+    );
+    assert!(!text_of(&root, "header").contains("OFFLINE"));
+    root.remove();
+}

@@ -8,5 +8,6 @@
 pub mod doc_layout;
 pub mod header;
 pub mod icon;
+pub mod offline;
 pub mod search;
 pub mod sidebar;

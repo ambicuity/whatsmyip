@@ -6,23 +6,29 @@
 //! Hash router: the current `Route` as a signal, kept in step with `location.hash`.
 
 use leptos::prelude::*;
-use shared::route::{Route, parse, to_hash};
+use shared::route::{APP_PATHS, Route, from_location, to_hash};
 
 #[derive(Clone, Copy)]
 struct RouteCtx(RwSignal<Route>);
 
-fn current_hash() -> String {
-    web_sys::window()
-        .and_then(|w| w.location().hash().ok())
-        .unwrap_or_default()
+fn current_route() -> Route {
+    let location = web_sys::window().map(|w| w.location());
+    let read = |f: fn(&web_sys::Location) -> Result<String, wasm_bindgen::JsValue>| {
+        location
+            .as_ref()
+            .and_then(|l| f(l).ok())
+            .unwrap_or_default()
+    };
+    from_location(
+        &read(web_sys::Location::pathname),
+        &read(web_sys::Location::hash),
+    )
 }
 
 /// Creates the route signal from the current hash and follows `hashchange`.
 pub fn provide_router() {
-    let route = RwSignal::new(parse(&current_hash()));
-    let handle = window_event_listener(leptos::ev::hashchange, move |_| {
-        route.set(parse(&current_hash()))
-    });
+    let route = RwSignal::new(current_route());
+    let handle = window_event_listener(leptos::ev::hashchange, move |_| route.set(current_route()));
     on_cleanup(move || handle.remove());
     provide_context(RouteCtx(route));
 }
@@ -33,10 +39,21 @@ pub fn use_route() -> ReadSignal<Route> {
 }
 
 /// Moves to `route` by setting `location.hash`; the `hashchange` listener updates the signal.
+/// From a path served by `404.html` it loads the app root instead, so the path goes away.
 pub fn navigate(route: &Route) {
-    if let Some(w) = web_sys::window()
-        && w.location().set_hash(&to_hash(route)).is_err()
-    {
-        web_sys::console::warn_1(&"whatsmyip: could not change location.hash".into());
+    let Some(location) = web_sys::window().map(|w| w.location()) else {
+        return;
+    };
+    let on_app_path = location
+        .pathname()
+        .is_ok_and(|p| APP_PATHS.contains(&p.as_str()));
+    let hash = to_hash(route);
+    let moved = if on_app_path {
+        location.set_hash(&hash)
+    } else {
+        location.assign(&format!("/{hash}"))
+    };
+    if moved.is_err() {
+        web_sys::console::warn_1(&"whatsmyip: could not change location".into());
     }
 }
