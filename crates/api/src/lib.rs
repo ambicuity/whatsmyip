@@ -8,6 +8,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod client_ip;
+pub mod config;
 pub mod dns;
 pub mod error;
 pub mod format;
