@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -97,4 +97,12 @@ async fn invalid_domain_is_400() {
         let (status, _, _) = get(with(Reply::Record), &format!("/api/whois/{d}"), &[]).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{d}");
     }
+}
+
+#[tokio::test]
+async fn whois_keeps_new_keys_when_unknown() {
+    let (_, _, body) = get(with(Reply::Record), "/api/whois/example.com", &[]).await;
+    let v = json(&body);
+    assert!(v.get("dnssec").is_some() && v["dnssec"].is_null());
+    assert!(v.get("registrant").is_some() && v["registrant"].is_null());
 }

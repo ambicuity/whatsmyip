@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -51,4 +51,12 @@ async fn reserved_or_bad_asn_is_400() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{asn}");
         assert_eq!(json(&body)["error"]["code"], "invalid_input");
     }
+}
+
+#[tokio::test]
+async fn asn_counts_ipv4_addresses() {
+    let (_, _, body) = get(state(), "/api/asn/AS1221", &[]).await;
+    let v = json(&body);
+    let total = v["ipv4_addresses"].as_u64().unwrap();
+    assert!(total >= v["prefixes_v4"].as_u64().unwrap(), "{total}");
 }

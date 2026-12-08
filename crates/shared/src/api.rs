@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -56,6 +56,10 @@ pub struct BulkItem {
     pub asn: Option<String>,
     pub location: Option<String>,
     pub error: Option<String>,
+    /// Network name from the ASN record.
+    pub org: Option<String>,
+    /// The GeoLite2 network that holds the address, e.g. `81.2.69.128/26`.
+    pub network: Option<String>,
 }
 
 impl BulkItem {
@@ -66,6 +70,8 @@ impl BulkItem {
             asn: None,
             location: None,
             error: Some(error),
+            org: None,
+            network: None,
         }
     }
 }
@@ -77,6 +83,8 @@ pub struct AsnProfile {
     pub name: String,
     pub prefixes_v4: u32,
     pub prefixes_v6: u32,
+    /// IPv4 addresses in the announced prefixes.
+    pub ipv4_addresses: u64,
 }
 
 /// `GET /api/whois/{domain}`; dates are `YYYY-MM-DD`.
@@ -89,6 +97,10 @@ pub struct Whois {
     pub expires: Option<String>,
     pub status: Vec<String>,
     pub nameservers: Vec<String>,
+    /// RDAP `secureDNS.delegationSigned`.
+    pub dnssec: Option<bool>,
+    /// Registrant name, or "Redacted for privacy" when the registry hides it.
+    pub registrant: Option<String>,
 }
 
 impl Whois {
@@ -106,6 +118,8 @@ pub struct MacVendor {
     pub mac: String,
     pub prefix: String,
     pub vendor: String,
+    /// Organisation address from the IEEE registry.
+    pub address: Option<String>,
 }
 
 /// `(code, message)` from the API's uniform error body
@@ -123,6 +137,14 @@ mod tests {
 
     fn keys(v: &serde_json::Value) -> Vec<String> {
         v.as_object().unwrap().keys().cloned().collect()
+    }
+
+    #[test]
+    fn new_fields_serialize_as_null_when_unknown() {
+        let b = serde_json::to_value(BulkItem::failed("x".into(), "bad".into())).unwrap();
+        assert!(b["org"].is_null() && b["network"].is_null());
+        let w = serde_json::to_value(Whois::new("a.example".into())).unwrap();
+        assert!(w["dnssec"].is_null() && w["registrant"].is_null());
     }
 
     #[test]
@@ -154,6 +176,7 @@ mod tests {
             name: "CLOUDFLARENET".into(),
             prefixes_v4: 1,
             prefixes_v6: 0,
+            ipv4_addresses: 256,
         })
         .unwrap();
         assert_eq!(asn["prefixes_v4"], 1);

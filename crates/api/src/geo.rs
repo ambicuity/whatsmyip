@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -18,8 +18,8 @@ pub const CITY_FILE: &str = "GeoLite2-City.mmdb";
 pub const ASN_FILE: &str = "GeoLite2-ASN.mmdb";
 const SECS_PER_DAY: u64 = 86_400;
 
-/// ASN → (name, IPv4 prefixes, IPv6 prefixes), built once per ASN file.
-type AsnIndex = HashMap<u32, (Option<String>, u32, u32)>;
+/// ASN → (name, IPv4 prefixes, IPv6 prefixes, IPv4 addresses), built once per ASN file.
+type AsnIndex = HashMap<u32, (Option<String>, u32, u32, u64)>;
 
 struct Source {
     path: PathBuf,
@@ -67,12 +67,13 @@ fn build_index(reader: &Db) -> AsnIndex {
         let Some(n) = rec.autonomous_system_number else {
             continue;
         };
-        let e = index.entry(n).or_insert((None, 0, 0));
+        let e = index.entry(n).or_insert((None, 0, 0, 0));
         if e.0.is_none() {
             e.0 = rec.autonomous_system_organization.map(str::to_string);
         }
         if net.ip().is_ipv4() {
-            e.1 += 1
+            e.1 += 1;
+            e.3 += 1u64 << (32 - u32::from(net.prefix().min(32)));
         } else {
             e.2 += 1
         }
@@ -146,14 +147,25 @@ impl GeoDb {
         info
     }
 
+    /// The CIDR of the GeoLite2 record holding `ip` (City, else ASN).
+    pub fn network(&self, ip: IpAddr) -> Option<String> {
+        let data = self.current();
+        [&data.city, &data.asn].into_iter().flatten().find_map(|r| {
+            let found = r.lookup(ip).ok()?;
+            found.has_data().then_some(())?;
+            found.network().ok().map(|n| n.to_string())
+        })
+    }
+
     pub fn asn_profile(&self, asn: u32) -> Option<AsnProfile> {
         let data = self.current();
-        let (name, v4, v6) = data.index.get(&asn)?;
+        let (name, v4, v6, addresses) = data.index.get(&asn)?;
         Some(AsnProfile {
             asn: format!("AS{asn}"),
             name: name.clone().unwrap_or_default(),
             prefixes_v4: *v4,
             prefixes_v6: *v6,
+            ipv4_addresses: *addresses,
         })
     }
 

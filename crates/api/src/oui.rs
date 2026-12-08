@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -15,7 +15,8 @@ pub enum OuiError {
     Read(String, std::io::Error),
 }
 
-pub struct OuiTable(HashMap<[u8; 3], String>);
+/// Prefix → (organisation name, organisation address).
+pub struct OuiTable(HashMap<[u8; 3], (String, Option<String>)>);
 
 /// Splits one CSV line into fields (RFC 4180 quotes, `""` for a quote).
 fn fields(line: &str) -> Vec<String> {
@@ -54,7 +55,11 @@ impl OuiTable {
             .filter_map(|line| {
                 let f = fields(line);
                 let (key, name) = (prefix(f.get(1)?.trim())?, f.get(2)?.trim());
-                (!name.is_empty()).then(|| (key, name.to_string()))
+                let address = f
+                    .get(3)
+                    .map(|a| a.split_whitespace().collect::<Vec<_>>().join(" "))
+                    .filter(|a| !a.is_empty());
+                (!name.is_empty()).then(|| (key, (name.to_string(), address)))
             })
             .collect();
         Ok(OuiTable(table))
@@ -72,8 +77,11 @@ impl OuiTable {
         self.0.is_empty()
     }
 
-    pub fn vendor(&self, mac: [u8; 6]) -> Option<&str> {
-        self.0.get(&[mac[0], mac[1], mac[2]]).map(String::as_str)
+    /// Vendor name and address for the MAC's prefix.
+    pub fn vendor(&self, mac: [u8; 6]) -> Option<(&str, Option<&str>)> {
+        self.0
+            .get(&[mac[0], mac[1], mac[2]])
+            .map(|(name, address)| (name.as_str(), address.as_deref()))
     }
 }
 
