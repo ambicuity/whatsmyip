@@ -1,15 +1,16 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Measurements taken inside the browser. Every browser API that is missing or throws gives
-//! "unknown", never a guess. Only `rtt`, `speed` (our API) and `stun` (Cloudflare STUN, on
-//! the pages that need it) send anything.
+//! "unknown", never a guess. Only `rtt`, `speed`, `routing` (our API) and `stun` (Cloudflare
+//! STUN, on the pages that need it) send anything.
 
 pub mod fingerprint;
 pub mod gpu;
 pub mod navigator;
+pub mod routing;
 pub mod rtt;
 pub mod speed;
 pub mod stun;

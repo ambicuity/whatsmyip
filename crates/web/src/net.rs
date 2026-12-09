@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -128,6 +128,19 @@ pub async fn get_json_within<T: DeserializeOwned>(
     deadline: Duration,
 ) -> Result<T, NetError> {
     decode(fetch_text(path, None, deadline).await?)
+}
+
+/// GET `path` as text; an error status becomes `NetError::Http`.
+pub async fn get_text(path: &str) -> Result<String, NetError> {
+    let (response, text) = fetch_text(path, None, DEADLINE).await?;
+    if response.ok() {
+        Ok(text)
+    } else {
+        Err(NetError::Http {
+            status: response.status(),
+            message: String::new(),
+        })
+    }
 }
 
 /// POST `body` (plain text) to `path` and decode the JSON answer, as `get_json` does.

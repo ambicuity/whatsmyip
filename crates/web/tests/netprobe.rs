@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 use web::probe::speed::{self, Limits, Phase};
-use web::probe::{rtt, stun, timing};
+use web::probe::{routing, rtt, stun, timing};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
@@ -373,4 +373,78 @@ async fn slow_link_still_gets_a_result() {
     restore("fetch", orig);
     assert!(run.down_mbps.is_some_and(|m| m > 0.5 && m < 3.0), "{run:?}");
     assert!(run.up_mbps.is_some_and(|m| m > 0.5 && m < 3.0), "{run:?}");
+}
+
+// ---- Rule / Routing ----
+
+/// A peer that reports one server-reflexive address right after `setLocalDescription`.
+fn one_srflx(ip: &str) -> String {
+    format!(
+        r#"class {{
+    createDataChannel() {{}}
+    createOffer() {{ return Promise.resolve({{ type: 'offer', sdp: '' }}); }}
+    setLocalDescription() {{
+        setTimeout(() => {{
+            this.onicecandidate && this.onicecandidate({{ candidate: {{
+                candidate: 'candidate:1 1 udp 1 {ip} 5000 typ srflx raddr 0.0.0.0 rport 0' }} }});
+            this.onicecandidate && this.onicecandidate({{ candidate: null }});
+        }}, 10);
+        return Promise.resolve();
+    }}
+    close() {{}}
+}}"#
+    )
+}
+
+#[wasm_bindgen_test]
+async fn routing_check_collects_three_paths() {
+    let fetch = replace(
+        "fetch",
+        r#"(input) => {
+            const url = typeof input === 'string' ? input : input.url;
+            if (url.includes('/cdn-cgi/trace')) return Promise.resolve(new Response('fl=1\ncolo=AMS\n'));
+            if (url.includes('/api/ip')) return Promise.resolve(new Response('{"ip":"198.51.100.7"}'));
+            return Promise.resolve(new Response('', { status: 404 }));
+        }"#,
+    );
+    let rtc = replace("RTCPeerConnection", &one_srflx("198.51.100.7"));
+    let alive = AtomicBool::new(true);
+    let got = routing::check(&alive).await;
+    restore("RTCPeerConnection", rtc);
+    restore("fetch", fetch);
+    assert_eq!(got.check.via_cf, Some("198.51.100.7".parse().unwrap()));
+    assert_eq!(
+        got.check.stun,
+        vec!["198.51.100.7".parse::<std::net::IpAddr>().unwrap()]
+    );
+    assert_eq!(
+        shared::routing::evaluate(&got.check),
+        shared::routing::Verdict::Matched
+    );
+    assert_eq!(got.colo.as_deref(), Some("AMS"));
+}
+
+#[wasm_bindgen_test]
+async fn routing_check_without_trace_or_stun() {
+    let fetch = replace(
+        "fetch",
+        r#"(input) => (typeof input === 'string' ? input : input.url).includes('/api/ip')
+            ? Promise.resolve(new Response('{"ip":"198.51.100.7"}'))
+            : Promise.resolve(new Response('not here', { status: 404 }))"#,
+    );
+    let rtc = replace("RTCPeerConnection", "undefined");
+    let alive = AtomicBool::new(true);
+    let got = routing::check(&alive).await;
+    restore("RTCPeerConnection", rtc);
+    restore("fetch", fetch);
+    assert_eq!(got.colo, None);
+    assert!(got.check.stun.is_empty());
+    assert_eq!(
+        got.check.direct_v4, None,
+        "the test page is not on the production host, so there is no IPv4 host"
+    );
+    assert_eq!(
+        shared::routing::evaluate(&got.check),
+        shared::routing::Verdict::Unverified
+    );
 }
