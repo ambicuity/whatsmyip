@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.7 · Updated: 2026-12-08
+// Version: 0.1.8 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -11,6 +11,7 @@ use crate::components::search::PendingInput;
 use crate::components::sidebar::Sidebar;
 use crate::pages::browser::{self, BrowserPage};
 use crate::pages::calc::{self, CalcPage};
+use crate::pages::connectivity::{self, ConnectivityPage};
 use crate::pages::ip_info::IpInfoView;
 use crate::pages::research::{self, ResearchPage};
 use crate::pages::security::{self, SecurityPage};
@@ -53,6 +54,7 @@ enum Page {
     Trackers,
     Security,
     Snapshots,
+    Connectivity,
     Other,
 }
 
@@ -65,6 +67,7 @@ fn page_of(tool: &str) -> Page {
         trackers::TRACKERS => Page::Trackers,
         t if security::TOOLS.contains(&t) => Page::Security,
         snapshots::SNAPSHOTS => Page::Snapshots,
+        connectivity::CONNECTIVITY => Page::Connectivity,
         _ => Page::Other,
     }
 }
@@ -80,6 +83,7 @@ fn tool_view(current: Signal<Option<String>>) -> AnyView {
         Page::Trackers => view! { <TrackersPage tool=name /> }.into_any(),
         Page::Security => view! { <SecurityPage tool=name /> }.into_any(),
         Page::Snapshots => view! { <SnapshotsPage /> }.into_any(),
+        Page::Connectivity => view! { <ConnectivityPage tool=name /> }.into_any(),
         Page::Other => view! { <NotAvailable title=name /> }.into_any(),
     })
     .into_any()
@@ -117,6 +121,7 @@ pub fn Dashboard(
         results.security.track();
         results.trackers.track();
         results.fingerprint.track();
+        results.connectivity.track();
     });
     view! {
         <div class="dash">

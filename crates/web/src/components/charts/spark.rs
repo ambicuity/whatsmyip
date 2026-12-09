@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -19,6 +19,8 @@ pub enum SparkVariant {
     Area,
     /// Small blue line without a grid (Whois / ASN / MAC query latency).
     Mini,
+    /// The same line in teal, the design's default `mini` colour (Connectivity).
+    MiniTeal,
 }
 
 /// The sample curve at `x` in 0..1, eased between neighbours as globe.js does.
@@ -106,12 +108,12 @@ fn draw_area(ctx: &CanvasRenderingContext2d, samples: &[f64], w: f64, h: f64, da
     ctx.stroke();
 }
 
-fn draw_mini(ctx: &CanvasRenderingContext2d, samples: &[f64], w: f64, h: f64) {
+fn draw_mini(ctx: &CanvasRenderingContext2d, samples: &[f64], w: f64, h: f64, rgb: &str) {
     if samples.is_empty() {
         return;
     }
     trace(ctx, samples, w, &|v| h - 3.0 - v * (h - 8.0));
-    ctx.set_stroke_style_str("rgba(37,99,235,.95)");
+    ctx.set_stroke_style_str(&format!("rgba({rgb},.95)"));
     ctx.set_line_width(1.6);
     ctx.stroke();
 }
@@ -125,12 +127,14 @@ pub fn Spark(variant: SparkVariant, #[prop(into)] samples: Signal<Vec<f64>>) -> 
             samples.with_untracked(|s| match variant {
                 SparkVariant::Line => draw_line(ctx, s, w, h, dark),
                 SparkVariant::Area => draw_area(ctx, s, w, h, dark),
-                SparkVariant::Mini => draw_mini(ctx, s, w, h),
+                SparkVariant::Mini => draw_mini(ctx, s, w, h, "37,99,235"),
+                SparkVariant::MiniTeal => draw_mini(ctx, s, w, h, "20,184,166"),
             });
         })
     };
     let label = match variant {
         SparkVariant::Mini => "Query latency chart",
+        SparkVariant::MiniTeal => "Latency chart",
         _ => "Throughput chart",
     };
     view! { <AnimatedCanvas label=label make=Box::new(make) /> }

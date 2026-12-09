@@ -30,6 +30,41 @@ pub fn ipv4_origin(page_host: &str) -> Option<String> {
     (page_host == SITE_HOST).then(|| format!("https://ipv4.{SITE_HOST}"))
 }
 
+/// The visitor's IPv4 and IPv6 addresses: what the main host saw, then the IPv4-only
+/// host, then public addresses STUN reported.
+pub fn addresses(
+    main: Option<&str>,
+    v4_host: Option<&str>,
+    stun_public: &[String],
+) -> (Option<String>, Option<String>) {
+    let parsed = |s: &str| s.parse::<std::net::IpAddr>().ok();
+    let main = main.and_then(parsed);
+    let pick = |want_v4: bool| {
+        main.filter(|ip| ip.is_ipv4() == want_v4)
+            .or_else(|| {
+                v4_host
+                    .and_then(parsed)
+                    .filter(|ip| want_v4 && ip.is_ipv4())
+            })
+            .or_else(|| {
+                stun_public
+                    .iter()
+                    .filter_map(|s| parsed(s))
+                    .find(|ip| ip.is_ipv4() == want_v4)
+            })
+            .map(|ip| ip.to_string())
+    };
+    (pick(true), pick(false))
+}
+
+/// (answered, tried) over the main host, the IPv4-only host and STUN; `None` = not tried.
+pub fn reachability(main: Option<bool>, v4_host: Option<bool>, stun: Option<bool>) -> (u8, u8) {
+    [main, v4_host, stun]
+        .iter()
+        .flatten()
+        .fold((0, 0), |(ok, n), r| (ok + u8::from(*r), n + 1))
+}
+
 /// A Resource Timing `nextHopProtocol` as people write it.
 pub fn protocol_name(alpn: Option<&str>) -> &'static str {
     match alpn.map(str::to_ascii_lowercase).as_deref() {
@@ -189,5 +224,29 @@ mod tests {
                 .1
                 .contains(&("Candidates".into(), "none".into()))
         );
+    }
+
+    #[test]
+    fn addresses_from_main_host_ipv4_host_and_stun() {
+        let stun = vec!["2001:db8::5".to_string(), "81.2.69.200".to_string()];
+        // Main host saw IPv6, the IPv4 host saw IPv4.
+        assert_eq!(
+            addresses(Some("2001:db8::1"), Some("81.2.69.142"), &stun),
+            (Some("81.2.69.142".into()), Some("2001:db8::1".into()))
+        );
+        // Main host saw IPv4; IPv6 only from STUN.
+        assert_eq!(
+            addresses(Some("81.2.69.142"), None, &stun),
+            (Some("81.2.69.142".into()), Some("2001:db8::5".into()))
+        );
+        assert_eq!(addresses(None, None, &[]), (None, None));
+        assert_eq!(addresses(Some("junk"), None, &[]), (None, None));
+    }
+
+    #[test]
+    fn reachability_counts_only_what_was_tried() {
+        assert_eq!(reachability(Some(true), None, Some(false)), (1, 2));
+        assert_eq!(reachability(Some(true), Some(true), Some(true)), (3, 3));
+        assert_eq!(reachability(None, None, None), (0, 0));
     }
 }
