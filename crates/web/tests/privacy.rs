@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -51,6 +51,24 @@ async fn audio_probe_returns_a_reading() {
         "{reading:?}"
     );
     assert!(!label.is_empty());
+}
+
+#[wasm_bindgen_test]
+async fn audio_probe_gives_up_when_rendering_never_settles() {
+    let win: wasm_bindgen::JsValue = web_sys::window().unwrap().into();
+    let ctor = js_sys::Reflect::get(&win, &"OfflineAudioContext".into()).unwrap();
+    let proto = js_sys::Reflect::get(&ctor, &"prototype".into()).unwrap();
+    let original = js_sys::Reflect::get(&proto, &"startRendering".into()).unwrap();
+    let stalled = js_sys::Function::new_no_args("return new Promise(() => {})");
+    js_sys::Reflect::set(&proto, &"startRendering".into(), &stalled).unwrap();
+    let out = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let slot = out.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        *slot.borrow_mut() = Some(fingerprint::audio().await);
+    });
+    tick(3000).await;
+    js_sys::Reflect::set(&proto, &"startRendering".into(), &original).unwrap();
+    assert_eq!(*out.borrow(), Some((Reading::Unmeasured, "not available")));
 }
 
 #[wasm_bindgen_test]

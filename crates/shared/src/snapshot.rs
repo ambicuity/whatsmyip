@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -146,6 +146,38 @@ pub fn record(list: &[Snapshot], data: SnapData, now: f64, force: bool) -> (Vec<
     };
     let all = std::iter::once(snap).chain(list.iter().cloned()).collect();
     (trim(all), id)
+}
+
+/// Later results of a visit whose snapshot is `id`. A snapshot made during this visit
+/// (`ts >= since`) takes the new data. An older one (extended because nothing had changed
+/// yet) only has its range extended while the data still matches; once it differs, a new
+/// snapshot is recorded, so an earlier record is never rewritten. A deleted `id` is left alone.
+pub fn update_visit(
+    list: &[Snapshot],
+    id: &str,
+    data: SnapData,
+    now: f64,
+    since: f64,
+) -> (Vec<Snapshot>, String) {
+    let Some(target) = list.iter().find(|s| s.id == id) else {
+        return (list.to_vec(), id.to_string());
+    };
+    let own = target.ts >= since;
+    if !own && target.data != data {
+        return record(list, data, now, true);
+    }
+    let updated = list
+        .iter()
+        .map(|s| match s.id == id {
+            true => Snapshot {
+                ts2: now.max(s.ts2),
+                data: if own { data.clone() } else { s.data.clone() },
+                ..s.clone()
+            },
+            false => s.clone(),
+        })
+        .collect();
+    (updated, id.to_string())
 }
 
 fn unique_id(list: &[Snapshot], now: f64) -> String {
@@ -371,6 +403,50 @@ mod tests {
         assert_eq!(l.len(), 2);
         assert_ne!(id3, id);
         assert_eq!(ip_of(&l[0]), Some("81.2.69.143"));
+    }
+
+    #[test]
+    fn visit_update_keeps_an_older_snapshot_when_data_changes() {
+        // Yesterday's snapshot, pinned and named; today's visit extended it (same data).
+        let (l, _) = record(&[], data("81.2.69.142"), 1000.0, false);
+        let l = vec![Snapshot {
+            pinned: true,
+            name: "Home baseline".into(),
+            ..l[0].clone()
+        }];
+        let (l, id) = record(&l, data("81.2.69.142"), 90_000.0, false);
+        // A later result in today's visit changes the data.
+        let (l, id2) = update_visit(&l, &id, data("81.2.69.143"), 91_000.0, 90_000.0);
+        assert_eq!(l.len(), 2);
+        assert_ne!(id2, id);
+        assert_eq!(ip_of(&l[0]), Some("81.2.69.143"));
+        let old = l.iter().find(|s| s.id == id).unwrap();
+        assert_eq!(ip_of(old), Some("81.2.69.142"));
+        assert_eq!((old.name.as_str(), old.pinned), ("Home baseline", true));
+    }
+
+    #[test]
+    fn visit_update_extends_an_older_snapshot_while_data_matches() {
+        let (l, id) = record(&[], data("81.2.69.142"), 1000.0, false);
+        let (l, id2) = update_visit(&l, &id, data("81.2.69.142"), 91_000.0, 90_000.0);
+        assert_eq!((l.len(), id2.as_str()), (1, id.as_str()));
+        assert_eq!(l[0].ts2, 91_000.0);
+    }
+
+    #[test]
+    fn visit_update_rewrites_its_own_snapshot() {
+        let (l, id) = record(&[], data("81.2.69.142"), 90_000.0, false);
+        let (l, id2) = update_visit(&l, &id, data("81.2.69.143"), 91_000.0, 90_000.0);
+        assert_eq!((l.len(), id2.as_str()), (1, id.as_str()));
+        assert_eq!(ip_of(&l[0]), Some("81.2.69.143"));
+        assert_eq!((l[0].ts, l[0].ts2), (90_000.0, 91_000.0));
+    }
+
+    #[test]
+    fn visit_update_ignores_a_deleted_snapshot() {
+        let (l, _) = record(&[], data("81.2.69.142"), 1000.0, false);
+        let (l2, id) = update_visit(&l, "gone", data("81.2.69.143"), 91_000.0, 90_000.0);
+        assert_eq!((l2, id.as_str()), (l, "gone"));
     }
 
     #[test]

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -19,6 +19,8 @@ pub struct SnapshotCtx {
     pub list: RwSignal<Vec<Snapshot>>,
     /// The snapshot recorded for this page load.
     pub visit: RwSignal<Option<String>>,
+    /// When this page load first recorded; older snapshots are never rewritten.
+    since: RwSignal<f64>,
 }
 
 fn speed_rows(s: &SpeedResult) -> Vec<(String, String)> {
@@ -81,21 +83,14 @@ impl SnapshotCtx {
         match self.visit.get_untracked() {
             None => {
                 let (list, id) = snapshot::record(&list, data, t, false);
+                self.since.set(t);
                 self.visit.set(Some(id));
                 self.save(list);
             }
             Some(id) if list.iter().any(|s| s.id == id) => {
-                let list = list
-                    .into_iter()
-                    .map(|s| match s.id == id {
-                        true => Snapshot {
-                            ts2: t.max(s.ts2),
-                            data: data.clone(),
-                            ..s
-                        },
-                        false => s,
-                    })
-                    .collect();
+                let since = self.since.get_untracked();
+                let (list, id) = snapshot::update_visit(&list, &id, data, t, since);
+                self.visit.set(Some(id));
                 self.save(list);
             }
             Some(_) => {}
@@ -122,6 +117,7 @@ pub fn provide_snapshots() -> SnapshotCtx {
     let ctx = SnapshotCtx {
         list: RwSignal::new(list),
         visit: RwSignal::new(None),
+        since: RwSignal::new(0.0),
     };
     provide_context(ctx);
     auto_record(ctx);

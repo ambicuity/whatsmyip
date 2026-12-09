@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -19,6 +19,8 @@ const PROBE_SIZE: u32 = 8;
 const PROBE_LEVEL: f32 = 0.5;
 const AUDIO_FRAMES: u32 = 4410;
 const AUDIO_RATE: u32 = 44100;
+/// Some browsers suspend offline rendering (e.g. in a hidden tab); give up after this.
+const AUDIO_DEADLINE_MS: i32 = 2000;
 
 /// Canvas and audio results with their labels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,10 +74,26 @@ fn render_constant() -> Option<js_sys::Promise> {
     invoke(&ctx, "startRendering", &[])?.dyn_into().ok()
 }
 
+/// Resolves with `undefined` after `ms`.
+fn deadline(ms: i32) -> Option<js_sys::Promise> {
+    let win = web_sys::window()?;
+    Some(js_sys::Promise::new(&mut |resolve, _| {
+        let _ = win.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms);
+    }))
+}
+
 async fn rendered() -> Option<Vec<f32>> {
-    let buffer = wasm_bindgen_futures::JsFuture::from(render_constant()?)
+    let (render, timer): (JsValue, JsValue) = (
+        render_constant()?.into(),
+        deadline(AUDIO_DEADLINE_MS)?.into(),
+    );
+    let race = js_sys::Array::of2(&render, &timer);
+    let buffer = wasm_bindgen_futures::JsFuture::from(js_sys::Promise::race(&race))
         .await
         .ok()?;
+    if buffer.is_undefined() {
+        return None;
+    }
     let data = invoke(&buffer, "getChannelData", &[0.into()])?;
     Some(js_sys::Float32Array::from(data).to_vec())
 }

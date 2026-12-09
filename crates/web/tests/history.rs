@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -333,6 +333,35 @@ fn dialog(el: &web_sys::HtmlElement) -> Option<web_sys::Element> {
 
 fn open_report(app: &App) {
     by_title(&app.el, "Share diagnostic report").click();
+}
+
+fn ip_filter() -> String {
+    let doc = web_sys::window().unwrap().document().unwrap();
+    let html: web_sys::HtmlElement = doc.document_element().unwrap().unchecked_into();
+    html.style().get_property_value("--ip-filter").unwrap()
+}
+
+/// Streamer mode must blur addresses: every IP element's CSS reads
+/// `filter: var(--ip-filter, none)`, so the theme has to set that variable.
+#[wasm_bindgen_test]
+async fn hide_ip_sets_the_blur_filter() {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host();
+    let slot = std::rc::Rc::new(std::cell::Cell::new(None));
+    let out = slot.clone();
+    let handle = leptos::mount::mount_to(el.clone(), move || {
+        out.set(Some(web::theme::provide_theme()));
+        view! { <span></span> }
+    });
+    let theme = slot.take().unwrap();
+    theme.settings.update(|s| s.blur_ip = true);
+    tick(10).await;
+    assert_eq!(ip_filter(), "blur(7px)");
+    theme.settings.update(|s| s.blur_ip = false);
+    tick(10).await;
+    assert_eq!(ip_filter(), "none");
+    drop(handle);
+    el.remove();
 }
 
 #[wasm_bindgen_test]

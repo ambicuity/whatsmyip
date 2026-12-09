@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -95,6 +95,9 @@ fn set_html_style(name: &str, value: &str) {
     }
 }
 
+/// The design's blur for addresses in streamer mode.
+const IP_BLUR: &str = "blur(7px)";
+
 /// Mirrors appearance settings onto \`<html>\` as the design does (reduce motion, globe speed,
 /// address font), plus density and streamer mode for the tool pages.
 fn apply_appearance(s: &Settings) {
@@ -102,6 +105,8 @@ fn apply_appearance(s: &Settings) {
     set_html_attr("data-globe-speed", Some(&s.speed));
     set_html_attr("data-density", Some(&s.density));
     set_html_attr("data-blur-ip", s.blur_ip.then_some(""));
+    // Every IP element's CSS reads `filter: var(--ip-filter, none)`, as in the design.
+    set_html_style("--ip-filter", if s.blur_ip { IP_BLUR } else { "none" });
     set_html_style(
         "--ip-font",
         if s.mono {
