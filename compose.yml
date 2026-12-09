@@ -1,11 +1,12 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.0 · Updated: 2026-12-08
+# Version: 0.1.1 · Updated: 2026-12-09
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # API plus MaxMind's updater. The updater writes GeoLite2 files into the shared
 # "geoip" volume; the API checks for newer files every 10 minutes.
-# Needs .env with MAXMIND_ACCOUNT_ID, MAXMIND_LICENSE_KEY and ORIGIN_SECRET, and
+# Needs .env with MAXMIND_ACCOUNT_ID, MAXMIND_LICENSE_KEY and ORIGIN_SECRET (and, for the
+# DNS leak test, LEAK_ZONE, LEAK_NS, LEAK_DNS_ADDR=0.0.0.0:5353 and LEAK_PUBLIC_IP), and
 # data/oui.csv from scripts/fetch-oui.sh.
 
 services:
@@ -14,8 +15,15 @@ services:
     build: .
     ports:
       - "127.0.0.1:8090:8090"
+      # DNS leak listener: the server's public address, port 53, to 5353 inside.
+      - "${LEAK_PUBLIC_IP:-127.0.0.1}:53:5353/udp"
+      - "${LEAK_PUBLIC_IP:-127.0.0.1}:53:5353/tcp"
     environment:
       ORIGIN_SECRET: ${ORIGIN_SECRET}
+      # All three or none (none: the DNS leak tests read "not available").
+      LEAK_ZONE: ${LEAK_ZONE:-}
+      LEAK_NS: ${LEAK_NS:-}
+      LEAK_DNS_ADDR: ${LEAK_DNS_ADDR:-}
     volumes:
       - geoip:/data/geoip:ro
       - ./data/oui.csv:/data/oui.csv:ro

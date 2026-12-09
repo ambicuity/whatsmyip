@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.6 · **Updated:** 2026-12-09\
+**Version:** 0.1.7 · **Updated:** 2026-12-09\
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -36,6 +36,8 @@ curl https://whatsmyip.riteshrana.engineer/api/headers   # the request headers y
 curl -o /dev/null 'https://whatsmyip.riteshrana.engineer/api/speed/down?bytes=10000000'   # speed test download, up to 25 MB
 curl --data-binary @file https://whatsmyip.riteshrana.engineer/api/speed/up                 # speed test upload, up to 25 MB
 curl 'https://whatsmyip.riteshrana.engineer/api/mtr/example.com?packets=10'                  # MTR trace over IPv4, 10 to 50 packets, up to 60 s
+curl -X POST https://whatsmyip.riteshrana.engineer/api/leak     # DNS leak run: a token and 12 random names on our DNS zone
+curl https://whatsmyip.riteshrana.engineer/api/leak/TOKEN       # after looking those names up: the resolvers that asked our DNS server
 ```
 
 ## Privacy
@@ -43,6 +45,7 @@ curl 'https://whatsmyip.riteshrana.engineer/api/mtr/example.com?packets=10'     
 - Location and network data come from a local GeoLite2 database, not an outside API.
 - Visitor IPs are not logged or sold.
 - Outside services are contacted only by tools you run yourself (for example Whois or a blocklist check).
+- The DNS leak test keeps the addresses of the resolvers that looked up its test names for 2 minutes, then deletes them (your own address only if you run your own resolver).
 - Settings and snapshots stay in your browser.
 
 ## Built with

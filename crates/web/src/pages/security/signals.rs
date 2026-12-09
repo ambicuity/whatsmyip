@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -77,7 +77,11 @@ pub fn signals_now(
     let fp = results.fingerprint.get();
     let unmeasured = (Reading::Unmeasured, "");
     Signals([
-        reading(results.leak.with(|l| l.as_ref().map(|l| !l.webrtc_leak))),
+        reading(
+            results
+                .leak
+                .with(|l| l.as_ref().and_then(|l| l.webrtc_leak).map(|x| !x)),
+        ),
         tz_reading(ip_zone.as_deref(), local),
         reading(Some(dnt)),
         fp.map_or(unmeasured, |f| f.canvas).0,

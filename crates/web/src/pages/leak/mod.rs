@@ -1,12 +1,14 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! "Page Leak Test" for WebRTC Leak Test and DNS Leak Test. Opening it gathers ICE
 //! candidates against Cloudflare STUN and compares the public ones with the addresses this
-//! site saw over HTTP. The DNS half needs the server-side tools (Phase 4) and says so.
+//! site saw over HTTP. DNS Leak Test looks up random names on our DNS zone and lists the
+//! resolvers that asked our server for them (see `dns`).
 
+pub mod dns;
 mod parts;
 
 use crate::net::get_json;
@@ -212,7 +214,11 @@ pub fn LeakPage(
     let given = state.is_some();
     let state = state.unwrap_or_default();
     let alive = state.alive.get_value();
-    on_cleanup(move || alive.store(false, Ordering::Relaxed));
+    let dns_leak = dns::DnsLeak::new();
+    on_cleanup(move || {
+        alive.store(false, Ordering::Relaxed);
+        dns_leak.close();
+    });
     // STUN runs when the WebRTC tool is open (also after switching to it from DNS Leak
     // Test); DNS Leak Test alone gathers only when the visitor presses "Re-run test".
     Effect::new(move |_| {
@@ -222,6 +228,18 @@ pub fn LeakPage(
         }
     });
     let (visitor, results) = (use_visitor(), use_results());
+    // The DNS test runs when DNS Leak Test is opened (its lookups go to our own zone).
+    Effect::new(move |_| {
+        if tool.get() == DNS_LEAK && dns_leak.idle() {
+            dns_leak.run(results);
+        }
+    });
+    let rerun = move || {
+        state.run();
+        if tool.get_untracked() == DNS_LEAK {
+            dns_leak.run(results);
+        }
+    };
     let facts = Memo::new(move |_| facts(state, visitor));
     Effect::new(move |_| {
         facts.with(|f| {
@@ -242,13 +260,13 @@ pub fn LeakPage(
     view! {
         <div class="lk-page">
             {header(facts)}
-            {parts::tiles(facts)}
+            {parts::tiles(facts, dns_leak)}
             <div class="lk-grid">
                 <div class="lk-col">
-                    {parts::candidates(facts, state, active(WEBRTC))}
-                    {parts::dns_card(active(DNS_LEAK))}
+                    {parts::candidates(facts, state, dns_leak, rerun, active(WEBRTC))}
+                    {dns::card(dns_leak, active(DNS_LEAK))}
                 </div>
-                {parts::atlas(facts)}
+                {parts::atlas(facts, dns_leak)}
             </div>
         </div>
     }

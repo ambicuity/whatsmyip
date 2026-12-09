@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.4 · Updated: 2026-12-09
+// Version: 0.2.5 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,6 +8,7 @@
 use api::config::Config;
 use api::dns::HickoryDns;
 use api::geo::GeoDb;
+use api::leak::LeakZone;
 use api::mtr::MtrCommand;
 use api::oui::OuiTable;
 use api::rdap::ReqwestRdap;
@@ -99,8 +100,39 @@ async fn shutdown() {
     eprintln!("whatsmyip-api: shutting down");
 }
 
+/// Binds the DNS leak listener when configured. A listener that cannot bind leaves the
+/// leak tests "not available" rather than issuing runs nothing would record.
+async fn start_leak(c: &Config) -> Option<Arc<LeakZone>> {
+    let l = c.leak.as_ref()?;
+    let zone = Arc::new(LeakZone::new(&l.zone, &l.ns)?);
+    let bound = tokio::try_join!(
+        tokio::net::UdpSocket::bind(l.addr),
+        tokio::net::TcpListener::bind(l.addr)
+    );
+    match bound {
+        Ok((udp, tcp)) => {
+            eprintln!(
+                "dns leak: answering for {} on {} (udp, tcp)",
+                l.zone, l.addr
+            );
+            tokio::spawn(api::leak::listener::serve(udp, tcp, zone.clone()));
+            Some(zone)
+        }
+        Err(e) => {
+            eprintln!(
+                "dns leak: cannot listen on {}: {e}; the leak tests are off",
+                l.addr
+            );
+            None
+        }
+    }
+}
+
 async fn run(c: Config) -> Result<(), Box<dyn Error>> {
-    let state = build_state(&c)?;
+    let state = State {
+        leak: start_leak(&c).await,
+        ..build_state(&c)?
+    };
     spawn_geo_reload(state.geo.clone());
     let listener = tokio::net::TcpListener::bind(c.bind).await?;
     eprintln!(

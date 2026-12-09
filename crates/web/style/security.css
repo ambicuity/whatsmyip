@@ -1,5 +1,5 @@
 /* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-   Version: 0.1.1 · Updated: 2026-12-09
+   Version: 0.1.2 · Updated: 2026-12-09
    Copyright © 2026 Ritesh Rana. All rights reserved.
    SPDX-License-Identifier: AGPL-3.0-or-later */
 
@@ -81,3 +81,9 @@ button.sc-tog{cursor:pointer}
 .sc-bl-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;font-size:13.5px}
 .sc-bl-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .sc-bl-name{display:flex;align-items:center;gap:6px;color:var(--text)}
+.sc-badge.green{border-color:var(--green-border);background:var(--green-bg);color:var(--green-text)}
+.sc-dns-count{font-size:14px;color:var(--text-label)}
+.sc-dns-rows{display:flex;flex-direction:column}
+.sc-dns-row{display:grid;grid-template-columns:1.4fr 1fr auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--border-soft);font-size:13.5px;color:var(--text)}
+.sc-dns-name{display:flex;align-items:center;gap:6px;min-width:0}
+.sc-dns-row.bad .sc-dns-name{color:var(--red)}

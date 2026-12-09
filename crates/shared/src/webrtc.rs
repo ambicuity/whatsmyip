@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -273,7 +273,7 @@ pub fn verdict(list: &[Candidate], http_ips: &[IpAddr]) -> LeakResult {
         )
     });
     LeakResult {
-        webrtc_leak: list.iter().any(|c| status(c, http_ips) == Status::Leak),
+        webrtc_leak: Some(list.iter().any(|c| status(c, http_ips) == Status::Leak)),
         local_ip: local.map(|c| c.addr.clone()),
         dns_servers: None,
         dns_leaks: None,
@@ -406,10 +406,10 @@ mod tests {
             parse(SRFLX).unwrap(),
         ];
         let v = verdict(&list, &ips(&["81.2.69.142"]));
-        assert!(!v.webrtc_leak);
+        assert_eq!(v.webrtc_leak, Some(false));
         assert_eq!(v.local_ip.as_deref(), Some("192.168.1.20"));
         assert_eq!((v.dns_servers, v.dns_leaks), (None, None));
-        assert!(verdict(&list, &ips(&["81.2.69.1"])).webrtc_leak);
+        assert_eq!(verdict(&list, &ips(&["81.2.69.1"])).webrtc_leak, Some(true));
         assert_eq!(verdict(&[parse(MDNS).unwrap()], &[]).local_ip, None);
     }
 
@@ -474,6 +474,6 @@ mod tests {
         assert_eq!(status(&relay, &http), Status::Secure("(Relay IP)"));
         assert_eq!(leak_count(std::slice::from_ref(&relay), &http), 0);
         assert!(public_ips(std::slice::from_ref(&relay)).is_empty());
-        assert!(!verdict(&[relay], &http).webrtc_leak);
+        assert_eq!(verdict(&[relay], &http).webrtc_leak, Some(false));
     }
 }

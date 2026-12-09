@@ -1,5 +1,5 @@
 /* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-   Version: 0.1.0 · Updated: 2026-12-08
+   Version: 0.1.1 · Updated: 2026-12-09
    Copyright © 2026 Ritesh Rana. All rights reserved.
    SPDX-License-Identifier: AGPL-3.0-or-later */
 
@@ -72,3 +72,8 @@
 .lk-step.wide{width:54px}
 .lk-arrow{margin-top:4px}
 .lk-arrow.teal{color:#14B8A6}
+.lk-th.dns,.lk-tr.dns{grid-template-columns:1.1fr 1.6fr 1.2fr .8fr 1fr .9fr}
+.lk-score{display:flex;align-items:center;gap:9px;margin-top:6px;padding:10px 14px;border-radius:8px;border:1px solid var(--green-border);background:var(--green-bg);font-size:13.5px;color:var(--text-label)}
+.lk-score svg{flex-shrink:0}
+.lk-score.bad{border-color:var(--red);background:var(--red-bg)}
+.lk-score-k{font-weight:600;color:var(--text)}

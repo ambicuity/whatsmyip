@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.9 · Updated: 2026-12-09
+// Version: 0.1.10 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -13,6 +13,7 @@ mod dns;
 mod headers;
 mod health;
 mod ip;
+mod leak;
 mod mac;
 mod mtr;
 mod resolvers;
@@ -49,6 +50,8 @@ pub fn router() -> Router<State> {
         .route("/api/resolvers/{domain}", get(resolvers::compare))
         .route("/api/censorship/{domain}", get(censorship::check))
         .route("/api/blocklist/{ip}", get(blocklist::check))
+        .route("/api/leak", post(leak::start))
+        .route("/api/leak/{token}", get(leak::report))
         .route("/api/headers", get(headers::headers))
         .route("/api/health", get(health::health))
         .route("/api/speed/down", get(speed::down))

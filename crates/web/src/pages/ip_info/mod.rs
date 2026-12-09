@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -109,7 +109,7 @@ pub(crate) fn summary(ctx: VisitorCtx) -> impl IntoView {
             .map_or_else(|| NA.to_string(), |ms| format!("{}ms", ms.round()))
     };
     let webrtc = move || {
-        leak.with(|l| match l.as_ref().map(|l| l.webrtc_leak) {
+        leak.with(|l| match l.as_ref().and_then(|l| l.webrtc_leak) {
             None => NA.to_string(),
             Some(false) => "Safe".into(),
             Some(true) => "Leaking".into(),

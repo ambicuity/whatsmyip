@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-09
+// Version: 0.1.4 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -29,6 +29,9 @@ pub const EXAMPLES: [(&str, &str); 6] = [
     ("{cidr}", "203.0.113.0/24"),
     ("{ip}", "203.0.113.142"),
 ];
+
+/// Endpoints that start something and so take POST (`/api/leak` issues a DNS leak run).
+const POST_ENDPOINTS: [&str; 1] = ["leak"];
 
 /// Every tool's docs page, in no particular order; look up by name with [`find`].
 pub const TOOL_DOCS: &[ToolDoc] = &[
@@ -116,23 +119,23 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
     },
     ToolDoc {
         name: "DNS Leak Test",
-        summary: "Finds out which DNS resolvers actually answer your queries, revealing ISP leaks behind a VPN.",
+        summary: "Finds out which DNS resolvers look up names for you, revealing ISP resolvers behind a VPN.",
         how: &[
-            "Your browser resolves randomly generated subdomains we control.",
-            "Our authoritative servers log which resolver IPs asked for them.",
-            "Resolver IPs are matched to ISP and country.",
+            "Our server issues 12 random names on a zone only it answers for.",
+            "Your browser asks for each name; your resolvers then query our DNS server, which notes their addresses for 2 minutes.",
+            "Each resolver is matched to its network (ASN) and compared with the network of your IP.",
         ],
-        endpoint: "dns-leak",
+        endpoint: "leak",
         fields: &[
-            ("resolvers", "array", "Resolver IPs that queried us"),
-            ("isp", "string", "Owner of each resolver"),
-            ("encrypted", "boolean", "DoH/DoT detected"),
-            ("leak", "boolean", "Resolver ISP differs from tunnel"),
+            ("resolvers", "array", "Resolvers that queried us"),
+            ("org", "string", "Owner of each resolver"),
+            ("kind", "string", "same_network, public, other or unknown"),
+            ("leaks", "number", "Resolvers in another network"),
         ],
         tips: &[
             "Seeing your home ISP here while on a VPN is a leak.",
-            "Multiple anycast resolvers from one provider are normal.",
-            "Enable DoH in your browser for an easy fix.",
+            "Several resolvers from one public provider are normal.",
+            "Switching your browser to secure DNS sends lookups to that provider instead.",
         ],
         related: &[
             "WebRTC Leak Test",
@@ -537,23 +540,23 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
     },
     ToolDoc {
         name: "In-depth DNS Leak Test",
-        summary: "A 24-query extended DNS leak test across IPv4, IPv6, DoH and DoT paths.",
+        summary: "Counts every query your resolvers sent our DNS server and names each resolver behind them.",
         how: &[
-            "Runs 24 unique lookups over every transport.",
-            "Logs which resolvers reached our authoritative servers.",
-            "Groups resolvers by owner and encryption.",
+            "Looks up 12 random names on our zone, four at a time.",
+            "Counts the queries our DNS server received for them, retries included.",
+            "Lists each resolver with its owner, country and whether it sits in your network.",
         ],
-        endpoint: "dns-leak/extended",
+        endpoint: "leak",
         fields: &[
-            ("queries", "number", "Lookups executed"),
-            ("resolvers", "array", "Responding resolvers"),
-            ("encrypted", "number", "Encrypted share"),
-            ("leak", "boolean", "ISP resolver seen"),
+            ("queries", "number", "Queries our server received"),
+            ("resolvers", "array", "Resolvers that queried us"),
+            ("score", "number", "Share of resolvers in another network"),
+            ("leaks", "number", "Resolvers in another network"),
         ],
         tips: &[
-            "More thorough than the quick test. Use it after changing VPN settings.",
-            "IPv6 leaks are common when the VPN is IPv4-only.",
-            "All-encrypted with no ISP resolver is a pass.",
+            "Run it again after changing VPN or DNS settings.",
+            "A resolver in another network than your VPN is a leak.",
+            "Many queries from one resolver are retries, not extra leaks.",
         ],
         related: &["DNS Leak Test", "WebRTC Leak Test", "Invisibility Test"],
     },
@@ -669,5 +672,10 @@ pub fn cli_line(doc: &ToolDoc) -> String {
     let path = EXAMPLES
         .iter()
         .fold(doc.endpoint.to_string(), |p, (k, v)| p.replace(k, v));
-    format!("curl whatsmyip.riteshrana.engineer/api/{path}")
+    let post = if POST_ENDPOINTS.contains(&doc.endpoint) {
+        "-X POST "
+    } else {
+        ""
+    };
+    format!("curl {post}whatsmyip.riteshrana.engineer/api/{path}")
 }

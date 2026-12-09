@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.4 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -332,7 +332,7 @@ async fn webrtc_rows_from_gathered_candidates() {
         assert!(!t.contains(s), "design sample {s:?}: {t}");
     }
     let leak = results.leak.get_untracked().expect("written");
-    assert!(!leak.webrtc_leak);
+    assert_eq!(leak.webrtc_leak, Some(false));
     assert_eq!(leak.local_ip.as_deref(), Some("192.168.1.20"));
     drop(handle);
     el.remove();
@@ -352,7 +352,10 @@ async fn webrtc_leak_badge_when_public_differs() {
         "{t}"
     );
     assert!(el.query_selector(".lk-pill.leak").unwrap().is_some());
-    assert!(results.leak.get_untracked().unwrap().webrtc_leak);
+    assert_eq!(
+        results.leak.get_untracked().unwrap().webrtc_leak,
+        Some(true)
+    );
     drop(handle);
     el.remove();
 }
@@ -388,12 +391,19 @@ async fn webrtc_scanning_while_running() {
 }
 
 #[wasm_bindgen_test]
-async fn dns_leak_card_not_run_and_highlighted_for_its_tool() {
+async fn dns_leak_card_highlighted_for_its_tool_without_design_samples() {
     let (el, handle, _) = mount_with(leak_page(DNS_LEAK, Some(leak_state(vec![], true))));
     tick(30).await;
     let t = text(&el);
     assert!(t.contains("DNS RESOLVER LIST & LEAK SCORE"), "{t}");
-    assert!(t.contains("NOT RUN"), "{t}");
+    for s in [
+        "172.68.22.14",
+        "DoH / TLS",
+        "(0 Exposed Resolvers)",
+        "0/100 (Safe)",
+    ] {
+        assert!(!t.contains(s), "design sample {s:?}: {t}");
+    }
     for s in LEAK_SAMPLES {
         assert!(!t.contains(s), "design sample {s:?}: {t}");
     }
