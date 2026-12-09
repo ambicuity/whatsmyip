@@ -73,7 +73,7 @@ impl RecordType {
             .find(|t| t.name().eq_ignore_ascii_case(s.trim()))
     }
 
-    fn wire(self) -> Rt {
+    pub(crate) fn wire(self) -> Rt {
         match self {
             Self::A => Rt::A,
             Self::Aaaa => Rt::AAAA,

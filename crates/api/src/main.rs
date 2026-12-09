@@ -64,6 +64,7 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
         dnssec: Arc::new(api::dnssec::AdQuery),
         probe: Arc::new(api::resolvers::HickoryProbe),
         reach: Arc::new(api::reach::ReqwestReach),
+        dnsbl: Arc::new(api::dnsbl::SystemDns::new()?),
         ..State::for_tests()
     })
 }

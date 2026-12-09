@@ -12,6 +12,7 @@ pub mod censorship;
 pub mod client_ip;
 pub mod config;
 pub mod dns;
+pub mod dnsbl;
 pub mod dnssec;
 pub mod error;
 pub mod format;
@@ -69,6 +70,12 @@ pub struct State {
     pub reach: Arc<dyn reach::Reach>,
     /// Visitors with a censorship check running (one each).
     pub censorship_visitors: Arc<busy::Visitors>,
+    /// Resolver for blocklist zones (the system's own, see `dnsbl`).
+    pub dnsbl: Arc<dyn dns::DnsLookup>,
+    /// Longest wait for one blocklist's answer.
+    pub dnsbl_query_timeout: Duration,
+    /// Visitors with a blocklist check running (one each).
+    pub blocklist_visitors: Arc<busy::Visitors>,
 }
 
 /// Checks (resolver, censorship, blocklist) that may run at once on the server.
@@ -103,6 +110,9 @@ impl State {
             resolver_visitors: Arc::new(busy::Visitors::default()),
             reach: Arc::new(reach::NoReach),
             censorship_visitors: Arc::new(busy::Visitors::default()),
+            dnsbl: Arc::new(dns::NoDns),
+            dnsbl_query_timeout: dnsbl::QUERY_TIMEOUT,
+            blocklist_visitors: Arc::new(busy::Visitors::default()),
         }
     }
 }
