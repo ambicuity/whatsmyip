@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -18,6 +18,8 @@ pub enum ApiError {
     #[error("Too many requests. Try again in {retry_after} seconds.")]
     RateLimited { retry_after: u64 },
     #[error("{0}")]
+    TooLarge(String),
+    #[error("{0}")]
     Upstream(String),
     #[error("Something went wrong")]
     Internal,
@@ -28,6 +30,7 @@ impl ApiError {
         match self {
             Self::InvalidInput(_) => "invalid_input",
             Self::NotFound(_) => "not_found",
+            Self::TooLarge(_) => "too_large",
             Self::RateLimited { .. } => "rate_limited",
             Self::Upstream(_) => "upstream_unavailable",
             Self::Internal => "internal",
@@ -38,6 +41,7 @@ impl ApiError {
         match self {
             Self::InvalidInput(_) => StatusCode::BAD_REQUEST,
             Self::NotFound(_) => StatusCode::NOT_FOUND,
+            Self::TooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::Upstream(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,

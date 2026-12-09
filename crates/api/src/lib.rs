@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.6 · Updated: 2026-12-08
+// Version: 0.1.7 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -17,6 +17,7 @@ pub mod oui;
 pub mod rate_limit;
 pub mod rdap;
 mod routes;
+pub mod speed;
 
 use axum::Router;
 use std::sync::Arc;
@@ -39,6 +40,8 @@ pub struct State {
     pub upstream_timeout: Duration,
     pub origin_secret: Option<String>,
     pub limiter: Arc<rate_limit::Limiter>,
+    /// Bytes each client may move through the speed test per minute.
+    pub speed: Arc<speed::SpeedBudget>,
     pub started: Instant,
 }
 
@@ -56,6 +59,7 @@ impl State {
                 rate_limit::LIMIT,
                 rate_limit::WINDOW,
             )),
+            speed: Arc::new(speed::SpeedBudget::default()),
             started: Instant::now(),
         }
     }

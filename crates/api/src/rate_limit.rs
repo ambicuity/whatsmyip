@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -25,6 +25,8 @@ pub const WINDOW: Duration = Duration::from_secs(60);
 const SWEEP_AT: usize = 10_000;
 /// Paths that are never counted.
 const EXEMPT: [&str; 1] = ["/api/health"];
+/// Speed-test paths are governed by the byte budget instead (a test sends ~70 requests).
+const EXEMPT_PREFIX: &str = "/api/speed/";
 
 pub struct Limiter {
     limit: u32,
@@ -33,7 +35,7 @@ pub struct Limiter {
 }
 
 /// IPv4 as is; IPv6 reduced to its /64, the smallest block one subscriber usually gets.
-fn bucket(ip: IpAddr) -> IpAddr {
+pub(crate) fn bucket(ip: IpAddr) -> IpAddr {
     match ip {
         IpAddr::V6(v6) => {
             let s = v6.segments();
@@ -86,7 +88,8 @@ pub async fn limit(S(st): S<State>, mut req: Request, next: Next) -> Response {
         .map(|c| c.0);
     let ip = resolve(req.headers(), peer, st.origin_secret.as_deref());
     req.extensions_mut().insert(ClientIp(ip));
-    if EXEMPT.contains(&req.uri().path()) {
+    let path = req.uri().path();
+    if EXEMPT.contains(&path) || path.starts_with(EXEMPT_PREFIX) {
         return next.run(req).await;
     }
     let (mut res, remaining) = match st.limiter.check(ip, Instant::now()) {
