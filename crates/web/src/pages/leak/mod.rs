@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -18,7 +18,7 @@ use leptos::task::spawn_local;
 use shared::api::IpInfo;
 use shared::connectivity::{addresses, ipv4_origin};
 use shared::labels;
-use shared::webrtc::{Candidate, dedupe, leak_count, parse, public_ips, verdict};
+use shared::webrtc::{Candidate, Status, dedupe, leak_count, parse, public_ips, status, verdict};
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -64,10 +64,8 @@ impl LeakState {
         });
     }
 
-    /// Runs on open; everything stops when the calling component unmounts.
+    /// The WebRTC tool's first run: also asks the IPv4-only host which address it sees.
     fn start(self) {
-        let alive = self.alive.get_value();
-        on_cleanup(move || alive.store(false, Ordering::Relaxed));
         let host = web_sys::window().and_then(|w| w.location().hostname().ok());
         if let Some(origin) = host.as_deref().and_then(ipv4_origin) {
             spawn_local(async move {
@@ -89,9 +87,13 @@ impl Default for LeakState {
 /// The overall WebRTC outcome.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Verdict {
+    /// Nothing gathered yet and nothing running (DNS Leak Test before "Re-run test").
+    NotRun,
     Scanning,
     Unsupported,
     Secure,
+    /// No leak found, but a public candidate had no HTTP address of its family to compare.
+    Unverified,
     Leaking(usize),
 }
 
@@ -128,9 +130,11 @@ fn facts(state: LeakState, visitor: VisitorCtx) -> Facts {
     let main = info.as_ref().map(|i| i.ip.as_str());
     let (_, v6) = addresses(main, v4_seen.as_deref(), &public_ips(&cands));
     let verdict = match (&gathered, state.running.get()) {
-        (_, true) | (None, _) => Verdict::Scanning,
+        (_, true) => Verdict::Scanning,
+        (None, false) => Verdict::NotRun,
         (Some(g), _) if !g.supported => Verdict::Unsupported,
         _ => match leak_count(&cands, &http) {
+            0 if cands.iter().any(|c| status(c, &http) == Status::Unchecked) => Verdict::Unverified,
             0 => Verdict::Secure,
             n => Verdict::Leaking(n),
         },
@@ -205,10 +209,17 @@ pub fn LeakPage(
     #[prop(optional)]
     state: Option<LeakState>,
 ) -> impl IntoView {
-    let state = state.unwrap_or_else(|| {
-        let s = LeakState::new();
-        s.start();
-        s
+    let given = state.is_some();
+    let state = state.unwrap_or_default();
+    let alive = state.alive.get_value();
+    on_cleanup(move || alive.store(false, Ordering::Relaxed));
+    // STUN runs when the WebRTC tool is open (also after switching to it from DNS Leak
+    // Test); DNS Leak Test alone gathers only when the visitor presses "Re-run test".
+    Effect::new(move |_| {
+        let idle = state.gathered.with_untracked(Option::is_none) && !state.running.get_untracked();
+        if !given && tool.get() == WEBRTC && idle {
+            state.start();
+        }
     });
     let (visitor, results) = (use_visitor(), use_results());
     let facts = Memo::new(move |_| facts(state, visitor));

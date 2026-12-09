@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -53,7 +53,9 @@ impl Default for Limits {
             direction_ms: 8000.0,
             max_request: 25_000_000,
             budget: 200_000_000,
-            start_chunk: 1_000_000,
+            // Small enough that four streams finish a first request inside the 8 s box
+            // on a ~1 Mbps link; doubling while requests take < 1 s ramps fast links up.
+            start_chunk: 131_072,
             streams: 4,
             idle_pings: 10,
             loaded_ping_ms: 250,

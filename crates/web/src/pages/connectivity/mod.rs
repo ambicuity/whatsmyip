@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -195,6 +195,9 @@ pub(crate) fn whole_ms(v: Option<f64>) -> String {
     v.map_or_else(|| NA.to_string(), |v| format!("{v:.0}ms"))
 }
 
+/// Shortest gap between two writes of the shared Connectivity result.
+const RESULT_EVERY_MS: f64 = 30_000.0;
+
 #[component]
 pub fn ConnectivityPage(
     #[prop(into)] tool: Signal<String>,
@@ -211,9 +214,19 @@ pub fn ConnectivityPage(
     let visitor = use_visitor();
     let results = use_results();
     let facts = Memo::new(move |_| facts(state, visitor));
+    // Snapshots and the report read this; a beacon every 2.5 s must not rewrite storage
+    // each time, so the result is written when STUN ends and then at most every 30 s.
+    let last_write = StoredValue::new(None::<f64>);
     Effect::new(move |_| {
         facts.with(|f| {
-            if f.udp.is_some() {
+            let now = crate::probe::now_ms();
+            let due = match (last_write.get_value(), now) {
+                (None, _) => true,
+                (Some(at), Some(now)) => now - at >= RESULT_EVERY_MS,
+                (Some(_), None) => false,
+            };
+            if f.udp.is_some() && due {
+                last_write.set_value(Some(now.unwrap_or_default()));
                 results.connectivity.set(Some(f.result()));
             }
         })

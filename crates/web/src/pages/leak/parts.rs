@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -17,9 +17,11 @@ const LATER: &str = "Runs with the server-side tools (coming soon).";
 
 fn leak_text(v: Verdict) -> String {
     match v {
+        Verdict::NotRun => "NOT RUN".into(),
         Verdict::Scanning => "SCANNING CANDIDATES…".into(),
         Verdict::Unsupported => NA.into(),
         Verdict::Secure => "SECURE · 0 LEAKS DETECTED".into(),
+        Verdict::Unverified => "UNVERIFIED · NOTHING TO COMPARE".into(),
         Verdict::Leaking(1) => "LEAKING · 1 LEAK DETECTED".into(),
         Verdict::Leaking(n) => format!("LEAKING · {n} LEAKS DETECTED"),
     }
@@ -27,9 +29,11 @@ fn leak_text(v: Verdict) -> String {
 
 fn webrtc_text(v: Verdict) -> (&'static str, String) {
     match v {
+        Verdict::NotRun => ("Not Run", "(Press Re-run test)".into()),
         Verdict::Scanning => ("Scanning…", "(Gathering candidates)".into()),
         Verdict::Unsupported => ("Not Supported", "(WebRTC unavailable)".into()),
         Verdict::Secure => ("No Leak Detected", "(Safe)".into()),
+        Verdict::Unverified => ("Unverified", "(No HTTP address of the same family)".into()),
         Verdict::Leaking(1) => ("Leak Detected", "(1 public address exposed)".into()),
         Verdict::Leaking(n) => ("Leak Detected", format!("({n} public addresses exposed)")),
     }
@@ -99,7 +103,11 @@ fn rows(f: Memo<Facts>) -> impl IntoView {
     move || {
         f.with(|f| {
             if f.cands.is_empty() {
-                let msg = if f.verdict == Verdict::Scanning { "Gathering candidates…" } else { "No candidates gathered" };
+                let msg = match f.verdict {
+                    Verdict::NotRun => "Not run yet",
+                    Verdict::Scanning => "Gathering candidates…",
+                    _ => "No candidates gathered",
+                };
                 return view! { <div class="lk-empty">{msg}</div> }.into_any();
             }
             f.cands.iter().map(|c| {

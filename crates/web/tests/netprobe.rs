@@ -298,3 +298,39 @@ fn production_limits_match_the_server() {
     assert_eq!((l.max_request, l.budget), (25_000_000, 200_000_000));
     assert_eq!(l.direction_ms, 8000.0);
 }
+
+/// A 1.6 Mbps link shared by four streams: each request takes as long as its share allows.
+const SLOW_LINK: &str = r#"(input, init) => {
+    const url = typeof input === 'string' ? input : input.url;
+    const perStreamBps = 1.6e6 / 4;
+    const after = (bytes, r) => new Promise((ok, no) => {
+        const t = setTimeout(() => ok(r), bytes * 8 / perStreamBps * 1000);
+        init && init.signal && init.signal.addEventListener('abort', () => { clearTimeout(t); no(new DOMException('aborted', 'AbortError')); });
+    });
+    if (url.includes('/api/speed/down')) {
+        const n = Number(new URL(url, location.href).searchParams.get('bytes'));
+        return after(n, new Response(new Uint8Array(n)));
+    }
+    if (url.includes('/api/speed/up')) {
+        const n = init.body.byteLength;
+        return after(n, new Response(JSON.stringify({ received: n })));
+    }
+    return new Promise(ok => setTimeout(() => ok(new Response('{}')), 15));
+}"#;
+
+#[wasm_bindgen_test]
+async fn slow_link_still_gets_a_result() {
+    let orig = replace("fetch", SLOW_LINK);
+    // Production chunking and streams; a shorter box and fewer pings keep the test quick.
+    speed::set_limits_for_tests(Some(Limits {
+        direction_ms: 4000.0,
+        idle_pings: 2,
+        ..Limits::default()
+    }));
+    let alive = Arc::new(AtomicBool::new(true));
+    let run = speed::run("", &alive, |_| {}).await;
+    speed::set_limits_for_tests(None);
+    restore("fetch", orig);
+    assert!(run.down_mbps.is_some_and(|m| m > 0.5 && m < 3.0), "{run:?}");
+    assert!(run.up_mbps.is_some_and(|m| m > 0.5 && m < 3.0), "{run:?}");
+}

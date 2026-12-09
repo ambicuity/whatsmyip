@@ -661,3 +661,81 @@ async fn home_speed_updates_after_run() {
     drop(handle);
     el.remove();
 }
+
+// ---- Final review fixes ----
+
+#[wasm_bindgen_test]
+async fn dns_leak_tool_sends_nothing_to_stun_until_asked() {
+    stun::set_servers_for_tests(Some(vec![]));
+    js_sys::Reflect::set(&window(), &"__made".into(), &0.into()).unwrap();
+    let orig = replace(
+        "RTCPeerConnection",
+        "class extends orig { constructor(c) { super(c); window.__made += 1; } }",
+    );
+    let made = || {
+        js_sys::Reflect::get(&window(), &"__made".into())
+            .unwrap()
+            .as_f64()
+    };
+    let (el, handle, results) = mount_with(leak_page(DNS_LEAK, None));
+    tick(150).await;
+    assert_eq!(made(), Some(0.0), "DNS Leak Test alone gathers nothing");
+    let t = text(&el);
+    assert!(t.contains("Not run yet"), "{t}");
+    assert!(!t.contains("SCANNING"), "{t}");
+    assert!(results.leak.get_untracked().is_none());
+    click(&el, ".lk-rerun");
+    tick(150).await;
+    assert_eq!(made(), Some(1.0), "the visitor's own click runs it");
+    drop(handle);
+    el.remove();
+    restore("RTCPeerConnection", orig);
+    stun::set_servers_for_tests(None);
+}
+
+#[wasm_bindgen_test]
+async fn unchecked_public_candidate_is_not_called_secure() {
+    // The visitor is IPv4 only over HTTP; an IPv6 srflx address cannot be compared.
+    let (el, handle, results) = mount_with(leak_page(
+        WEBRTC,
+        Some(leak_state(vec![srflx("2a00:1450:4009:81a::200e")], true)),
+    ));
+    tick(30).await;
+    let t = text(&el);
+    assert!(!t.contains("SECURE · 0 LEAKS"), "{t}");
+    assert!(t.contains("UNVERIFIED"), "{t}");
+    assert!(
+        results.leak.get_untracked().is_none(),
+        "nothing claimed to Home or the report"
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn connectivity_beacons_do_not_rewrite_results_each_time() {
+    let state = measured_state();
+    let (el, handle, results) = mount_with(connectivity(Some(state)));
+    tick(30).await;
+    let writes = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = writes.clone();
+    Effect::new(move |_| {
+        results.connectivity.track();
+        count.set(count.get() + 1);
+    });
+    tick(10).await;
+    let first = writes.get();
+    for ms in [14.0, 15.0, 12.0, 18.0, 13.0, 16.0] {
+        state.rtts.update(|r| r.push(Some(ms)));
+        tick(5).await;
+    }
+    tick(30).await;
+    assert_eq!(
+        writes.get(),
+        first,
+        "six beacons within seconds: no new writes"
+    );
+    assert!(results.connectivity.get_untracked().is_some());
+    drop(handle);
+    el.remove();
+}
