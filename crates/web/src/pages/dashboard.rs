@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.6 · Updated: 2026-12-08
+// Version: 0.1.7 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -14,6 +14,7 @@ use crate::pages::calc::{self, CalcPage};
 use crate::pages::ip_info::IpInfoView;
 use crate::pages::research::{self, ResearchPage};
 use crate::pages::security::{self, SecurityPage};
+use crate::pages::snapshots::{self, SnapshotsPage};
 use crate::pages::status::{StatusKind, StatusPage};
 use crate::pages::trackers::{self, TrackersPage};
 use crate::router::navigate;
@@ -51,6 +52,7 @@ enum Page {
     Browser,
     Trackers,
     Security,
+    Snapshots,
     Other,
 }
 
@@ -62,6 +64,7 @@ fn page_of(tool: &str) -> Page {
         browser::SERVICE | browser::BROWSER => Page::Browser,
         trackers::TRACKERS => Page::Trackers,
         t if security::TOOLS.contains(&t) => Page::Security,
+        snapshots::SNAPSHOTS => Page::Snapshots,
         _ => Page::Other,
     }
 }
@@ -76,6 +79,7 @@ fn tool_view(current: Signal<Option<String>>) -> AnyView {
         Page::Browser => view! { <BrowserPage tool=name /> }.into_any(),
         Page::Trackers => view! { <TrackersPage tool=name /> }.into_any(),
         Page::Security => view! { <SecurityPage tool=name /> }.into_any(),
+        Page::Snapshots => view! { <SnapshotsPage /> }.into_any(),
         Page::Other => view! { <NotAvailable title=name /> }.into_any(),
     })
     .into_any()

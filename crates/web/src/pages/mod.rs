@@ -14,6 +14,7 @@ pub mod ip_info;
 pub mod research;
 pub mod security;
 pub mod settings;
+pub mod snapshots;
 pub mod status;
 pub mod trackers;
 pub mod values;

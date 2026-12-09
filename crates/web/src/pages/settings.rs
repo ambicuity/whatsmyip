@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -414,7 +414,10 @@ fn ActionButton(action: Action) -> impl IntoView {
             }
         }
         Action::ClearHistory => {
-            storage::remove(SNAPSHOTS_KEY);
+            match crate::snapshots::use_snapshots() {
+                Some(snaps) => snaps.clear(),
+                None => storage::remove(SNAPSHOTS_KEY),
+            }
             saved.mark();
         }
         Action::Reset if confirming.get_untracked() => {

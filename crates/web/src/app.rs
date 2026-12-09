@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-08
+// Version: 0.1.4 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -12,7 +12,7 @@ use crate::pages::dashboard::{Dashboard, DrawerCtx};
 use crate::pages::docs::DocsPage;
 use crate::pages::home::Home;
 use crate::pages::settings::SettingsPage;
-use crate::{router, shortcuts, theme, visitor};
+use crate::{router, shortcuts, snapshots, theme, visitor};
 use leptos::prelude::*;
 use shared::route::Route;
 
@@ -101,6 +101,7 @@ pub fn App() -> impl IntoView {
     shortcuts::install(theme);
     visitor::provide_visitor();
     visitor::provide_results();
+    snapshots::provide_snapshots();
     let route = router::use_route();
     let active = Signal::derive(move || nav_key(&route.get()));
     let online = provide_network().0;
