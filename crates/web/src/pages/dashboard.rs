@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.9 · Updated: 2026-12-09
+// Version: 0.1.10 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -12,6 +12,7 @@ use crate::components::sidebar::Sidebar;
 use crate::pages::browser::{self, BrowserPage};
 use crate::pages::calc::{self, CalcPage};
 use crate::pages::connectivity::{self, ConnectivityPage};
+use crate::pages::dns::{self, DnsPage};
 use crate::pages::ip_info::IpInfoView;
 use crate::pages::leak::{self, LeakPage};
 use crate::pages::mtr::{self, MtrPage};
@@ -61,6 +62,7 @@ enum Page {
     Leak,
     Speed,
     Mtr,
+    Dns,
     Other,
 }
 
@@ -77,6 +79,7 @@ fn page_of(tool: &str) -> Page {
         leak::WEBRTC | leak::DNS_LEAK => Page::Leak,
         speed::SPEED | speed::LATENCY => Page::Speed,
         mtr::MTR | mtr::ROUTING => Page::Mtr,
+        dns::DNS | dns::CENSORSHIP => Page::Dns,
         _ => Page::Other,
     }
 }
@@ -96,6 +99,7 @@ fn tool_view(current: Signal<Option<String>>) -> AnyView {
         Page::Leak => view! { <LeakPage tool=name /> }.into_any(),
         Page::Speed => view! { <SpeedPage tool=name /> }.into_any(),
         Page::Mtr => view! { <MtrPage tool=name /> }.into_any(),
+        Page::Dns => view! { <DnsPage tool=name /> }.into_any(),
         Page::Other => view! { <NotAvailable title=name /> }.into_any(),
     })
     .into_any()
