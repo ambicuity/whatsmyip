@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -466,19 +466,107 @@ async fn report_mask_hides_ip_in_preview() {
     app.el.remove();
 }
 
+fn swap_fetch(js: &str) -> wasm_bindgen::JsValue {
+    let w: wasm_bindgen::JsValue = web_sys::window().unwrap().into();
+    let orig = js_sys::Reflect::get(&w, &"fetch".into()).unwrap();
+    let make = js_sys::Function::new_with_args("orig", &format!("return ({js});"));
+    let new = make.call1(&wasm_bindgen::JsValue::NULL, &orig).unwrap();
+    js_sys::Reflect::set(&w, &"fetch".into(), &new).unwrap();
+    orig
+}
+
+fn unswap_fetch(orig: wasm_bindgen::JsValue) {
+    let w: wasm_bindgen::JsValue = web_sys::window().unwrap().into();
+    js_sys::Reflect::set(&w, &"fetch".into(), &orig).unwrap();
+}
+
+fn posted() -> Option<String> {
+    js_sys::Reflect::get(&web_sys::window().unwrap(), &"__posted".into())
+        .unwrap()
+        .as_string()
+}
+
+/// `POST /api/report` answers `status` with `body`, keeping what was sent in `__posted`.
+fn stub_report_post(status: u16, body: &str) -> wasm_bindgen::JsValue {
+    js_sys::Reflect::set(
+        &web_sys::window().unwrap(),
+        &"__posted".into(),
+        &wasm_bindgen::JsValue::UNDEFINED,
+    )
+    .unwrap();
+    swap_fetch(&format!(
+        r#"function(input, init) {{
+            const url = typeof input === "string" ? input : input.url;
+            if (!url.endsWith("/api/report")) return orig.apply(window, arguments);
+            return (typeof input === "string" ? Promise.resolve(init && init.body) : input.text()).then(b => {{
+                window.__posted = b;
+                return new Response({body:?}, {{status: {status}, headers: {{"content-type": "application/json"}}}});
+            }});
+        }}"#
+    ))
+}
+
 #[wasm_bindgen_test]
-async fn share_link_button_disabled() {
+async fn share_link_posts_the_masked_report_and_shows_the_link() {
+    let orig = stub_report_post(
+        200,
+        r#"{"id":"aZ09bY18cX","expires":"2026-12-09T12:15:00Z"}"#,
+    );
     let (app, h) = mount_app(true);
     open_report(&app);
     tick(20).await;
-    let link = button(&app.el, "Create Share Link");
-    assert_eq!(link.get_attribute("aria-disabled").as_deref(), Some("true"));
-    link.click();
+    button(&app.el, "Mask IP tails").click();
     tick(10).await;
+    button(&app.el, "Create Share Link").click();
+    tick(150).await;
+    let chosen = app
+        .el
+        .query_selector(".rp-expire select")
+        .unwrap()
+        .unwrap()
+        .unchecked_into::<web_sys::HtmlSelectElement>()
+        .value();
+    let sent: serde_json::Value = serde_json::from_str(&posted().expect("posted")).unwrap();
+    assert_eq!(sent["ttl_s"].as_u64(), shared::report::ttl_of(&chosen).map(u64::from), "{chosen}");
+    assert_eq!(sent["report"]["tool"], "whatsmyip.riteshrana.engineer");
+    let raw = sent.to_string();
+    assert!(
+        !raw.contains("81.2.69.142") && raw.contains("81.2.69.xxx"),
+        "{raw}"
+    );
     let t = text(&app.el);
-    assert!(!t.contains("/r/") && !t.contains("Link copied"), "{t}");
+    assert!(
+        t.contains("https://whatsmyip.riteshrana.engineer/r/aZ09bY18cX"),
+        "{t}"
+    );
+    assert!(t.contains(&format!("xpires in {chosen}")), "{t}");
+    // Changing what is shared drops the old link.
+    button(&app.el, "Mask IP tails").click();
+    tick(10).await;
+    assert!(!text(&app.el).contains("/r/aZ09bY18cX"));
+    assert!(text(&app.el).contains("Create Share Link"));
     drop(h);
     app.el.remove();
+    unswap_fetch(orig);
+}
+
+#[wasm_bindgen_test]
+async fn share_link_failure_is_shown_in_place() {
+    let orig = stub_report_post(
+        429,
+        r#"{"error":{"code":"rate_limited","message":"Too many requests; try again shortly"}}"#,
+    );
+    let (app, h) = mount_app(true);
+    open_report(&app);
+    tick(20).await;
+    button(&app.el, "Create Share Link").click();
+    tick(150).await;
+    let t = text(&app.el);
+    assert!(t.contains("Too many requests; try again shortly"), "{t}");
+    assert!(!t.contains("/r/"), "{t}");
+    drop(h);
+    app.el.remove();
+    unswap_fetch(orig);
 }
 
 #[wasm_bindgen_test]
@@ -661,4 +749,94 @@ async fn report_masks_candidate_ips() {
     );
     drop(h);
     app.el.remove();
+}
+
+// ---- Shared report viewer ----
+
+use web::pages::report_view::ReportView;
+
+fn stub_report_get(status: u16, body: &str) -> wasm_bindgen::JsValue {
+    swap_fetch(&format!(
+        r#"function(input) {{
+            const url = typeof input === "string" ? input : input.url;
+            window.__got = url;
+            return Promise.resolve(new Response({body:?}, {{status: {status}, headers: {{"content-type": "application/json"}}}}));
+        }}"#
+    ))
+}
+
+fn mount_view(id: &'static str) -> (web_sys::HtmlElement, impl Drop) {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let doc = web_sys::window().unwrap().document().unwrap();
+    let el: web_sys::HtmlElement = doc.create_element("div").unwrap().unchecked_into();
+    doc.body().unwrap().append_child(&el).unwrap();
+    let h = leptos::mount::mount_to(
+        el.clone(),
+        move || view! { <ReportView id=id.to_string() /> },
+    );
+    (el, h)
+}
+
+#[wasm_bindgen_test]
+async fn viewer_shows_the_report_as_text() {
+    let orig = stub_report_get(
+        200,
+        r#"{"tool":"whatsmyip.riteshrana.engineer","results":{"Note":"<img src=x onerror=alert(1)>"}}"#,
+    );
+    let (el, h) = mount_view("aZ09bY18cX");
+    tick(150).await;
+    let got = js_sys::Reflect::get(&web_sys::window().unwrap(), &"__got".into())
+        .unwrap()
+        .as_string()
+        .unwrap();
+    assert!(got.ends_with("/api/report/aZ09bY18cX"), "{got}");
+    let t = text(&el);
+    assert!(
+        t.contains("\"tool\": \"whatsmyip.riteshrana.engineer\""),
+        "{t}"
+    );
+    assert!(
+        t.contains("<img src=x onerror=alert(1)>"),
+        "shown as text: {t}"
+    );
+    assert!(
+        el.query_selector("img").unwrap().is_none(),
+        "no HTML from the report"
+    );
+    assert!(button(&el, "Download JSON").is_connected());
+    drop(h);
+    el.remove();
+    unswap_fetch(orig);
+}
+
+#[wasm_bindgen_test]
+async fn viewer_says_when_a_report_has_expired() {
+    let orig = stub_report_get(
+        404,
+        r#"{"error":{"code":"not_found","message":"This report has expired or does not exist"}}"#,
+    );
+    let (el, h) = mount_view("aZ09bY18cX");
+    tick(150).await;
+    let t = text(&el);
+    assert!(
+        t.contains("This report has expired or does not exist."),
+        "{t}"
+    );
+    assert!(el.query_selector(".rp-json").unwrap().is_none());
+    drop(h);
+    el.remove();
+    unswap_fetch(orig);
+}
+
+#[wasm_bindgen_test]
+fn privacy_text_says_what_share_links_and_status_keep() {
+    let store = web::content::pages::PRIVACY_SECTIONS
+        .iter()
+        .find(|(h, _)| *h == "What we store")
+        .unwrap()
+        .1;
+    assert!(store.contains("share link") && store.contains("until its link expires"), "{store}");
+    assert!(store.contains("Mask IP tails"), "{store}");
+    assert!(store.contains("which hours the API was running"), "{store}");
+    assert!(!store.contains("error rates"), "nothing counts errors: {store}");
 }

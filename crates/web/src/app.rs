@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-08
+// Version: 0.1.5 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -13,6 +13,7 @@ use crate::components::search::PendingInput;
 use crate::pages::dashboard::{Dashboard, DrawerCtx};
 use crate::pages::docs::DocsPage;
 use crate::pages::home::Home;
+use crate::pages::report_view::ReportView;
 use crate::pages::settings::SettingsPage;
 use crate::{router, shortcuts, snapshots, theme, visitor};
 use leptos::prelude::*;
@@ -23,13 +24,15 @@ fn nav_key(route: &Route) -> NavKey {
         Route::Home => NavKey::Home,
         Route::Docs(_) => NavKey::Docs,
         Route::Settings(_) => NavKey::Settings,
-        Route::Dashboard | Route::Tool(_) | Route::NotFound(_) => NavKey::Dashboard,
+        Route::Dashboard | Route::Tool(_) | Route::Report(_) | Route::NotFound(_) => {
+            NavKey::Dashboard
+        }
     }
 }
 
 /// Pages with a sidebar get the drawer button on narrow screens.
 fn has_sidebar(route: &Route) -> bool {
-    !matches!(route, Route::Home)
+    !matches!(route, Route::Home | Route::Report(_))
 }
 
 /// Which page component is mounted. Moving within a section keeps its frame (sidebar,
@@ -40,6 +43,7 @@ enum Section {
     Home,
     Settings,
     Docs,
+    Report(String),
     NotFound(String),
 }
 
@@ -49,6 +53,7 @@ fn section_of(route: &Route) -> Section {
         Route::Home => Section::Home,
         Route::Settings(_) => Section::Settings,
         Route::Docs(_) => Section::Docs,
+        Route::Report(id) => Section::Report(id.clone()),
         Route::NotFound(p) => Section::NotFound(p.clone()),
     }
 }
@@ -86,6 +91,7 @@ fn section_view(route: ReadSignal<Route>) -> impl Fn() -> AnyView {
         Section::Home => view! { <Home /> }.into_any(),
         Section::Settings => view! { <SettingsPage section=settings /> }.into_any(),
         Section::Docs => view! { <DocsPage page=docs /> }.into_any(),
+        Section::Report(id) => view! { <ReportView id=id /> }.into_any(),
         Section::NotFound(p) => {
             let none: Option<String> = None;
             view! { <Dashboard tool=none not_found=p /> }.into_any()

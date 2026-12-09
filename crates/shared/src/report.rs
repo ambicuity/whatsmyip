@@ -138,6 +138,11 @@ pub const TTLS: [(&str, u32); 5] = [
 /// Length of a share-link id.
 pub const ID_LEN: usize = 10;
 
+/// The link a visitor shares: `https://{TOOL}/r/{id}`.
+pub fn share_url(id: &str) -> String {
+    format!("https://{TOOL}/r/{id}")
+}
+
 pub fn ttl_of(label: &str) -> Option<u32> {
     TTLS.iter().find(|(l, _)| *l == label).map(|(_, s)| *s)
 }
@@ -164,6 +169,14 @@ mod tests {
         assert_eq!(ttl_of("30 days"), Some(30 * 86_400));
         assert_eq!(ttl_of("2 days"), None);
         assert!(allowed_ttl(900) && allowed_ttl(2_592_000) && !allowed_ttl(901));
+    }
+
+    #[test]
+    fn share_urls_use_the_short_path() {
+        assert_eq!(
+            share_url("aZ09bY18cX"),
+            "https://whatsmyip.riteshrana.engineer/r/aZ09bY18cX"
+        );
     }
 
     #[test]

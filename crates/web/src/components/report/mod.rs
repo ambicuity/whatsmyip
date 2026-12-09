@@ -1,11 +1,11 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The Diagnostic Report panel. It bundles results this browser already has into JSON that
-//! the visitor can preview or download. Share links need the server-side tools, so that
-//! button is shown disabled and never creates a URL.
+//! the visitor can preview, download, or store on our server behind a share link that
+//! expires after the chosen time. Nothing is sent until "Create Share Link" is pressed.
 
 mod sections;
 
@@ -13,10 +13,12 @@ pub use sections::available;
 
 use crate::components::icon::Icon;
 use crate::download;
+use crate::net::post_json;
 use crate::probe::navigator;
 use crate::theme::ThemeCtx;
 use crate::visitor::{ResultsCtx, VisitorCtx};
 use leptos::prelude::*;
+use shared::api::{ReportCreate, ReportLink};
 use shared::report::{self, SECTIONS};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -24,7 +26,6 @@ use wasm_bindgen::JsCast;
 
 const LEAD: &str = "Bundle your completed test results into one report and share it with a friend or support team for network diagnosis. Nothing leaves this device until you copy, download or create a link.";
 const FILE: &str = "diagnostic-report.json";
-const LINK_LATER: &str = "Share links arrive with the server-side tools";
 const EXPIRES: [&str; 5] = ["15 mins", "1 hour", "1 day", "7 days", "30 days"];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -33,6 +34,20 @@ pub struct ReportState {
     pub mask: bool,
     pub expire: String,
     pub preview: bool,
+    pub link: Link,
+}
+
+/// The share link for the current selection, mask and expiry.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum Link {
+    #[default]
+    None,
+    Sending,
+    Made {
+        url: String,
+        copied: bool,
+    },
+    Failed(String),
 }
 
 #[derive(Clone, Copy)]
@@ -85,6 +100,7 @@ impl ReportCtx {
             mask: false,
             expire,
             preview: false,
+            link: Link::None,
         }));
     }
 
@@ -95,10 +111,56 @@ impl ReportCtx {
         }
     }
 
+    /// Changes the panel; a link made for the old content no longer applies.
     fn update(self, f: impl FnOnce(&mut ReportState)) {
         self.0.update(|s| {
             if let Some(s) = s {
                 f(s);
+                s.link = Link::None;
+            }
+        });
+    }
+
+    fn set_link(self, link: Link) {
+        let _ = self.0.try_update(|s| {
+            if let Some(s) = s {
+                s.link = link;
+            }
+        });
+    }
+
+    /// Stores the current report on the server and shows (and copies) its link.
+    fn create_link(self) {
+        let Some(st) = self.0.get_untracked() else {
+            return;
+        };
+        if st.sel.is_empty() || st.link == Link::Sending {
+            return;
+        }
+        let made = untrack(|| self.json()).and_then(|text| {
+            let report = serde_json::from_str(&text).ok()?;
+            let ttl_s = report::ttl_of(&st.expire)?;
+            serde_json::to_string(&ReportCreate { ttl_s, report }).ok()
+        });
+        let Some(body) = made else {
+            return;
+        };
+        self.set_link(Link::Sending);
+        leptos::task::spawn_local(async move {
+            let link = match post_json::<ReportLink>("/api/report", &body).await {
+                Ok(l) => {
+                    let url = report::share_url(&l.id);
+                    let copied = copy(&url).await;
+                    Link::Made { url, copied }
+                }
+                Err(e) => Link::Failed(e.user_text()),
+            };
+            // A change while sending dropped the request's link; keep it dropped.
+            let still = self
+                .0
+                .try_with_untracked(|s| s.as_ref().is_some_and(|s| s.link == Link::Sending));
+            if still == Some(true) {
+                self.set_link(link);
             }
         });
     }
@@ -119,6 +181,16 @@ impl ReportCtx {
         let generated = format!("{}Z", iso.get(..16).unwrap_or(&iso));
         Some(report::build(chosen, st.mask, &st.expire, &generated))
     }
+}
+
+/// Copies `text`; false when the browser refuses.
+async fn copy(text: &str) -> bool {
+    let Some(w) = web_sys::window() else {
+        return false;
+    };
+    wasm_bindgen_futures::JsFuture::from(w.navigator().clipboard().write_text(text))
+        .await
+        .is_ok()
 }
 
 pub fn provide_report() -> ReportCtx {
@@ -212,8 +284,50 @@ fn preview(ctx: ReportCtx) -> impl IntoView {
     }
 }
 
+fn link_label(link: &Link) -> &'static str {
+    match link {
+        Link::Sending => "Creating link…",
+        Link::Made { copied: true, .. } => "Link copied",
+        Link::Made { copied: false, .. } => "Link created",
+        Link::None | Link::Failed(_) => "Create Share Link",
+    }
+}
+
+fn link_field(ctx: ReportCtx) -> impl IntoView {
+    let state = move || {
+        ctx.0
+            .with(|s| s.as_ref().map(|s| (s.link.clone(), s.expire.clone())))
+    };
+    move || match state() {
+        Some((Link::Made { url, copied }, expire)) => {
+            let note = if copied {
+                format!("Copied · expires in {expire}")
+            } else {
+                format!("Expires in {expire}")
+            };
+            Some(view! {
+                <div class="rp-made"><Icon id="i-link" size=15 /><span class="rp-made-url">{url}</span><span class="rp-made-note">{note}</span></div>
+            }.into_any())
+        }
+        Some((Link::Failed(m), _)) => {
+            Some(view! { <div class="rp-fail" role="alert">{m}</div> }.into_any())
+        }
+        _ => None,
+    }
+}
+
 fn actions(ctx: ReportCtx) -> impl IntoView {
     let none = move || ctx.0.with(|s| s.as_ref().is_none_or(|s| s.sel.is_empty()));
+    let sending = move || {
+        ctx.0
+            .with(|s| s.as_ref().is_some_and(|s| s.link == Link::Sending))
+    };
+    let label = move || {
+        ctx.0.with(|s| {
+            s.as_ref()
+                .map_or("Create Share Link", |s| link_label(&s.link))
+        })
+    };
     let save = move |_| {
         if none() {
             return;
@@ -224,9 +338,10 @@ fn actions(ctx: ReportCtx) -> impl IntoView {
     };
     view! {
         <div class="rp-actions">
-            <button class="rp-link" aria-disabled="true" title=LINK_LATER><Icon id="i-link" size=16 />"Create Share Link"</button>
+            <button class="rp-link" class:dim=none disabled=sending on:click=move |_| ctx.create_link()><Icon id="i-link" size=16 />{label}</button>
             <button class="rp-dl" class:dim=none on:click=save><Icon id="i-file" size=16 />"Download JSON"</button>
         </div>
+        {link_field(ctx)}
     }
 }
 
