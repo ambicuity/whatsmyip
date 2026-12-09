@@ -13,6 +13,7 @@ use crate::pages::browser::{self, BrowserPage};
 use crate::pages::calc::{self, CalcPage};
 use crate::pages::connectivity::{self, ConnectivityPage};
 use crate::pages::ip_info::IpInfoView;
+use crate::pages::leak::{self, LeakPage};
 use crate::pages::research::{self, ResearchPage};
 use crate::pages::security::{self, SecurityPage};
 use crate::pages::snapshots::{self, SnapshotsPage};
@@ -55,6 +56,7 @@ enum Page {
     Security,
     Snapshots,
     Connectivity,
+    Leak,
     Other,
 }
 
@@ -68,6 +70,7 @@ fn page_of(tool: &str) -> Page {
         t if security::TOOLS.contains(&t) => Page::Security,
         snapshots::SNAPSHOTS => Page::Snapshots,
         connectivity::CONNECTIVITY => Page::Connectivity,
+        leak::WEBRTC | leak::DNS_LEAK => Page::Leak,
         _ => Page::Other,
     }
 }
@@ -84,6 +87,7 @@ fn tool_view(current: Signal<Option<String>>) -> AnyView {
         Page::Security => view! { <SecurityPage tool=name /> }.into_any(),
         Page::Snapshots => view! { <SnapshotsPage /> }.into_any(),
         Page::Connectivity => view! { <ConnectivityPage tool=name /> }.into_any(),
+        Page::Leak => view! { <LeakPage tool=name /> }.into_any(),
         Page::Other => view! { <NotAvailable title=name /> }.into_any(),
     })
     .into_any()

@@ -213,6 +213,51 @@ pub fn public_ips(list: &[Candidate]) -> Vec<String> {
     out
 }
 
+impl Candidate {
+    /// `UDP` / `TCP` for the protocol column.
+    pub fn proto_label(&self) -> String {
+        self.proto.to_ascii_uppercase()
+    }
+}
+
+/// The candidate-type column: type and where it came from (`srflx / stun`).
+pub fn type_label(c: &Candidate) -> String {
+    match c.kind {
+        Kind::Host => format!("host / {}", c.proto),
+        Kind::Srflx => "srflx / stun".into(),
+        Kind::Prflx => "prflx / peer".into(),
+        Kind::Relay => "relay / turn".into(),
+    }
+}
+
+/// The network-classification column.
+pub fn net_label(c: &Candidate, s: Status) -> &'static str {
+    if c.kind == Kind::Relay {
+        return "TURN Relay";
+    }
+    let v6 = c.addr.contains(':');
+    match (classify(&c.addr), s) {
+        (Some(Class::Public), Status::Secure(_)) => "Public IP (Matches HTTP)",
+        (Some(Class::Public), Status::Leak) => "Public IP (Differs from HTTP)",
+        (Some(Class::Public), Status::Unchecked) => "Public IP",
+        (Some(Class::Mdns), _) => "Hidden (mDNS)",
+        (Some(Class::Private), _) if v6 => "IPv6 Unique-Local",
+        (Some(Class::Private), _) => "Local Private LAN",
+        (Some(Class::Cgnat), _) => "Carrier-Grade NAT",
+        (Some(Class::LinkLocal), _) if v6 => "IPv6 Link-Local",
+        (Some(Class::LinkLocal), _) => "Link-Local",
+        (Some(Class::Loopback), _) => "Loopback",
+        (None, _) => "Unknown",
+    }
+}
+
+/// How many candidates leak an address the website did not see.
+pub fn leak_count(list: &[Candidate], http_ips: &[IpAddr]) -> usize {
+    list.iter()
+        .filter(|c| status(c, http_ips) == Status::Leak)
+        .count()
+}
+
 /// The WebRTC half of a leak result; the DNS fields stay empty.
 pub fn verdict(list: &[Candidate], http_ips: &[IpAddr]) -> LeakResult {
     let local = list.iter().find(|c| {
@@ -370,5 +415,46 @@ mod tests {
             parse(SRFLX).unwrap(),
         ];
         assert_eq!(public_ips(&list), vec!["81.2.69.142".to_string()]);
+    }
+
+    #[test]
+    fn table_labels_follow_the_design() {
+        let srflx = parse(SRFLX).unwrap();
+        let host = parse(HOST_TCP).unwrap();
+        let mdns = parse(MDNS).unwrap();
+        let v6ll = parse("candidate:9 1 udp 1 fe80::1 5000 typ host").unwrap();
+        let relay = parse("candidate:9 1 udp 1 81.2.69.1 443 typ relay").unwrap();
+        assert_eq!(type_label(&srflx), "srflx / stun");
+        assert_eq!(type_label(&host), "host / tcp");
+        assert_eq!(type_label(&relay), "relay / turn");
+        assert_eq!(srflx.proto_label(), "UDP");
+        let http = ips(&["81.2.69.142"]);
+        assert_eq!(
+            net_label(&srflx, status(&srflx, &http)),
+            "Public IP (Matches HTTP)"
+        );
+        assert_eq!(
+            net_label(&srflx, Status::Leak),
+            "Public IP (Differs from HTTP)"
+        );
+        assert_eq!(net_label(&srflx, Status::Unchecked), "Public IP");
+        assert_eq!(net_label(&host, status(&host, &http)), "Local Private LAN");
+        assert_eq!(net_label(&mdns, status(&mdns, &http)), "Hidden (mDNS)");
+        assert_eq!(net_label(&v6ll, status(&v6ll, &http)), "IPv6 Link-Local");
+        assert_eq!(net_label(&relay, Status::Unchecked), "TURN Relay");
+    }
+
+    #[test]
+    fn leak_count_counts_leaking_candidates() {
+        let list = vec![
+            parse(SRFLX).unwrap(),
+            parse(V6).unwrap(),
+            parse(MDNS).unwrap(),
+        ];
+        assert_eq!(
+            leak_count(&list, &ips(&["81.2.69.1", "2001:db8:1:2::1"])),
+            1
+        );
+        assert_eq!(leak_count(&list, &ips(&["81.2.69.1", "2001:db8:7::1"])), 2);
     }
 }

@@ -12,6 +12,7 @@ pub mod dashboard;
 pub mod docs;
 pub mod home;
 pub mod ip_info;
+pub mod leak;
 pub mod research;
 pub mod security;
 pub mod settings;

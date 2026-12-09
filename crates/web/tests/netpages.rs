@@ -14,6 +14,7 @@ use shared::api::IpInfo;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_test::*;
 use web::pages::connectivity::{CONNECTIVITY, ConnState, ConnectivityPage, active_beacons};
+use web::pages::leak::{DNS_LEAK, LeakPage, LeakState, WEBRTC};
 use web::pages::security::{INVISIBILITY, SecurityPage};
 use web::probe::stun::{self, Gathered};
 use web::probe::timing::Timing;
@@ -209,7 +210,15 @@ async fn connectivity_writes_results() {
 #[wasm_bindgen_test]
 async fn connectivity_beacon_stops_on_unmount() {
     stun::set_servers_for_tests(Some(vec![]));
+    // Beacons from earlier tests end within one gap; wait them out.
+    for _ in 0..30 {
+        if active_beacons() == 0 {
+            break;
+        }
+        tick(100).await;
+    }
     let before = active_beacons();
+    assert_eq!(before, 0);
     let (el, handle, _) = mount_with(connectivity(None));
     tick(50).await;
     assert_eq!(active_beacons(), before + 1);
@@ -246,4 +255,179 @@ async fn stun_runs_only_when_connectivity_opens() {
     el.remove();
     restore("RTCPeerConnection", orig);
     stun::set_servers_for_tests(None);
+}
+
+// ---- WebRTC Leak Test ----
+
+const MDNS_LINE: &str = "candidate:1 1 udp 2122260223 2f1e3c4d-1a2b-4c3d.local 50000 typ host";
+const LAN_LINE: &str = "candidate:3 1 tcp 1518280447 192.168.1.20 9 typ host tcptype active";
+
+fn srflx(ip: &str) -> String {
+    format!("candidate:2 1 udp 1677729535 {ip} 53412 typ srflx raddr 0.0.0.0 rport 0")
+}
+
+fn leak_state(lines: Vec<String>, supported: bool) -> LeakState {
+    let s = LeakState::new();
+    s.gathered.set(Some(Gathered {
+        supported,
+        candidates: lines,
+        stun_rtt_ms: Some(23.6),
+    }));
+    s
+}
+
+fn leak_page(tool: &'static str, state: Option<LeakState>) -> impl FnOnce() -> AnyView {
+    move || match state {
+        Some(s) => view! { <LeakPage tool=tool.to_string() state=s /> }.into_any(),
+        None => view! { <LeakPage tool=tool.to_string() /> }.into_any(),
+    }
+}
+
+const LEAK_SAMPLES: [&str; 8] = [
+    "192.168.1.45",
+    "162.158.12.98",
+    "fe80::4a2:b1ff:fe03:4512",
+    "172.68.22.14",
+    "0/100",
+    "Cloudflare WARP Active",
+    "0 Exposed Resolvers",
+    "DNS Query RTT: 7ms",
+];
+
+#[wasm_bindgen_test]
+async fn webrtc_rows_from_gathered_candidates() {
+    let lines = vec![
+        MDNS_LINE.to_string(),
+        LAN_LINE.to_string(),
+        srflx("81.2.69.142"),
+    ];
+    let (el, handle, results) = mount_with(leak_page(WEBRTC, Some(leak_state(lines, true))));
+    tick(30).await;
+    let t = text(&el);
+    for want in [
+        "WEBRTC & DNS LEAK TEST",
+        "YOUR PUBLIC IDENTIFIER",
+        "SECURE · 0 LEAKS DETECTED",
+        "No Leak Detected",
+        "host / udp",
+        "Hidden (mDNS)",
+        "host / tcp",
+        "TCP",
+        "192.168.1.20",
+        "Local Private LAN",
+        "(Private IP)",
+        "srflx / stun",
+        "53412",
+        "Public IP (Matches HTTP)",
+        "(Matched)",
+        "STUN RTT: 24ms",
+        "DNS Query RTT: not available",
+        "Re-run test",
+    ] {
+        assert!(t.contains(want), "{want:?} in {t}");
+    }
+    for s in LEAK_SAMPLES {
+        assert!(!t.contains(s), "design sample {s:?}: {t}");
+    }
+    let leak = results.leak.get_untracked().expect("written");
+    assert!(!leak.webrtc_leak);
+    assert_eq!(leak.local_ip.as_deref(), Some("192.168.1.20"));
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn webrtc_leak_badge_when_public_differs() {
+    let (el, handle, results) = mount_with(leak_page(
+        WEBRTC,
+        Some(leak_state(vec![srflx("81.2.69.200")], true)),
+    ));
+    tick(30).await;
+    let t = text(&el);
+    assert!(t.contains("LEAKING · 1 LEAK DETECTED"), "{t}");
+    assert!(
+        t.contains("Leak Detected") && t.contains("Public IP (Differs from HTTP)"),
+        "{t}"
+    );
+    assert!(el.query_selector(".lk-pill.leak").unwrap().is_some());
+    assert!(results.leak.get_untracked().unwrap().webrtc_leak);
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn webrtc_unsupported_reads_na() {
+    let (el, handle, _) = mount_with(leak_page(WEBRTC, Some(leak_state(vec![], false))));
+    tick(30).await;
+    let t = text(&el);
+    assert!(t.contains("Not Supported"), "{t}");
+    assert!(t.contains("No candidates gathered"), "{t}");
+    assert!(
+        !t.contains("0 LEAKS DETECTED"),
+        "no verdict without WebRTC: {t}"
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn webrtc_scanning_while_running() {
+    let s = LeakState::new();
+    s.running.set(true);
+    let (el, handle, _) = mount_with(leak_page(WEBRTC, Some(s)));
+    tick(30).await;
+    let t = text(&el);
+    assert!(
+        t.contains("SCANNING CANDIDATES…") && t.contains("Testing…"),
+        "{t}"
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn dns_leak_card_not_run_and_highlighted_for_its_tool() {
+    let (el, handle, _) = mount_with(leak_page(DNS_LEAK, Some(leak_state(vec![], true))));
+    tick(30).await;
+    let t = text(&el);
+    assert!(t.contains("DNS RESOLVER LIST & LEAK SCORE"), "{t}");
+    assert!(t.contains("NOT RUN"), "{t}");
+    for s in LEAK_SAMPLES {
+        assert!(!t.contains(s), "design sample {s:?}: {t}");
+    }
+    assert!(
+        el.query_selector("[data-part=dns].active")
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        el.query_selector("[data-part=webrtc].active")
+            .unwrap()
+            .is_none()
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn webrtc_closes_on_unmount() {
+    js_sys::Reflect::set(&window(), &"__closed".into(), &0.into()).unwrap();
+    let orig = replace(
+        "RTCPeerConnection",
+        r#"class extends orig {
+            set onicecandidate(f) {}
+            get onicecandidate() { return null; }
+            close() { window.__closed += 1; super.close(); }
+        }"#,
+    );
+    let (el, handle, _) = mount_with(leak_page(WEBRTC, None));
+    tick(100).await;
+    drop(handle);
+    tick(300).await;
+    let closed = js_sys::Reflect::get(&window(), &"__closed".into())
+        .unwrap()
+        .as_f64();
+    restore("RTCPeerConnection", orig);
+    assert_eq!(closed, Some(1.0));
+    el.remove();
 }
