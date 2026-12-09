@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -122,6 +122,13 @@ pub struct MacVendor {
     pub address: Option<String>,
 }
 
+/// `GET /api/headers`: request headers as received, `[name, value]` pairs in order,
+/// without secrets or forwarding headers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HeaderEcho {
+    pub headers: Vec<(String, String)>,
+}
+
 /// `(code, message)` from the API's uniform error body
 /// `{"error":{"code":"…","message":"…"}}`; `None` for anything else.
 pub fn parse_error(body: &str) -> Option<(String, String)> {
@@ -137,6 +144,17 @@ mod tests {
 
     fn keys(v: &serde_json::Value) -> Vec<String> {
         v.as_object().unwrap().keys().cloned().collect()
+    }
+
+    #[test]
+    fn header_echo_shape() {
+        let e = HeaderEcho {
+            headers: vec![("host".into(), "example.com".into())],
+        };
+        let v = serde_json::to_value(&e).unwrap();
+        assert_eq!(v, serde_json::json!({"headers": [["host", "example.com"]]}));
+        let back: HeaderEcho = serde_json::from_value(v).unwrap();
+        assert_eq!(back, e);
     }
 
     #[test]
