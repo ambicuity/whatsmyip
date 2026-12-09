@@ -1,0 +1,374 @@
+// Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+// Version: 0.1.0 · Updated: 2026-12-08
+// Copyright © 2026 Ritesh Rana. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! WebRTC ICE candidates: parsing, address classes and the leak verdict.
+
+use crate::results::LeakResult;
+use std::net::IpAddr;
+
+/// ICE candidate type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    Host,
+    Srflx,
+    Prflx,
+    Relay,
+}
+
+impl Kind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Host => "host",
+            Kind::Srflx => "srflx",
+            Kind::Prflx => "prflx",
+            Kind::Relay => "relay",
+        }
+    }
+
+    fn from_word(word: &str) -> Option<Self> {
+        match word {
+            "host" => Some(Kind::Host),
+            "srflx" => Some(Kind::Srflx),
+            "prflx" => Some(Kind::Prflx),
+            "relay" => Some(Kind::Relay),
+            _ => None,
+        }
+    }
+}
+
+/// One gathered candidate: type, transport (`udp`/`tcp`), port and address (an IP, or an
+/// mDNS `….local` name the browser uses to hide the local address).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Candidate {
+    pub kind: Kind,
+    pub proto: String,
+    pub port: u16,
+    pub addr: String,
+}
+
+/// An mDNS name as browsers make them: letters, digits and hyphens, then `.local`.
+fn is_mdns(addr: &str) -> bool {
+    addr.strip_suffix(".local").is_some_and(|name| {
+        !name.is_empty()
+            && name.len() <= 63
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    })
+}
+
+/// Parses an SDP candidate line (`candidate:…` or `a=candidate:…`); `None` if malformed.
+pub fn parse(line: &str) -> Option<Candidate> {
+    let body = line.trim().strip_prefix("a=").unwrap_or(line.trim());
+    let mut words = body.strip_prefix("candidate:")?.split_ascii_whitespace();
+    let _foundation = words.next()?;
+    let _component = words.next()?;
+    let proto = words.next()?.to_ascii_lowercase();
+    if proto != "udp" && proto != "tcp" {
+        return None;
+    }
+    let _priority = words.next()?;
+    let addr = words.next()?;
+    let port: u16 = words.next()?.parse().ok()?;
+    if words.next()? != "typ" {
+        return None;
+    }
+    let kind = Kind::from_word(words.next()?)?;
+    if addr.parse::<IpAddr>().is_err() && !is_mdns(addr) {
+        return None;
+    }
+    Some(Candidate {
+        kind,
+        proto,
+        port,
+        addr: addr.to_string(),
+    })
+}
+
+/// What kind of address a candidate shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Class {
+    /// An mDNS name: the local address is hidden.
+    Mdns,
+    /// RFC 1918 IPv4 or IPv6 unique-local.
+    Private,
+    /// Carrier-grade NAT (100.64.0.0/10).
+    Cgnat,
+    LinkLocal,
+    /// Loopback or unspecified.
+    Loopback,
+    Public,
+}
+
+impl Class {
+    pub fn label(self) -> &'static str {
+        match self {
+            Class::Mdns => "mDNS (hidden)",
+            Class::Private => "Private LAN",
+            Class::Cgnat => "Carrier NAT",
+            Class::LinkLocal => "Link-local",
+            Class::Loopback => "Loopback",
+            Class::Public => "Public",
+        }
+    }
+}
+
+fn classify_ip(ip: IpAddr) -> Class {
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            if v4.is_loopback() || v4.is_unspecified() {
+                Class::Loopback
+            } else if v4.is_private() {
+                Class::Private
+            } else if o[0] == 100 && (64..128).contains(&o[1]) {
+                Class::Cgnat
+            } else if v4.is_link_local() {
+                Class::LinkLocal
+            } else {
+                Class::Public
+            }
+        }
+        IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            if v6.is_loopback() || v6.is_unspecified() {
+                Class::Loopback
+            } else if first & 0xffc0 == 0xfe80 {
+                Class::LinkLocal
+            } else if first & 0xfe00 == 0xfc00 {
+                Class::Private
+            } else {
+                Class::Public
+            }
+        }
+    }
+}
+
+/// The class of `addr`; `None` if it is neither an IP nor an mDNS name.
+pub fn classify(addr: &str) -> Option<Class> {
+    if is_mdns(addr) {
+        return Some(Class::Mdns);
+    }
+    addr.parse().ok().map(classify_ip)
+}
+
+/// The leak column for one candidate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    /// Not a leak, with the reason shown beside it.
+    Secure(&'static str),
+    /// A public address the website did not see over HTTP.
+    Leak,
+    /// A public address of a family the website has no HTTP address for.
+    Unchecked,
+}
+
+/// Same address, or for IPv6 the same /64 (temporary addresses change the host half).
+fn same_network(a: IpAddr, b: IpAddr) -> bool {
+    match (a, b) {
+        (IpAddr::V4(x), IpAddr::V4(y)) => x == y,
+        (IpAddr::V6(x), IpAddr::V6(y)) => x.segments()[..4] == y.segments()[..4],
+        _ => false,
+    }
+}
+
+/// Compares a candidate with the addresses the website saw over HTTP.
+pub fn status(c: &Candidate, http_ips: &[IpAddr]) -> Status {
+    let Ok(ip) = c.addr.parse::<IpAddr>() else {
+        return Status::Secure("(Hidden by mDNS)");
+    };
+    if classify_ip(ip) != Class::Public {
+        return Status::Secure("(Private IP)");
+    }
+    let same_family: Vec<IpAddr> = http_ips
+        .iter()
+        .copied()
+        .filter(|h| h.is_ipv4() == ip.is_ipv4())
+        .collect();
+    if same_family.is_empty() {
+        Status::Unchecked
+    } else if same_family.iter().any(|h| same_network(*h, ip)) {
+        Status::Secure("(Matched)")
+    } else {
+        Status::Leak
+    }
+}
+
+/// Drops repeated candidates, keeping the first of each.
+pub fn dedupe(list: Vec<Candidate>) -> Vec<Candidate> {
+    let mut seen = std::collections::HashSet::new();
+    list.into_iter()
+        .filter(|c| seen.insert(c.clone()))
+        .collect()
+}
+
+/// Distinct public addresses among the candidates, in order.
+pub fn public_ips(list: &[Candidate]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for c in list {
+        if classify(&c.addr) == Some(Class::Public) && !out.contains(&c.addr) {
+            out.push(c.addr.clone());
+        }
+    }
+    out
+}
+
+/// The WebRTC half of a leak result; the DNS fields stay empty.
+pub fn verdict(list: &[Candidate], http_ips: &[IpAddr]) -> LeakResult {
+    let local = list.iter().find(|c| {
+        matches!(
+            classify(&c.addr),
+            Some(Class::Private | Class::Cgnat | Class::LinkLocal)
+        )
+    });
+    LeakResult {
+        webrtc_leak: list.iter().any(|c| status(c, http_ips) == Status::Leak),
+        local_ip: local.map(|c| c.addr.clone()),
+        dns_servers: None,
+        dns_leaks: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SRFLX: &str = "candidate:842163049 1 udp 1677729535 81.2.69.142 53412 typ srflx raddr 0.0.0.0 rport 0 generation 0 ufrag abcd network-cost 999";
+    const MDNS: &str = "a=candidate:1 1 udp 2122260223 2f1e3c4d-1a2b-4c3d-9e8f-0123456789ab.local 50000 typ host generation 0";
+    const V6: &str =
+        "candidate:2 1 UDP 1686052607 2001:db8:1:2::5 60001 typ srflx raddr :: rport 0";
+    const HOST_TCP: &str = "candidate:3 1 tcp 1518280447 192.168.1.20 9 typ host tcptype active";
+
+    fn ips(list: &[&str]) -> Vec<IpAddr> {
+        list.iter().map(|s| s.parse().unwrap()).collect()
+    }
+
+    #[test]
+    fn parses_host_srflx_mdns_and_ipv6_candidates() {
+        let c = parse(SRFLX).unwrap();
+        assert_eq!(
+            (c.kind, c.proto.as_str(), c.port, c.addr.as_str()),
+            (Kind::Srflx, "udp", 53412, "81.2.69.142")
+        );
+        let m = parse(MDNS).unwrap();
+        assert_eq!((m.kind, m.port), (Kind::Host, 50000));
+        assert!(m.addr.ends_with(".local"));
+        let v6 = parse(V6).unwrap();
+        assert_eq!(
+            (v6.proto.as_str(), v6.addr.as_str()),
+            ("udp", "2001:db8:1:2::5")
+        );
+        assert_eq!(parse(HOST_TCP).unwrap().proto, "tcp");
+        assert_eq!(Kind::Srflx.label(), "srflx");
+    }
+
+    #[test]
+    fn rejects_malformed_candidates() {
+        for bad in [
+            "",
+            "candidate:",
+            "candidate:1 1 udp 1 81.2.69.142 notaport typ host",
+            "candidate:1 1 udp 1 81.2.69.142 70000 typ host",
+            "candidate:1 1 sctp 1 81.2.69.142 5000 typ host",
+            "candidate:1 1 udp 1 81.2.69.142 5000 typ bogus",
+            "candidate:1 1 udp 1 not-an-ip 5000 typ host",
+            "candidate:1 1 udp 1 <script>.local 5000 typ host",
+            "hello world",
+        ] {
+            assert!(parse(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn classifies_private_cgnat_linklocal_ula_public() {
+        let cases = [
+            ("abc.local", Class::Mdns),
+            ("10.1.2.3", Class::Private),
+            ("172.16.0.1", Class::Private),
+            ("192.168.1.45", Class::Private),
+            ("100.64.0.1", Class::Cgnat),
+            ("169.254.1.1", Class::LinkLocal),
+            ("fe80::1", Class::LinkLocal),
+            ("fd00::1", Class::Private),
+            ("127.0.0.1", Class::Loopback),
+            ("::1", Class::Loopback),
+            ("0.0.0.0", Class::Loopback),
+            ("81.2.69.142", Class::Public),
+            ("2001:db8::1", Class::Public),
+        ];
+        for (addr, want) in cases {
+            assert_eq!(classify(addr), Some(want), "{addr}");
+        }
+        assert_eq!(classify("nonsense"), None);
+    }
+
+    #[test]
+    fn leak_only_when_public_differs_from_http() {
+        let c = parse(SRFLX).unwrap();
+        assert_eq!(
+            status(&c, &ips(&["81.2.69.142"])),
+            Status::Secure("(Matched)")
+        );
+        assert_eq!(status(&c, &ips(&["81.2.69.160"])), Status::Leak);
+        // No HTTP address of the same family: cannot compare, never a leak.
+        assert_eq!(status(&c, &ips(&["2001:db8::9"])), Status::Unchecked);
+        assert_eq!(status(&c, &[]), Status::Unchecked);
+        // IPv6 compared by /64 (temporary addresses change the host part).
+        let v6 = parse(V6).unwrap();
+        assert_eq!(
+            status(&v6, &ips(&["2001:db8:1:2::aaaa"])),
+            Status::Secure("(Matched)")
+        );
+        assert_eq!(status(&v6, &ips(&["2001:db8:9:9::1"])), Status::Leak);
+    }
+
+    #[test]
+    fn mdns_and_private_are_secure() {
+        let http = ips(&["81.2.69.142"]);
+        assert_eq!(
+            status(&parse(MDNS).unwrap(), &http),
+            Status::Secure("(Hidden by mDNS)")
+        );
+        assert_eq!(
+            status(&parse(HOST_TCP).unwrap(), &http),
+            Status::Secure("(Private IP)")
+        );
+    }
+
+    #[test]
+    fn duplicates_collapse_in_order() {
+        let list = vec![
+            parse(SRFLX).unwrap(),
+            parse(MDNS).unwrap(),
+            parse(SRFLX).unwrap(),
+        ];
+        let d = dedupe(list);
+        assert_eq!(d.len(), 2);
+        assert_eq!(d[0].kind, Kind::Srflx);
+    }
+
+    #[test]
+    fn verdict_reports_leak_and_first_local_address() {
+        let list = vec![
+            parse(MDNS).unwrap(),
+            parse(HOST_TCP).unwrap(),
+            parse(SRFLX).unwrap(),
+        ];
+        let v = verdict(&list, &ips(&["81.2.69.142"]));
+        assert!(!v.webrtc_leak);
+        assert_eq!(v.local_ip.as_deref(), Some("192.168.1.20"));
+        assert_eq!((v.dns_servers, v.dns_leaks), (None, None));
+        assert!(verdict(&list, &ips(&["81.2.69.1"])).webrtc_leak);
+        assert_eq!(verdict(&[parse(MDNS).unwrap()], &[]).local_ip, None);
+    }
+
+    #[test]
+    fn public_ips_lists_distinct_public_addresses() {
+        let list = vec![
+            parse(SRFLX).unwrap(),
+            parse(HOST_TCP).unwrap(),
+            parse(SRFLX).unwrap(),
+        ];
+        assert_eq!(public_ips(&list), vec!["81.2.69.142".to_string()]);
+    }
+}
