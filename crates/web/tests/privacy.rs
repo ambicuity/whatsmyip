@@ -93,3 +93,154 @@ async fn fps_stops_after_unmount() {
     assert_eq!(gpu::active_fps_loops(), 0);
     el.remove();
 }
+
+// ---- Service Status & Browser Information ----
+
+use shared::api::{HeaderEcho, IpInfo};
+use web::pages::browser::{
+    BROWSER, BrowserPage, HeadersCard, HeadersState, Health, HealthBuilds, ServiceCard,
+    ServiceState, TlsCard, active_polls,
+};
+use web::pages::research::Query;
+use web::visitor::{Load, VisitorCtx, provide_results};
+
+/// Design sample values that must never be shown as ours.
+const SAMPLES: [&str; 10] = [
+    "203.0.113.142",
+    "99.998%",
+    "18.4 MB",
+    "SFO-Edge",
+    "TLS_AES_256_GCM_SHA384",
+    "t13d1516h2",
+    "771,4865",
+    "14,820",
+    "<0.12ms",
+    "2606:4700:4700::1111",
+];
+
+fn london_visitor() -> VisitorCtx {
+    VisitorCtx {
+        info: RwSignal::new(Load::Ready(IpInfo::new("81.2.69.142".into()))),
+        latency_ms: RwSignal::new(None),
+    }
+}
+
+fn mount_with(page: impl FnOnce() -> AnyView + 'static) -> (web_sys::HtmlElement, impl Drop) {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host("width:1280px;position:relative");
+    let handle = leptos::mount::mount_to(el.clone(), move || {
+        provide_context(london_visitor());
+        provide_results();
+        page()
+    });
+    (el, handle)
+}
+
+fn text(el: &web_sys::HtmlElement) -> String {
+    el.text_content().unwrap_or_default()
+}
+
+fn assert_no_samples(t: &str) {
+    for s in SAMPLES {
+        assert!(!t.contains(s), "design sample {s} shown");
+    }
+}
+
+#[wasm_bindgen_test]
+async fn browser_page_shows_real_ua_and_no_samples() {
+    let (el, handle) = mount_with(|| view! { <BrowserPage tool=BROWSER.to_string() /> }.into_any());
+    tick(50).await;
+    let t = text(&el);
+    let ua = web_sys::window().unwrap().navigator().user_agent().unwrap();
+    assert!(t.contains(&ua), "UA shown");
+    assert!(t.contains("81.2.69.142"));
+    assert!(t.contains("SERVICE STATUS & BROWSER INFORMATION"));
+    assert_no_samples(&t);
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn service_card_unreachable_shows_retry() {
+    let state = ServiceState::new();
+    state.health.set(Query::Failed {
+        status: Some(502),
+        message: "Bad gateway".into(),
+    });
+    let (el, handle) =
+        mount_with(move || view! { <ServiceCard state=state active=false /> }.into_any());
+    tick(20).await;
+    let t = text(&el);
+    assert!(t.contains("UNREACHABLE"), "{t}");
+    assert!(el.query_selector("button.br-retry").unwrap().is_some());
+    assert!(!t.contains("OPERATIONAL"));
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn service_card_operational_with_measured_latency() {
+    let state = ServiceState::new();
+    state.health.set(Query::Done(Health {
+        geoip: HealthBuilds {
+            city: Some("2026-12-01".into()),
+        },
+    }));
+    state.samples.set(vec![4.0, 4.4]);
+    let (el, handle) =
+        mount_with(move || view! { <ServiceCard state=state active=true /> }.into_any());
+    tick(20).await;
+    let t = text(&el);
+    assert!(t.contains("OPERATIONAL") && t.contains("4.2ms"), "{t}");
+    assert!(t.contains("Synced (Updated 2026-12-01)"));
+    assert!(
+        t.contains("not available"),
+        "throughput and memory have no source yet"
+    );
+    assert_no_samples(&t);
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn headers_card_lists_echo() {
+    let state = HeadersState::new();
+    state.query.set(Query::Done(HeaderEcho {
+        headers: vec![
+            ("user-agent".into(), "TestAgent/1.0".into()),
+            ("accept-language".into(), "en-GB".into()),
+        ],
+    }));
+    let (el, handle) = mount_with(move || view! { <HeadersCard state=state /> }.into_any());
+    tick(20).await;
+    let t = text(&el);
+    assert!(t.contains("User-Agent: TestAgent/1.0"), "{t}");
+    assert!(t.contains("Accept-Language: en-GB"));
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn tls_fields_not_available() {
+    let (el, handle) =
+        mount_with(|| view! { <TlsCard next_hop=Some("h2".to_string()) /> }.into_any());
+    tick(20).await;
+    let t = text(&el);
+    assert_eq!(t.matches("not available").count(), 3, "{t}");
+    assert!(!t.contains("Verified"));
+    assert!(t.contains("HTTP/2") && t.contains("h2"));
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn health_polling_stops_on_unmount() {
+    let before = active_polls();
+    let (el, handle) = mount_with(|| view! { <BrowserPage tool=BROWSER.to_string() /> }.into_any());
+    tick(20).await;
+    assert_eq!(active_polls(), before + 1);
+    drop(handle);
+    tick(20).await;
+    assert_eq!(active_polls(), before);
+    el.remove();
+}

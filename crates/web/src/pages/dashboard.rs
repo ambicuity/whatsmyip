@@ -9,6 +9,7 @@ use crate::components::fit;
 use crate::components::offline::Online;
 use crate::components::search::PendingInput;
 use crate::components::sidebar::Sidebar;
+use crate::pages::browser::{self, BrowserPage};
 use crate::pages::calc::{self, CalcPage};
 use crate::pages::ip_info::IpInfoView;
 use crate::pages::research::{self, ResearchPage};
@@ -45,6 +46,7 @@ enum Page {
     IpInfo,
     Calc,
     Research,
+    Browser,
     Other,
 }
 
@@ -53,6 +55,7 @@ fn page_of(tool: &str) -> Page {
         DEFAULT_TOOL => Page::IpInfo,
         calc::CALC | calc::BULK => Page::Calc,
         research::WHOIS | research::ASN | research::MAC => Page::Research,
+        browser::SERVICE | browser::BROWSER => Page::Browser,
         _ => Page::Other,
     }
 }
@@ -64,6 +67,7 @@ fn tool_view(current: Signal<Option<String>>) -> AnyView {
         Page::IpInfo => view! { <IpInfoView /> }.into_any(),
         Page::Calc => view! { <CalcPage tool=name /> }.into_any(),
         Page::Research => view! { <ResearchPage tool=name /> }.into_any(),
+        Page::Browser => view! { <BrowserPage tool=name /> }.into_any(),
         Page::Other => view! { <NotAvailable title=name /> }.into_any(),
     })
     .into_any()
