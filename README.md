@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.5 · **Updated:** 2026-12-09\
+**Version:** 0.1.6 · **Updated:** 2026-12-09\
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -23,12 +23,15 @@ curl whatsmyip.riteshrana.engineer
 
 ## API
 
-Base URL `https://whatsmyip.riteshrana.engineer/api`. No key needed, 60 requests per minute per IP, formats `json · text · yaml · csv`. The speed endpoints have their own budget of 200 MB per IP per minute. Traces: at most two run at a time (a third gets `503` `busy`) and one per visitor (a second gets `429` `rate_limited`), both with `Retry-After: 15`; a trace past 60 s answers `504` `timeout`.
+Base URL `https://whatsmyip.riteshrana.engineer/api`. No key needed, 60 requests per minute per IP, formats `json · text · yaml · csv`. The speed endpoints have their own budget of 200 MB per IP per minute. Traces: at most two run at a time (a third gets `503` `busy`) and one per visitor (a second gets `429` `rate_limited`), both with `Retry-After: 15`; a trace past 60 s answers `504` `timeout`. The resolver, censorship and blocklist checks work the same way: six at a time across all visitors, one of each kind per visitor, 10 s each.
 
 ```bash
 curl -H 'Accept: application/json' https://whatsmyip.riteshrana.engineer/api/ip
 curl https://whatsmyip.riteshrana.engineer/api/ip/1.1.1.1
-curl https://whatsmyip.riteshrana.engineer/api/dns/example.com
+curl https://whatsmyip.riteshrana.engineer/api/dns/example.com          # records, lowest TTL per type, DNSSEC (AD flag)
+curl https://whatsmyip.riteshrana.engineer/api/resolvers/example.com    # 5 public resolvers, 10 timed DoH/DoT/UDP queries each
+curl https://whatsmyip.riteshrana.engineer/api/censorship/example.com   # answers from 6 server vantage points with ASNs, HTTPS reach
+curl https://whatsmyip.riteshrana.engineer/api/blocklist/1.1.1.1        # 10 DNS blocklists; only lists that answered are counted
 curl https://whatsmyip.riteshrana.engineer/api/headers   # the request headers your client sent
 curl -o /dev/null 'https://whatsmyip.riteshrana.engineer/api/speed/down?bytes=10000000'   # speed test download, up to 25 MB
 curl --data-binary @file https://whatsmyip.riteshrana.engineer/api/speed/up                 # speed test upload, up to 25 MB

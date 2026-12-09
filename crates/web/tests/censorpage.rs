@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -285,4 +285,74 @@ async fn censorship_reach_rows_from_both_sides() {
     );
     drop(handle);
     el.remove();
+}
+
+/// Every key `value` (or its first array item / nested objects) has.
+fn keys(v: &serde_json::Value, out: &mut Vec<String>) {
+    match v {
+        serde_json::Value::Object(m) => {
+            for (k, inner) in m {
+                out.push(k.clone());
+                keys(inner, out);
+            }
+        }
+        serde_json::Value::Array(items) => items.iter().take(1).for_each(|i| keys(i, out)),
+        _ => {}
+    }
+}
+
+#[wasm_bindgen_test]
+fn docs_describe_what_is_measured() {
+    use shared::api::{
+        BlocklistReport, CensorshipReport, DnsReport, ListResult, ResolverRow, Vantage,
+    };
+    let cases = [
+        (DNS, serde_json::to_value(DnsReport::default()).unwrap()),
+        (
+            CENSORSHIP,
+            serde_json::to_value(CensorshipReport {
+                server: vec![Vantage::default()],
+                ..Default::default()
+            })
+            .unwrap(),
+        ),
+        (
+            "IP Blocklist Check",
+            serde_json::to_value(BlocklistReport {
+                lists: vec![ListResult::default()],
+                ..Default::default()
+            })
+            .unwrap(),
+        ),
+    ];
+    for (tool, sample) in cases {
+        let doc = web::content::tools::find(tool).expect("doc");
+        let mut found = Vec::new();
+        keys(&sample, &mut found);
+        for f in doc.fields {
+            assert!(
+                found.iter().any(|k| k == f.0),
+                "{tool} documents {}, not in its JSON",
+                f.0
+            );
+        }
+        let all = format!("{} {:?} {:?}", doc.summary, doc.how, doc.tips);
+        for claim in [
+            "124",
+            "16 ",
+            "AbuseIPDB",
+            "RST",
+            "SNI filtering",
+            "authoritative",
+            "countries",
+        ] {
+            assert!(!all.contains(claim), "{tool} claims {claim:?}: {all}");
+        }
+    }
+    let resolvers = serde_json::to_value(vec![ResolverRow::default()]).unwrap();
+    let mut found = Vec::new();
+    keys(&resolvers, &mut found);
+    for k in ["samples_ms", "validates", "protocols"] {
+        assert!(found.iter().any(|f| f == k));
+    }
 }

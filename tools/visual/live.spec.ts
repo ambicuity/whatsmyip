@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-09
+// Version: 0.1.6 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -60,6 +60,29 @@ const MTR = {
     asn: i < 4 ? 'AS64500' : 'AS64501', org: null, loss_pct: 0, sent: 10, recv: 10,
     best_ms: 1 + i, avg_ms: 1.5 + i, worst_ms: 3 + i, stdev_ms: 0.4, city: 'Frankfurt', country_code: 'DE', lat: 50.1, lng: 8.68,
   })),
+};
+const DNS = {
+  domain: 'riteshrana.engineer', resolver: 'cloudflare', A: ['198.51.100.20', '198.51.100.21'], AAAA: ['2001:db8::20'],
+  CNAME: [], MX: ['10 mx.example.net.'], TXT: ['v=spf1 -all'], NS: ['ns1.example.net.', 'ns2.example.net.'],
+  ttl: { A: 300, AAAA: 300, CNAME: null, MX: 3600, TXT: 300, NS: 86400 }, dnssec: true,
+};
+const RESOLVERS = [
+  ['Cloudflare', '1.1.1.1', ['DoH', 'DoT']], ['Google', '8.8.8.8', ['DoH', 'DoT']], ['Quad9', '9.9.9.9', ['DoH', 'DoT']],
+  ['NextDNS', null, ['DoH']], ['OpenDNS', '208.67.222.222', ['UDP', 'DoH']],
+].map(([name, ip, protocols], i) => ({
+  name, ip, protocols, samples_ms: Array.from({ length: 10 }, (_, j) => 10 + i * 3 + (j % 4)), ms: 11 + i * 3,
+  answered: true, validates: true, answers: ['198.51.100.20'],
+}));
+const CENSORSHIP = {
+  domain: 'riteshrana.engineer',
+  server: ['Cloudflare DoH', 'Google DoH', 'Quad9 DoH', 'NextDNS DoH', 'OpenDNS DoH', 'Cloudflare UDP'].map((name, i) => ({
+    name, place: 'server', outcome: 'answers', answers: ['198.51.100.20'], asns: ['AS64500'], ms: 10 + i,
+  })),
+  reach: { ok: true, status: 200, detail: 'HTTP 200', ms: 120 },
+};
+const BLOCKLIST = {
+  ip: '81.2.69.142', listed: 0, answered: 6,
+  lists: ['Spamhaus ZEN', 'SpamCop', 'Barracuda BRBL', 'CBL', 'PSBL', 'DroneBL'].map(name => ({ name, zone: 'example', state: 'clean' })),
 };
 const ASN = { asn: 'AS13335', name: 'Cloudflare, Inc.', prefixes_v4: 1842, prefixes_v6: 1124, ipv4_addresses: 14_800_000 };
 const MAC = { mac: '3C:D9:2B:1A:4F:02', prefix: '3C:D9:2B', vendor: 'Apple Inc.', address: '1 Infinite Loop, Cupertino, CA 95014, United States' };
@@ -211,7 +234,7 @@ const SCREENS: Screen[] = [
   {
     name: 'security', hash: '#/tool/Security%20Checklist', nav: 'ALL TOOLS', tool: 'Security Checklist', ready: '.sc',
     // Real browser checks replace the design's samples (owner's answer 1); DNS-leak and
-    // blocklist cards wait for Phase 4.
+    // blocklist card runs only on its own tool; the DNS leak card waits for Phase 4c.
     cover: ['.sc-bar', 'all:.sc-ov', '.sc-persona', '.sc-pfacts', '[data-part=blocklist]', '.sc-bottom'],
     narrow: ['.sc-top'],
     matchZoom: true,
@@ -310,6 +333,35 @@ const SCREENS: Screen[] = [
     matchZoom: true,
   },
   {
+    name: 'dns', hash: '#/tool/DNS%20Resolution', nav: 'ALL TOOLS', tool: 'DNS Resolution', ready: '.dn-page',
+    prepare: async page => {
+      await page.waitForSelector('.dn-pill.ok', { timeout: 30_000 });
+    },
+    // Records, resolver timings and DNSSEC come from the stubbed API (UI-UX.md relabels);
+    // the censorship card runs only on its own tool.
+    cover: ['.dn-sec', '.dn-right', 'all:.dn-rec-row', 'all:.dn-res-row', 'all:.dn-node', 'all:.dn-dpi-row', '.dn-lead'],
+    matchZoom: true,
+  },
+  {
+    name: 'censorship', hash: '#/tool/Censorship%20Check', nav: 'ALL TOOLS', tool: 'Censorship Check', ready: '.dn-page',
+    prepare: async page => {
+      await page.waitForSelector('.dn-dpi-row:has-text("vantage points")', { timeout: 30_000 });
+    },
+    // Tiles are vantage points (server and browser), not the design's eight cities.
+    cover: ['.dn-sec', '.dn-right', 'all:.dn-rec-row', 'all:.dn-res-row', 'all:.dn-node', 'all:.dn-dpi-row', '.dn-lead', 'all:.dn-sub-title'],
+    matchZoom: true,
+  },
+  {
+    name: 'blocklist', hash: '#/tool/IP%20Blocklist%20Check', nav: 'ALL TOOLS', tool: 'IP Blocklist Check', ready: '.sc',
+    prepare: async page => {
+      await page.waitForSelector('.sc-bl-verdict', { timeout: 30_000 });
+    },
+    // Lists that answered replace the design's six sample rows; DNS leak waits for Phase 4c.
+    cover: ['.sc-bar', 'all:.sc-ov', '.sc-persona', '.sc-pfacts', '.sc-gauge-v', '.sc-bl-verdict', 'all:.sc-bl-row', '.sc-bottom'],
+    narrow: ['.sc-top'],
+    matchZoom: true,
+  },
+  {
     name: 'report', hash: '#/', nav: null, ready: '.home-identity',
     prepare: async page => {
       await page.locator('button[title="Share diagnostic report"]').click(STEP);
@@ -356,6 +408,10 @@ async function stubApi(page: Page) {
     return r.fulfill({ body: Buffer.alloc(Math.min(n, 2_000_000)), contentType: 'application/octet-stream' });
   });
   await page.route('**/api/mtr/*', r => r.fulfill({ json: MTR }));
+  await page.route('**/api/dns/*', r => r.fulfill({ json: DNS }));
+  await page.route('**/api/resolvers/*', r => r.fulfill({ json: RESOLVERS }));
+  await page.route('**/api/censorship/*', r => r.fulfill({ json: CENSORSHIP }));
+  await page.route('**/api/blocklist/*', r => r.fulfill({ json: BLOCKLIST }));
   await page.route('**/cdn-cgi/trace', r => r.fulfill({ body: 'fl=1\ncolo=AMS\n' }));
   await page.route('**/api/speed/up', r => r.fulfill({ json: { received: r.request().postDataBuffer()?.length ?? 0 } }));
   // Tracker rows and anything else off this host fail, as a blocker would make them.

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -222,7 +222,7 @@ pub const PRIVACY_SECTIONS: [(&str, &str); 7] = [
     ),
     (
         "Third parties",
-        "The site is served by GitHub Pages through Cloudflare. Some tools contact outside services only when you run them: the WebRTC test uses Cloudflare STUN, the latency test uses AWS regional endpoints, the blocklist check queries DNSBL operators, Whois queries RDAP and WHOIS servers, and DNS tools query DNS-over-HTTPS resolvers.",
+        "The site is served by GitHub Pages through Cloudflare. Some tools contact outside services only when you run them: the WebRTC test uses Cloudflare STUN, the latency test uses AWS regional endpoints, the IP Blocklist Check has our server query DNS blocklist operators for your address, Whois queries RDAP and WHOIS servers, DNS Resolution has our server query public resolvers, and Censorship Check sends DNS-over-HTTPS queries from your browser to Cloudflare (cloudflare-dns.com) and Google (dns.google) and opens the website you check.",
     ),
     (
         "Your browser",
