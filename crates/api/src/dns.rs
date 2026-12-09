@@ -209,7 +209,7 @@ impl HickoryDns {
     }
 }
 
-fn classify(err: &NetError) -> DnsError {
+pub(crate) fn classify(err: &NetError) -> DnsError {
     match err {
         NetError::Dns(NetDnsError::NoRecordsFound(nr))
             if nr.response_code == ResponseCode::NXDomain =>

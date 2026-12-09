@@ -37,35 +37,6 @@ pub trait Tracer: Send + Sync {
     fn trace<'a>(&'a self, ip: IpAddr, cycles: u16) -> BoxFut<'a, Result<String, TraceError>>;
 }
 
-/// Visitors (IPv6 by /64) with a trace running: one each, so nobody holds both slots.
-#[derive(Default)]
-pub struct Visitors(std::sync::Mutex<std::collections::HashSet<IpAddr>>);
-
-/// A visitor's running trace; dropping it (finish, error, timeout, disconnect) frees it.
-pub struct VisitorTrace {
-    set: std::sync::Arc<Visitors>,
-    key: IpAddr,
-}
-
-impl Visitors {
-    /// Claims `key` for one trace; `None` when that visitor already has one running.
-    pub fn claim(self: &std::sync::Arc<Self>, key: IpAddr) -> Option<VisitorTrace> {
-        let mut set = self.0.lock().ok()?;
-        set.insert(key).then(|| VisitorTrace {
-            set: self.clone(),
-            key,
-        })
-    }
-}
-
-impl Drop for VisitorTrace {
-    fn drop(&mut self) {
-        if let Ok(mut set) = self.set.0.lock() {
-            set.remove(&self.key);
-        }
-    }
-}
-
 /// Used when no tracer is configured: every trace fails as unavailable.
 pub struct NoTracer;
 

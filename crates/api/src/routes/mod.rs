@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.8 · Updated: 2026-12-09
+// Version: 0.1.9 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -13,6 +13,7 @@ mod health;
 mod ip;
 mod mac;
 mod mtr;
+mod resolvers;
 mod speed;
 mod whois;
 
@@ -43,6 +44,7 @@ pub fn router() -> Router<State> {
         .route("/api/whois/{domain}", get(whois::whois))
         .route("/api/mac/{mac}", get(mac::vendor))
         .route("/api/mtr/{host}", get(mtr::trace))
+        .route("/api/resolvers/{domain}", get(resolvers::compare))
         .route("/api/headers", get(headers::headers))
         .route("/api/health", get(health::health))
         .route("/api/speed/down", get(speed::down))
