@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.14 · Updated: 2026-12-09
+// Version: 0.1.15 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -24,6 +24,7 @@ pub mod oui;
 pub mod rate_limit;
 pub mod rdap;
 pub mod reach;
+pub mod reports;
 pub mod resolvers;
 mod routes;
 pub mod speed;
@@ -85,6 +86,8 @@ pub struct State {
     pub db: Option<Arc<db::Db>>,
     /// Requests per minute, for Service Status.
     pub requests: Arc<status::Requests>,
+    /// Share-link creates per client per hour.
+    pub report_quota: Arc<reports::Quota>,
 }
 
 /// Checks (resolver, censorship, blocklist) that may run at once on the server.
@@ -125,6 +128,7 @@ impl State {
             leak: None,
             db: None,
             requests: Arc::new(status::Requests::default()),
+            report_quota: Arc::new(reports::Quota::default()),
         }
     }
 }

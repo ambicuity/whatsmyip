@@ -43,13 +43,18 @@ pub async fn count_requests(
     next.run(req).await
 }
 
-/// Writes the current hour now and every `SAMPLE_EVERY`, for as long as the process runs.
+/// Writes the current hour now and every `SAMPLE_EVERY` (and deletes expired share links),
+/// for as long as the process runs.
 pub async fn sampler(db: Arc<Db>) {
     let mut tick = tokio::time::interval(SAMPLE_EVERY);
     loop {
         tick.tick().await;
         if let Err(e) = sample(&db, now_hour()).await {
             eprintln!("status sample failed: {e}");
+        }
+        let secs = now_hour().saturating_mul(3600);
+        if let Err(e) = crate::reports::purge(&db, secs).await {
+            eprintln!("report purge failed: {e}");
         }
     }
 }
