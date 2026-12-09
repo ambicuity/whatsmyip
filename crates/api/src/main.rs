@@ -63,6 +63,7 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
         tracer: Arc::new(MtrCommand::new(&c.mtr_bin)),
         dnssec: Arc::new(api::dnssec::AdQuery),
         probe: Arc::new(api::resolvers::HickoryProbe),
+        reach: Arc::new(api::reach::ReqwestReach),
         ..State::for_tests()
     })
 }

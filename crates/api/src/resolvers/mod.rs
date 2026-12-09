@@ -139,7 +139,7 @@ async fn host_ip(dns: &dyn DnsLookup, host: &str) -> Option<IpAddr> {
 }
 
 /// Every endpoint of `spec` with its address; `None` when the host did not resolve.
-async fn targets(spec: &Spec, dns: &dyn DnsLookup) -> Vec<(Proto, Option<Target>)> {
+pub(crate) async fn targets(spec: &Spec, dns: &dyn DnsLookup) -> Vec<(Proto, Option<Target>)> {
     let mut out = Vec::new();
     for (proto, fixed) in spec.endpoints {
         let ip = match fixed {

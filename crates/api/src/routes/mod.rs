@@ -7,6 +7,7 @@
 
 mod asn;
 mod bulk;
+mod censorship;
 mod dns;
 mod headers;
 mod health;
@@ -45,6 +46,7 @@ pub fn router() -> Router<State> {
         .route("/api/mac/{mac}", get(mac::vendor))
         .route("/api/mtr/{host}", get(mtr::trace))
         .route("/api/resolvers/{domain}", get(resolvers::compare))
+        .route("/api/censorship/{domain}", get(censorship::check))
         .route("/api/headers", get(headers::headers))
         .route("/api/health", get(health::health))
         .route("/api/speed/down", get(speed::down))

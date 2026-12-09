@@ -8,6 +8,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod busy;
+pub mod censorship;
 pub mod client_ip;
 pub mod config;
 pub mod dns;
@@ -19,6 +20,7 @@ pub mod mtr;
 pub mod oui;
 pub mod rate_limit;
 pub mod rdap;
+pub mod reach;
 pub mod resolvers;
 mod routes;
 pub mod speed;
@@ -63,6 +65,10 @@ pub struct State {
     pub probe_slots: Arc<tokio::sync::Semaphore>,
     /// Visitors with a resolver comparison running (one each).
     pub resolver_visitors: Arc<busy::Visitors>,
+    /// HTTPS reach for `/api/censorship`.
+    pub reach: Arc<dyn reach::Reach>,
+    /// Visitors with a censorship check running (one each).
+    pub censorship_visitors: Arc<busy::Visitors>,
 }
 
 /// Checks (resolver, censorship, blocklist) that may run at once on the server.
@@ -95,6 +101,8 @@ impl State {
             probe_timeout: PROBE_TIMEOUT,
             probe_slots: Arc::new(tokio::sync::Semaphore::new(PROBE_SLOTS)),
             resolver_visitors: Arc::new(busy::Visitors::default()),
+            reach: Arc::new(reach::NoReach),
+            censorship_visitors: Arc::new(busy::Visitors::default()),
         }
     }
 }
