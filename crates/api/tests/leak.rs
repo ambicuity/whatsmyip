@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const ZONE: &str = "leak.example.net";
+const PEER_IP: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(198, 51, 100, 7));
 
 fn with_zone() -> (State, Arc<LeakZone>) {
     let zone = Arc::new(LeakZone::new(ZONE, "ns.example.net").unwrap());
@@ -123,7 +124,7 @@ fn query(name: &str) -> Vec<u8> {
 #[tokio::test]
 async fn listener_answers_udp_and_tcp_and_records() {
     let zone = Arc::new(LeakZone::new(ZONE, "ns.example.net").unwrap());
-    let token = zone.store.register(Instant::now()).unwrap();
+    let token = zone.store.register(PEER_IP, Instant::now()).unwrap();
     let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (u, t) = (udp.local_addr().unwrap(), tcp.local_addr().unwrap());
@@ -157,4 +158,34 @@ async fn listener_answers_udp_and_tcp_and_records() {
     let (queries, resolvers) = zone.store.read(&token, Instant::now()).unwrap();
     assert_eq!(queries, 1);
     assert_eq!(resolvers[0].0, "127.0.0.1".parse::<IpAddr>().unwrap());
+}
+
+#[tokio::test]
+async fn an_unidentified_resolver_keeps_the_summary_unknown() {
+    // Same network plus one resolver with no ASN: that one may be the leak.
+    let (st, zone) = with_zone();
+    let (_, v) = start(st.clone()).await;
+    let token = v["token"].as_str().unwrap().to_string();
+    for ip in ["1.128.0.1", "192.0.2.1"] {
+        assert!(
+            zone.store
+                .record(&token, ip.parse::<IpAddr>().unwrap(), Instant::now())
+        );
+    }
+    let me = [("x-forwarded-for", "1.128.0.5")];
+    let (_, _, body) = get(st, &format!("/api/leak/{token}"), &me).await;
+    let r = json(&body);
+    assert_eq!(r["resolvers"][1]["kind"], "unknown");
+    assert!(r["leaks"].is_null() && r["score"].is_null(), "{r}");
+}
+
+#[tokio::test]
+async fn one_client_holds_at_most_four_live_runs() {
+    let (st, _) = with_zone();
+    for _ in 0..api::leak::MAX_RUNS_PER_CLIENT {
+        assert_eq!(start(st.clone()).await.0, StatusCode::OK);
+    }
+    let (status, v) = start(st.clone()).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{v}");
+    assert_eq!(v["error"]["code"], "rate_limited");
 }

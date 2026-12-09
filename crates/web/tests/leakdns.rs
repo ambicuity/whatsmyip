@@ -519,4 +519,37 @@ fn privacy_text_says_what_the_dns_leak_test_keeps() {
         "{store}"
     );
     assert!(store.contains("resolver"), "{store}");
+    // A visitor running their own resolver is the resolver: say so instead of denying it.
+    assert!(!store.contains("not your own address"), "{store}");
+    assert!(store.contains("your own resolver"), "{store}");
+}
+
+#[wasm_bindgen_test]
+async fn a_failed_rerun_clears_the_previous_dns_result() {
+    let fetch = replace("fetch", &api(200, &report(), 5));
+    let (el, handle, results) = leak_page(DNS_LEAK);
+    settle(&el, "dns").await;
+    restore("fetch", fetch);
+    assert_eq!(
+        results.leak.get_untracked().and_then(|l| l.dns_leaks),
+        Some(1)
+    );
+    let fetch = replace("fetch", &api(503, &report(), 5));
+    let b: web_sys::HtmlElement = el
+        .query_selector(".lk-rerun")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    b.click();
+    tick(100).await;
+    settle(&el, "dns").await;
+    restore("fetch", fetch);
+    let leak = results.leak.get_untracked().unwrap();
+    assert_eq!(
+        (leak.dns_leaks, leak.dns_servers),
+        (None, None),
+        "Home must not keep the old verdict"
+    );
+    drop(handle);
+    el.remove();
 }

@@ -41,3 +41,25 @@ fn mtr_packet_keeps_only_its_capability_not_setuid_root() {
         "{stage}"
     );
 }
+
+#[test]
+fn compose_passes_the_dns_leak_settings_and_publishes_port_53() {
+    // Compose reads .env only to fill ${…}; a variable not listed never reaches the API.
+    let compose = std::fs::read_to_string("../../compose.yml").unwrap_or_default();
+    for key in ["LEAK_ZONE", "LEAK_NS", "LEAK_DNS_ADDR"] {
+        assert!(
+            compose.contains(&format!("{key}: ${{{key}:-}}")),
+            "{key}: {compose}"
+        );
+    }
+    assert!(
+        compose.contains(":53:5353/udp\"") && compose.contains(":53:5353/tcp\""),
+        "{compose}"
+    );
+    let stage = runtime_stage();
+    assert!(stage.contains("EXPOSE 8090 5353/udp 5353/tcp"), "{stage}");
+    assert!(
+        !stage.contains("cap_net_bind_service"),
+        "no extra capability: {stage}"
+    );
+}

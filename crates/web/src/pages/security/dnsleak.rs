@@ -1,11 +1,11 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! In-depth DNS Leak card. Shares the Leak Test page's run: random names on our DNS zone,
-//! then the resolvers that asked our server for them, each compared with the network of
-//! the visitor's IP. "Server Queries Executed" counts the queries our server received.
+//! In-depth DNS Leak card. Runs its own lookup the same way as the Leak Test page: random
+//! names on our DNS zone, then the resolvers that asked our server for them, each compared
+//! with the network of the visitor's IP. "Server Queries Executed" counts the queries our server received.
 
 use crate::components::icon::Icon;
 use crate::pages::leak::dns::{DnsLeak, kind_label, who};

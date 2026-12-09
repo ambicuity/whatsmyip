@@ -1,11 +1,12 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The DNS half of the Leak Test page, and the run the Security page's In-depth DNS Leak
-//! card shares. A run looks up random names on our zone and lists the resolvers that asked
-//! our DNS server for them; each is compared with the network of the visitor's IP.
+//! The DNS half of the Leak Test page, and the run state the Security page's In-depth DNS
+//! Leak card also uses (each page owns its own run). A run looks up random names on our
+//! zone and lists the resolvers that asked our DNS server for them; each is compared with
+//! the network of the visitor's IP.
 
 use crate::components::icon::Icon;
 use crate::pages::values::NA;
@@ -54,9 +55,7 @@ impl DnsLeak {
             let Some(got) = leak::run(alive).await else {
                 return;
             };
-            if let Ok(run) = &got {
-                publish(results, run);
-            }
+            publish(results, got.as_ref().ok());
             let _ = self.outcome.try_set(Some(got));
             let _ = self.busy.try_set(false);
         });
@@ -69,14 +68,22 @@ impl Default for DnsLeak {
     }
 }
 
-/// Feeds Home, IP Info and the report. A run no resolver reached measured nothing.
-fn publish(results: ResultsCtx, run: &LeakRun) {
-    let r = &run.report;
-    let Some(first) = r.resolvers.first() else {
-        return;
+/// Feeds Home, IP Info and the report. A failed run, or one no resolver reached, measured
+/// nothing: it clears an earlier run's result rather than leave it showing.
+fn publish(results: ResultsCtx, run: Option<&LeakRun>) {
+    let first = run.and_then(|r| r.report.resolvers.first().map(|f| (r, f)));
+    let (servers, leaks) = match first {
+        Some((run, f)) => (
+            Some((run.report.resolvers.len(), who(f))),
+            run.report
+                .leaks
+                .map(|n| usize::try_from(n).unwrap_or(usize::MAX)),
+        ),
+        None => (None, None),
     };
-    let servers = Some((r.resolvers.len(), who(first)));
-    let leaks = r.leaks.map(|n| usize::try_from(n).unwrap_or(usize::MAX));
+    if servers.is_none() && results.leak.with_untracked(Option::is_none) {
+        return;
+    }
     let _ = results.leak.try_update(|l| match l {
         Some(l) => {
             l.dns_servers = servers;

@@ -45,7 +45,7 @@ curl https://whatsmyip.riteshrana.engineer/api/leak/TOKEN       # after looking 
 - Location and network data come from a local GeoLite2 database, not an outside API.
 - Visitor IPs are not logged or sold.
 - Outside services are contacted only by tools you run yourself (for example Whois or a blocklist check).
-- The DNS leak test keeps the addresses of the resolvers that looked up its test names for 2 minutes, then deletes them.
+- The DNS leak test keeps the addresses of the resolvers that looked up its test names for 2 minutes, then deletes them (your own address only if you run your own resolver).
 - Settings and snapshots stay in your browser.
 
 ## Built with

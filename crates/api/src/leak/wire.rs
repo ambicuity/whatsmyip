@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -81,6 +81,8 @@ fn soa(zone: &LeakZone) -> Record {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const PEER_IP: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(198, 51, 100, 7));
     use hickory_resolver::proto::op::{Edns, Message, MessageType, OpCode, Query, ResponseCode};
     use hickory_resolver::proto::rr::{Name, RData, RecordType};
     use hickory_resolver::proto::serialize::binary::BinDecodable;
@@ -135,7 +137,7 @@ mod tests {
     #[test]
     fn run_names_are_recorded_and_answer_nxdomain() {
         let z = zone();
-        let t = z.store.register(Instant::now()).unwrap();
+        let t = z.store.register(PEER_IP, Instant::now()).unwrap();
         let name = format!("3-{}.LeAk.example.NET.", t.to_ascii_uppercase());
         let m = ask(&z, &query(&name, RecordType::A));
         assert_eq!(m.metadata.response_code, ResponseCode::NXDomain);
@@ -149,7 +151,7 @@ mod tests {
     #[test]
     fn unknown_tokens_and_other_names_record_nothing() {
         let z = zone();
-        let t = z.store.register(Instant::now()).unwrap();
+        let t = z.store.register(PEER_IP, Instant::now()).unwrap();
         for name in [
             "3-0000000000000000.leak.example.net.",
             "www.leak.example.net.",
