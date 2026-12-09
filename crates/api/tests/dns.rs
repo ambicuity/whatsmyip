@@ -9,7 +9,7 @@
 
 mod common;
 use api::State;
-use api::dns::{BoxFut, DnsError, DnsLookup, RecordType, Resolver};
+use api::dns::{BoxFut, DnsError, DnsLookup, RecordType, Resolver, TtlAnswer};
 use api::dnssec::Dnssec;
 use axum::http::StatusCode;
 use common::{get, json};
@@ -59,7 +59,7 @@ impl DnsLookup for FakeDns {
         name: &'a str,
         rt: RecordType,
         via: Resolver,
-    ) -> BoxFut<'a, Result<(Vec<String>, Option<u32>), DnsError>> {
+    ) -> BoxFut<'a, TtlAnswer> {
         Box::pin(async move {
             let ttl = if rt == RecordType::Mx { 3600 } else { 300 };
             self.lookup(name, rt, via).await.map(|v| (v, Some(ttl)))

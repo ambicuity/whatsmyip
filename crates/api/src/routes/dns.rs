@@ -5,7 +5,7 @@
 
 //! `GET /api/dns/{domain}?type=A,MX&resolver=google`.
 
-use crate::dns::{DEFAULT_TYPES, DnsError, RecordType, Resolver};
+use crate::dns::{DEFAULT_TYPES, DnsError, RecordType, Resolver, TtlAnswer};
 use crate::format::Out;
 use crate::{ApiError, State};
 use axum::extract::{Path, Query, State as S};
@@ -42,15 +42,13 @@ fn resolver(q: &HashMap<String, String>) -> Result<Resolver, ApiError> {
     }
 }
 
-type Answer = Result<(Vec<String>, Option<u32>), DnsError>;
-
 /// Every asked type, in order; any upstream failure fails the whole answer.
 async fn ask(
     st: &State,
     name: &str,
     wanted: &[RecordType],
     via: Resolver,
-) -> Result<Vec<(RecordType, Answer)>, ApiError> {
+) -> Result<Vec<(RecordType, TtlAnswer)>, ApiError> {
     let mut set = tokio::task::JoinSet::new();
     for (i, rt) in wanted.iter().copied().enumerate() {
         let (dns, name) = (st.dns.clone(), name.to_string());

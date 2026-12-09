@@ -130,6 +130,9 @@ pub enum DnsError {
     Upstream,
 }
 
+/// Records in presentation format and their lowest TTL.
+pub type TtlAnswer = Result<(Vec<String>, Option<u32>), DnsError>;
+
 pub trait DnsLookup: Send + Sync {
     /// Records of type `rt` for `name`, in presentation format.
     fn lookup<'a>(
@@ -145,7 +148,7 @@ pub trait DnsLookup: Send + Sync {
         name: &'a str,
         rt: RecordType,
         via: Resolver,
-    ) -> BoxFut<'a, Result<(Vec<String>, Option<u32>), DnsError>> {
+    ) -> BoxFut<'a, TtlAnswer> {
         Box::pin(async move { self.lookup(name, rt, via).await.map(|v| (v, None)) })
     }
 }
@@ -219,12 +222,7 @@ fn classify(err: &NetError) -> DnsError {
 }
 
 impl HickoryDns {
-    async fn query(
-        &self,
-        name: &str,
-        rt: RecordType,
-        via: Resolver,
-    ) -> Result<(Vec<String>, Option<u32>), DnsError> {
+    async fn query(&self, name: &str, rt: RecordType, via: Resolver) -> TtlAnswer {
         // A trailing dot makes the name absolute, so no search domain is ever appended.
         let fqdn = format!("{name}.");
         let answer = self
@@ -257,7 +255,7 @@ impl DnsLookup for HickoryDns {
         name: &'a str,
         rt: RecordType,
         via: Resolver,
-    ) -> BoxFut<'a, Result<(Vec<String>, Option<u32>), DnsError>> {
+    ) -> BoxFut<'a, TtlAnswer> {
         Box::pin(self.query(name, rt, via))
     }
 }
