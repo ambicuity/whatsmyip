@@ -27,6 +27,7 @@ pub mod reach;
 pub mod resolvers;
 mod routes;
 pub mod speed;
+pub mod status;
 
 use axum::Router;
 use std::sync::Arc;
@@ -82,6 +83,8 @@ pub struct State {
     pub leak: Option<Arc<leak::LeakZone>>,
     /// SQLite; `None` without `DATA_DIR` or when it cannot be opened.
     pub db: Option<Arc<db::Db>>,
+    /// Requests per minute, for Service Status.
+    pub requests: Arc<status::Requests>,
 }
 
 /// Checks (resolver, censorship, blocklist) that may run at once on the server.
@@ -121,6 +124,7 @@ impl State {
             blocklist_visitors: Arc::new(busy::Visitors::default()),
             leak: None,
             db: None,
+            requests: Arc::new(status::Requests::default()),
         }
     }
 }
@@ -132,6 +136,10 @@ pub fn app(state: State) -> Router {
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             rate_limit::limit,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            status::count_requests,
         ))
         .layer(axum::middleware::from_fn(format::format_errors))
         .layer(CorsLayer::permissive())

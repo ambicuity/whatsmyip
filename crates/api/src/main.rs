@@ -151,6 +151,9 @@ async fn run(c: Config) -> Result<(), Box<dyn Error>> {
         ..build_state(&c)?
     };
     spawn_geo_reload(state.geo.clone());
+    if let Some(db) = state.db.clone() {
+        tokio::spawn(api::status::sampler(db));
+    }
     let listener = tokio::net::TcpListener::bind(c.bind).await?;
     eprintln!(
         "whatsmyip-api {} listening on {}",
