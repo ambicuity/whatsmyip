@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,7 +7,7 @@
 
 use super::CopyButton;
 use crate::components::icon::Icon;
-use crate::content::tools::{ToolDoc, cli_line};
+use crate::content::tools::{ToolDoc, api_line, cli_line};
 use crate::router::navigate;
 use crate::storage;
 use leptos::prelude::*;
@@ -95,10 +95,12 @@ pub fn ToolPage(doc: &'static ToolDoc) -> impl IntoView {
             <div class="dc-card int-card">
                 <span class="dc-label">"RUN IT FROM THE TERMINAL"</span>
                 <div class="dc-term"><span class="dc-prompt">"$ "</span>{cli.clone()}<CopyButton text=cli dark=true /></div>
-                <div class="ep-line">
-                    <span class="ep-m get" style="padding:2px 8px;">"GET"</span>
-                    <span class="dc-mono" style="font-size:13.5px;">{format!("/api/{}", doc.endpoint)}</span>
-                </div>
+                {api_line(doc).map(|(method, path)| view! {
+                    <div class="ep-line">
+                        <span class="ep-m" class:get=method == "GET" class:post=method == "POST" style="padding:2px 8px;">{method}</span>
+                        <span class="dc-mono" style="font-size:13.5px;">{path}</span>
+                    </div>
+                })}
             </div>
         </div>
         <Fields doc=doc />

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -14,6 +14,8 @@ pub struct Region {
     /// AWS region name.
     pub region: &'static str,
     pub city: &'static str,
+    /// Country as the matrix writes it after the city.
+    pub country: &'static str,
     pub lat: f64,
     pub lng: f64,
 }
@@ -23,6 +25,7 @@ pub const REGIONS: [Region; 5] = [
         code: "IAD",
         region: "us-east-1",
         city: "N. Virginia",
+        country: "USA",
         lat: 38.95,
         lng: -77.45,
     },
@@ -30,6 +33,7 @@ pub const REGIONS: [Region; 5] = [
         code: "SFO",
         region: "us-west-1",
         city: "N. California",
+        country: "USA",
         lat: 37.62,
         lng: -122.38,
     },
@@ -37,6 +41,7 @@ pub const REGIONS: [Region; 5] = [
         code: "LHR",
         region: "eu-west-2",
         city: "London",
+        country: "UK",
         lat: 51.47,
         lng: -0.45,
     },
@@ -44,6 +49,7 @@ pub const REGIONS: [Region; 5] = [
         code: "FRA",
         region: "eu-central-1",
         city: "Frankfurt",
+        country: "DE",
         lat: 50.03,
         lng: 8.57,
     },
@@ -51,6 +57,7 @@ pub const REGIONS: [Region; 5] = [
         code: "NRT",
         region: "ap-northeast-1",
         city: "Tokyo",
+        country: "JP",
         lat: 35.77,
         lng: 140.39,
     },
