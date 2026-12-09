@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.6 · Updated: 2026-12-09
+// Version: 0.1.7 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -83,6 +83,19 @@ const CENSORSHIP = {
 const BLOCKLIST = {
   ip: '81.2.69.142', listed: 0, answered: 6,
   lists: ['Spamhaus ZEN', 'SpamCop', 'Barracuda BRBL', 'CBL', 'PSBL', 'DroneBL'].map(name => ({ name, zone: 'example', state: 'clean' })),
+};
+const LEAK_START = {
+  token: '0123456789abcdef', zone: 'leak.example.net',
+  names: Array.from({ length: 12 }, (_, n) => `${n}-0123456789abcdef.leak.example.net`),
+};
+const LEAK = {
+  token: '0123456789abcdef', queries: 12, leaks: 0, score: 0,
+  resolvers: [
+    { ip: '81.2.69.1', asn: 'AS64512', org: 'Example Net', country_code: 'GB', city: 'London', kind: 'same_network', name: null, queries: 4 },
+    { ip: '81.2.69.2', asn: 'AS64512', org: 'Example Net', country_code: 'GB', city: 'London', kind: 'same_network', name: null, queries: 4 },
+    { ip: '1.1.1.1', asn: 'AS13335', org: 'Cloudflare, Inc.', country_code: 'US', city: 'Los Angeles', kind: 'public', name: 'Cloudflare', queries: 2 },
+    { ip: '1.0.0.1', asn: 'AS13335', org: 'Cloudflare, Inc.', country_code: 'US', city: 'Los Angeles', kind: 'public', name: 'Cloudflare', queries: 2 },
+  ],
 };
 const ASN = { asn: 'AS13335', name: 'Cloudflare, Inc.', prefixes_v4: 1842, prefixes_v6: 1124, ipv4_addresses: 14_800_000 };
 const MAC = { mac: '3C:D9:2B:1A:4F:02', prefix: '3C:D9:2B', vendor: 'Apple Inc.', address: '1 Infinite Loop, Cupertino, CA 95014, United States' };
@@ -233,8 +246,8 @@ const SCREENS: Screen[] = [
   },
   {
     name: 'security', hash: '#/tool/Security%20Checklist', nav: 'ALL TOOLS', tool: 'Security Checklist', ready: '.sc',
-    // Real browser checks replace the design's samples (owner's answer 1); DNS-leak and
-    // blocklist card runs only on its own tool; the DNS leak card waits for Phase 4c.
+    // Real browser checks replace the design's samples (owner's answer 1); the blocklist
+    // and DNS leak cards run only on their own tools.
     cover: ['.sc-bar', 'all:.sc-ov', '.sc-persona', '.sc-pfacts', '[data-part=blocklist]', '.sc-bottom'],
     narrow: ['.sc-top'],
     matchZoom: true,
@@ -280,7 +293,7 @@ const SCREENS: Screen[] = [
     name: 'webrtc', hash: '#/tool/WebRTC%20Leak%20Test', nav: 'ALL TOOLS', tool: 'WebRTC Leak Test', ready: '.lk-page',
     seed: stubStun,
     // Candidates come from the stubbed STUN gathering; the design lists its own sample rows.
-    // The DNS card is NOT RUN (Phase 4) where the design lists resolvers: give it the design
+    // The DNS card runs only on DNS Leak Test where the design lists resolvers: give it the design
     // card's height so the atlas beside it lines up, and cover it.
     equalise: async (page, design) => {
       const h = await design.getByText('DNS RESOLVER LIST & LEAK SCORE', { exact: true }).first().evaluate(el => {
@@ -356,8 +369,44 @@ const SCREENS: Screen[] = [
     prepare: async page => {
       await page.waitForSelector('.sc-bl-verdict', { timeout: 30_000 });
     },
-    // Lists that answered replace the design's six sample rows; DNS leak waits for Phase 4c.
+    // Lists that answered replace the design's six sample rows; DNS leak runs on its own tool.
     cover: ['.sc-bar', 'all:.sc-ov', '.sc-persona', '.sc-pfacts', '.sc-gauge-v', '.sc-bl-verdict', 'all:.sc-bl-row', '.sc-bottom'],
+    narrow: ['.sc-top'],
+    matchZoom: true,
+  },
+  {
+    name: 'leak-dns', hash: '#/tool/DNS%20Leak%20Test', nav: 'ALL TOOLS', tool: 'DNS Leak Test', ready: '.lk-page',
+    seed: stubStun,
+    prepare: async page => {
+      await page.waitForSelector('.lk-score', { timeout: 30_000 });
+    },
+    // Resolvers come from the stubbed /api/leak report; ENCRYPTION reads not available
+    // (UI-UX.md relabels). The WebRTC card is not gathered on this tool, where the design
+    // shows sample candidates: give it the design card's height and cover it.
+    equalise: async (page, design) => {
+      const h = await design.getByText('STUN/TURN CANDIDATE IP TABLE (WebRTC Signaling)', { exact: true }).first().evaluate(el => {
+        let e: HTMLElement | null = el as HTMLElement;
+        const isCard = (x: HTMLElement) => parseFloat(getComputedStyle(x).borderTopWidth) > 0 && parseFloat(getComputedStyle(x).borderTopLeftRadius) > 0;
+        while (e && !isCard(e)) e = e.parentElement;
+        return e ? e.getBoundingClientRect().height : null;
+      });
+      await page.evaluate(h => {
+        const card = document.querySelector<HTMLElement>('[data-part=webrtc]');
+        if (card && h) card.style.minHeight = `${h / ((card.getBoundingClientRect().height / card.offsetHeight) || 1)}px`;
+        document.querySelectorAll<HTMLElement>('.lk-tile-text').forEach(t => { t.style.flex = '1'; });
+      }, h);
+    },
+    cover: ['[data-part=webrtc]', '.lk-head', 'all:.lk-status-v', 'all:.lk-tile-text', 'all:.lk-table', '.lk-legend', '.lk-score'],
+    matchZoom: true,
+  },
+  {
+    name: 'indepth-dns', hash: '#/tool/In-depth%20DNS%20Leak%20Test', nav: 'ALL TOOLS', tool: 'In-depth DNS Leak Test', ready: '.sc',
+    prepare: async page => {
+      await page.waitForSelector('.sc-dns-count', { timeout: 30_000 });
+    },
+    // Resolvers and the query count come from the stubbed /api/leak report; the third
+    // column is the resolver's network type, not the design's encryption sample.
+    cover: ['.sc-bar', 'all:.sc-ov', '.sc-persona', '.sc-pfacts', '[data-part=blocklist]', '.sc-bottom'],
     narrow: ['.sc-top'],
     matchZoom: true,
   },
@@ -412,6 +461,8 @@ async function stubApi(page: Page) {
   await page.route('**/api/resolvers/*', r => r.fulfill({ json: RESOLVERS }));
   await page.route('**/api/censorship/*', r => r.fulfill({ json: CENSORSHIP }));
   await page.route('**/api/blocklist/*', r => r.fulfill({ json: BLOCKLIST }));
+  await page.route('**/api/leak', r => r.fulfill({ json: LEAK_START }));
+  await page.route('**/api/leak/*', r => r.fulfill({ json: LEAK }));
   await page.route('**/cdn-cgi/trace', r => r.fulfill({ body: 'fl=1\ncolo=AMS\n' }));
   await page.route('**/api/speed/up', r => r.fulfill({ json: { received: r.request().postDataBuffer()?.length ?? 0 } }));
   // Tracker rows and anything else off this host fail, as a blocker would make them.

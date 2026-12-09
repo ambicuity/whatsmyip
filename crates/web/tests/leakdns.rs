@@ -461,3 +461,62 @@ async fn security_dns_card_waits_for_its_tool() {
     drop(handle);
     el.remove();
 }
+
+fn keys(v: &serde_json::Value, out: &mut Vec<String>) {
+    match v {
+        serde_json::Value::Object(m) => m.iter().for_each(|(k, v)| {
+            out.push(k.clone());
+            keys(v, out);
+        }),
+        serde_json::Value::Array(a) => a.iter().for_each(|v| keys(v, out)),
+        _ => {}
+    }
+}
+
+#[wasm_bindgen_test]
+fn dns_leak_docs_describe_the_real_run() {
+    let sample: serde_json::Value = serde_json::from_str(&report()).unwrap();
+    let mut found = Vec::new();
+    keys(&sample, &mut found);
+    for tool in [DNS_LEAK, DNS] {
+        let doc = web::content::tools::find(tool).expect("doc");
+        for f in doc.fields {
+            assert!(
+                found.iter().any(|k| k == f.0),
+                "{tool} documents {}, not in its JSON",
+                f.0
+            );
+        }
+        assert_eq!(doc.endpoint, "leak", "{tool}");
+        assert!(
+            web::content::tools::cli_line(doc).starts_with("curl -X POST "),
+            "{tool}"
+        );
+        let all = format!("{} {:?} {:?}", doc.summary, doc.how, doc.tips);
+        for claim in [
+            "24",
+            "IPv6",
+            "DoH",
+            "DoT",
+            "encrypt",
+            "authoritative servers",
+            "tunnel",
+        ] {
+            assert!(!all.contains(claim), "{tool} claims {claim:?}: {all}");
+        }
+    }
+}
+
+#[wasm_bindgen_test]
+fn privacy_text_says_what_the_dns_leak_test_keeps() {
+    let store = web::content::pages::PRIVACY_SECTIONS
+        .iter()
+        .find(|(h, _)| *h == "What we store")
+        .unwrap()
+        .1;
+    assert!(
+        store.contains("DNS leak test") && store.contains("2 minutes"),
+        "{store}"
+    );
+    assert!(store.contains("resolver"), "{store}");
+}

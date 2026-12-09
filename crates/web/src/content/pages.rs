@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -218,7 +218,7 @@ pub const PRIVACY_SECTIONS: [(&str, &str); 7] = [
     ),
     (
         "What we store",
-        "Nothing tied to you. Servers keep aggregate counters (requests per minute, error rates) with no IPs.",
+        "Nothing tied to you. Servers keep aggregate counters (requests per minute, error rates) with no IPs. The DNS leak test notes the addresses of the DNS resolvers that looked up its test names (not your own address) for 2 minutes, so it can list them for you; then they are deleted.",
     ),
     (
         "Third parties",

@@ -1,5 +1,5 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.3 · Updated: 2026-12-09
+# Version: 0.1.4 · Updated: 2026-12-09
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -29,6 +29,9 @@ RUN apt-get update \
  && useradd --uid 65532 --no-create-home --shell /usr/sbin/nologin nonroot
 COPY --from=build /api /usr/local/bin/whatsmyip-api
 ENV BIND_ADDR=0.0.0.0:8090 GEOIP_DIR=/data/geoip OUI_PATH=/data/oui.csv MTR_BIN=/usr/bin/mtr
-EXPOSE 8090
+# The DNS leak listener is off unless LEAK_ZONE, LEAK_NS and LEAK_DNS_ADDR are all set. It
+# listens on 5353 inside the container (a non-root user cannot bind 53, and no extra
+# capability is needed); publish it as port 53: -p 53:5353/udp -p 53:5353/tcp.
+EXPOSE 8090 5353/udp 5353/tcp
 USER nonroot
 ENTRYPOINT ["/usr/local/bin/whatsmyip-api"]
