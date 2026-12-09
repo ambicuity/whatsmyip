@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -192,13 +192,13 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
         name: "MTR Test (Traceroute)",
         summary: "Combines traceroute and ping to show every hop to a target and where loss or delay begins.",
         how: &[
-            "Sends probes with increasing TTL to reveal each router.",
-            "Repeats 10 cycles (default) to gather loss and latency stats per hop.",
-            "Resolves reverse DNS and ASN for each hop.",
+            "Runs mtr on our server towards the target's IPv4 address with ICMP probes.",
+            "Repeats 10 cycles by default (10 to 100 with ?packets=) to gather loss and latency per hop.",
+            "Resolves reverse DNS, ASN and location for each public hop.",
         ],
         endpoint: "mtr/{host}",
         fields: &[
-            ("hops", "array", "Ordered list of routers"),
+            ("route", "array", "Ordered list of hops"),
             ("loss_pct", "number", "Loss at that hop"),
             ("avg_ms", "number", "Mean latency"),
             ("asn", "string", "Network owning the hop"),
@@ -216,18 +216,18 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
     },
     ToolDoc {
         name: "Rule / Routing Test",
-        summary: "Evaluates which routing policy and BGP path your traffic matches on its way to a target.",
+        summary: "Checks whether your traffic leaves through the same public address on every path, and which AS path a trace crosses.",
         how: &[
-            "Traces the path and identifies each AS crossed.",
-            "Matches the path against published routing rules and SLAs.",
-            "Reports the matching rule and its evaluation.",
+            "Reads your exit address through Cloudflare, straight from our IPv4 host and over STUN (UDP).",
+            "Reports MATCHED when they agree and names the path that differs when they do not.",
+            "Shows the Cloudflare data centre that served you and the AS path of the last MTR trace.",
         ],
-        endpoint: "route/{host}",
+        endpoint: "mtr/{host}",
         fields: &[
-            ("rule_id", "string", "Matched policy rule"),
-            ("as_path", "array", "ASNs crossed"),
-            ("strategy", "string", "Anycast, hot-potato, etc."),
-            ("pass", "boolean", "Policy evaluation result"),
+            ("via_cf", "string", "Exit address seen through Cloudflare"),
+            ("direct_v4", "string", "Exit address seen by the IPv4 host"),
+            ("stun", "string", "Exit address seen over STUN"),
+            ("as_path", "array", "ASNs crossed by the last trace"),
         ],
         tips: &[
             "A single AS hop means direct peering, the best case.",

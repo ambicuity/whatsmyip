@@ -364,3 +364,25 @@ async fn mtr_tool_sends_nothing_to_stun() {
     drop(handle);
     el.remove();
 }
+
+#[wasm_bindgen_test]
+fn routing_docs_describe_what_is_measured() {
+    let doc = web::content::tools::find(ROUTING).expect("routing doc");
+    let all = format!("{} {:?} {:?}", doc.summary, doc.how, doc.fields);
+    for claim in [
+        "rule_id",
+        "SLA",
+        "routing rules",
+        "hot-potato",
+        "policy rule",
+    ] {
+        assert!(!all.contains(claim), "claims {claim}: {all}");
+    }
+    assert!(all.contains("STUN") && all.contains("Cloudflare"), "{all}");
+    let mtr = web::content::tools::find(MTR).expect("mtr doc");
+    assert!(
+        mtr.fields.iter().any(|f| f.0 == "route"),
+        "{:?}",
+        mtr.fields
+    );
+}
