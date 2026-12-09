@@ -157,7 +157,8 @@ pub struct DnsReport {
     #[serde(rename = "NS", default)]
     pub ns: Vec<String>,
     #[serde(default)]
-    pub ttl: std::collections::BTreeMap<String, u32>,
+    /// Lowest TTL per asked type; `None` when the type has no records.
+    pub ttl: std::collections::BTreeMap<String, Option<u32>>,
     pub dnssec: Option<bool>,
 }
 
@@ -328,7 +329,7 @@ mod tests {
         let r: DnsReport = serde_json::from_str(j).unwrap();
         assert_eq!(r.a, vec!["192.0.2.1"]);
         assert!(r.aaaa.is_empty());
-        assert_eq!(r.ttl.get("MX"), Some(&3600));
+        assert_eq!(r.ttl.get("MX"), Some(&Some(3600)));
         assert_eq!(r.dnssec, Some(true));
     }
 }

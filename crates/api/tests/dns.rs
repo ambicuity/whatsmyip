@@ -10,6 +10,7 @@
 mod common;
 use api::State;
 use api::dns::{BoxFut, DnsError, DnsLookup, RecordType, Resolver};
+use api::dnssec::Dnssec;
 use axum::http::StatusCode;
 use common::{get, json};
 use std::sync::{Arc, Mutex};
@@ -52,6 +53,28 @@ impl DnsLookup for FakeDns {
             }
         })
     }
+
+    fn lookup_ttl<'a>(
+        &'a self,
+        name: &'a str,
+        rt: RecordType,
+        via: Resolver,
+    ) -> BoxFut<'a, Result<(Vec<String>, Option<u32>), DnsError>> {
+        Box::pin(async move {
+            let ttl = if rt == RecordType::Mx { 3600 } else { 300 };
+            self.lookup(name, rt, via).await.map(|v| (v, Some(ttl)))
+        })
+    }
+}
+
+/// Answers a fixed DNSSEC status and records which resolver was asked.
+struct FakeSec(Option<bool>, Mutex<Vec<Resolver>>);
+
+impl Dnssec for FakeSec {
+    fn signed<'a>(&'a self, _: &'a str, via: Resolver) -> BoxFut<'a, Option<bool>> {
+        self.1.lock().unwrap().push(via);
+        Box::pin(async move { self.0 })
+    }
 }
 
 fn with(dns: FakeDns) -> (State, Arc<FakeDns>) {
@@ -78,6 +101,9 @@ async fn dns_shape_matches_reference() {
         assert!(v[k].is_array(), "{k}");
     }
     assert!(v["dnssec"].is_null());
+    assert_eq!(v["ttl"]["A"], 300);
+    assert_eq!(v["ttl"]["MX"], 3600);
+    assert!(v["ttl"]["AAAA"].is_null(), "no records, no ttl");
     let seen = fake.seen.lock().unwrap();
     assert_eq!(seen.len(), 5);
     assert!(
@@ -161,7 +187,7 @@ async fn txt_records_render_in_csv_and_text() {
     let (_, _, csv) = get(st, "/api/dns/example.com?type=TXT&format=csv", &[]).await;
     assert_eq!(
         csv,
-        "domain,resolver,TXT,dnssec\r\nexample.com,cloudflare,\"v=spf1 include:_spf.example.com ~all; a, \"\"b\"\"\nc\",\r\n"
+        "domain,resolver,TXT,ttl.TXT,dnssec\r\nexample.com,cloudflare,\"v=spf1 include:_spf.example.com ~all; a, \"\"b\"\"\nc\",300,\r\n"
     );
     let (st, _) = with(FakeDns::default());
     let (_, _, text) = get(st, "/api/dns/example.com?type=TXT&format=text", &[]).await;
@@ -169,4 +195,20 @@ async fn txt_records_render_in_csv_and_text() {
         text.contains("TXT: v=spf1 include:_spf.example.com ~all, a, \"b\" c\n"),
         "{text}"
     );
+}
+
+#[tokio::test]
+async fn dnssec_true_false_and_unknown_from_the_chosen_resolver() {
+    for (fixed, want) in [(Some(true), "true"), (Some(false), "false"), (None, "null")] {
+        let sec = Arc::new(FakeSec(fixed, Mutex::new(Vec::new())));
+        let (st, _) = with(FakeDns::default());
+        let st = State {
+            dnssec: sec.clone(),
+            ..st
+        };
+        let (status, _, body) = get(st, "/api/dns/example.com?resolver=quad9", &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json(&body)["dnssec"].to_string(), want);
+        assert_eq!(*sec.1.lock().unwrap(), vec![Resolver::Quad9]);
+    }
 }

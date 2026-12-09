@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.9 · Updated: 2026-12-09
+// Version: 0.1.10 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -10,6 +10,7 @@
 pub mod client_ip;
 pub mod config;
 pub mod dns;
+pub mod dnssec;
 pub mod error;
 pub mod format;
 pub mod geo;
@@ -50,6 +51,8 @@ pub struct State {
     pub mtr_timeout: Duration,
     /// Visitors with a trace running (one each).
     pub mtr_visitors: Arc<mtr::Visitors>,
+    /// DNSSEC status for `/api/dns` (the AD bit from the chosen resolver).
+    pub dnssec: Arc<dyn dnssec::Dnssec>,
 }
 
 impl State {
@@ -72,6 +75,7 @@ impl State {
             mtr_slots: Arc::new(tokio::sync::Semaphore::new(mtr::MTR_SLOTS)),
             mtr_timeout: mtr::MTR_TIMEOUT,
             mtr_visitors: Arc::new(mtr::Visitors::default()),
+            dnssec: Arc::new(dnssec::NoDnssec),
         }
     }
 }
