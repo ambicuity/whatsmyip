@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -328,14 +328,13 @@ async fn ip_result_carries_the_address_to_the_tool() {
     click(&root, "[role='listbox'] [role='option']");
     tick().await;
     assert_eq!(hash(), "#/tool/Bulk%20IP%20Lookup");
-    let pending = root
-        .query_selector("[data-pending-input]")
+    // The tool takes the address into its own field (and runs it).
+    let batch: web_sys::HtmlTextAreaElement = root
+        .query_selector(".cb-batch")
         .unwrap()
-        .unwrap();
-    assert_eq!(
-        pending.get_attribute("data-pending-input").as_deref(),
-        Some("8.8.8.8")
-    );
+        .expect("Bulk IP Lookup page")
+        .unchecked_into();
+    assert_eq!(batch.value(), "8.8.8.8");
     root.remove();
 }
 

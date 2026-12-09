@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.4 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -52,6 +52,17 @@ pub fn copy_flash(text: &str, key: &'static str, copied: RwSignal<Option<&'stati
     );
 }
 
+/// Takes the input the search handed to `tool`, once; other tools' input is left alone.
+pub fn pending_for(tool: &str) -> Option<String> {
+    let pending = use_context::<PendingInput>()?.0;
+    let input = pending
+        .get_untracked()
+        .filter(|(t, _)| t == tool)
+        .map(|(_, i)| i)?;
+    pending.set(None);
+    Some(input)
+}
+
 /// Opens a tool, handing it `input` when given.
 pub fn open_tool(name: &str, input: Option<String>) {
     if let Some(pending) = use_context::<PendingInput>() {
@@ -59,6 +70,48 @@ pub fn open_tool(name: &str, input: Option<String>) {
     }
     storage::set_last_tool(name);
     navigate(&Route::Tool(name.to_string()));
+}
+
+/// Numbers a tool's requests so only the newest answer is shown: an older, slower answer
+/// arriving later is dropped.
+#[derive(Clone, Copy)]
+pub struct Latest(RwSignal<u64>);
+
+impl Latest {
+    pub fn new() -> Self {
+        Self(RwSignal::new(0))
+    }
+
+    /// Starts a new request (or a local result) and returns its number.
+    pub fn next(&self) -> u64 {
+        let n = self.0.get_untracked() + 1;
+        self.0.set(n);
+        n
+    }
+
+    /// Whether `n` is still the newest; false once the page is gone.
+    pub fn is(&self, n: u64) -> bool {
+        self.0.try_get_untracked() == Some(n)
+    }
+}
+
+impl Default for Latest {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// `16777214` → `16,777,214`.
+pub fn thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// Mbps with no decimals from 100 up, one below.
@@ -90,6 +143,14 @@ pub fn webrtc_text(leak: Option<&LeakResult>) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn thousands_groups_digits() {
+        assert_eq!(super::thousands(0), "0");
+        assert_eq!(super::thousands(254), "254");
+        assert_eq!(super::thousands(16_777_214), "16,777,214");
+        assert_eq!(super::thousands(4_294_967_294), "4,294,967,294");
+    }
+
     use super::*;
 
     fn leak(webrtc: bool, dns: Option<usize>) -> LeakResult {

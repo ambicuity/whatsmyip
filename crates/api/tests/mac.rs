@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -86,5 +86,14 @@ fn missing_file_is_an_error_and_empty_knows_nothing() {
             .unwrap()
             .len(),
         6
+    );
+}
+
+#[tokio::test]
+async fn mac_includes_vendor_address() {
+    let (_, _, body) = get(st(), "/api/mac/00:00:0c:12:34:56", &[]).await;
+    assert_eq!(
+        json(&body)["address"],
+        "170 WEST TASMAN DRIVE SAN JOSE CA US 95134-1706"
     );
 }

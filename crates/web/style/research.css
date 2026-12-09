@@ -1,0 +1,63 @@
+/* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+   Version: 0.1.2 · Updated: 2026-12-08
+   Copyright © 2026 Ritesh Rana. All rights reserved.
+   SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Whois, ASN & MAC tools, "Page Whois ASN MAC.dc.html". Values are the design's inline styles. */
+.rs{display:flex;flex-direction:column;gap:18px}
+.rs-intro{display:flex;flex-direction:column;gap:8px}
+.rs-crumb{font-size:15px;color:var(--text-2)}
+.rs-sep{opacity:.5}
+.rs-here{color:var(--text-label)}
+.rs-title{margin:6px 0 0;font-size:28px;font-weight:700;letter-spacing:-0.01em;color:var(--text)}
+.rs-lead{margin:0;font-size:15px;color:var(--text-2)}
+.rs-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+.rs-bottom{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:16px}
+.rs-card{background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;min-width:0}
+.rs-card.active{border-color:var(--blue)}
+.rs-query{padding:14px 18px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid var(--border-soft)}
+.rs-head{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:600;letter-spacing:.01em;color:var(--text)}
+.rs-head svg{color:var(--text-2)}
+.rs-form{display:flex;gap:10px}
+.rs-input{flex:1;min-width:0;height:40px;padding:0 12px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--text);font:400 15px Inter,sans-serif;outline:none}
+.rs-btn{display:flex;align-items:center;gap:7px;height:40px;padding:0 14px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--text);font:600 14px Inter,sans-serif;letter-spacing:.02em;cursor:pointer;white-space:nowrap}
+.rs-btn.square{width:42px;padding:0;display:grid;place-items:center}
+.rs-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-bottom:1px solid var(--border-soft);background:var(--inset);flex-wrap:wrap}
+.rs-bar-title{font-size:15px;font-weight:600;color:var(--text)}
+.rs-badge{padding:2px 9px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--text-label);font-size:12.5px;font-weight:500}
+.rs-badge.green{border-color:var(--green-border);background:var(--green-bg);color:var(--green-text)}
+.rs-badge.amber{border-color:rgba(245,158,11,.45);background:var(--amber-bg);color:var(--amber)}
+.rs-badge.red{border-color:var(--red);background:var(--red-bg);color:var(--red)}
+.rs-body{padding:14px 18px;display:flex;flex-direction:column;gap:9px;font-size:14px;transition:opacity .2s}
+.rs-body.busy{opacity:.4}
+.rs-pair{display:flex;flex-wrap:wrap;gap:6px 24px}
+.rs-kv{display:flex;gap:10px}
+.rs-k{color:var(--text-2)}
+.rs-k.w104{width:104px;flex-shrink:0}
+.rs-k.w150{width:150px;flex-shrink:0}
+.rs-v{color:var(--text)}
+.rs-note{color:var(--text-2)}
+.rs-retry{margin-left:10px;height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text);font:600 12px Inter,sans-serif;cursor:pointer}
+.rs-excerpt{margin-top:6px;border-radius:7px;border:1px solid var(--border);overflow:hidden}
+.rs-excerpt-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 14px;border:0;border-bottom:1px solid var(--border-soft);background:var(--inset);color:var(--text);font:400 14px Inter,sans-serif;cursor:pointer}
+.rs-excerpt-text{padding:10px 14px;font:400 13px/1.6 'JetBrains Mono',monospace;color:var(--text);white-space:pre;overflow-x:auto}
+.rs-peers{margin-top:6px;border-radius:8px;border:1px solid var(--border);background:var(--inset);padding:12px;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--text)}
+.rs-peers svg{color:var(--text-2);flex-shrink:0}
+.rs-peer-code{padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:var(--card);font-weight:500}
+.rs-peer-list{display:flex;flex-direction:column;gap:12px;margin-left:6px;line-height:1.1}
+.rs-mac-body{padding:14px 18px;display:flex;flex-direction:column;gap:12px}
+.rs-mac-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:9px 24px;font-size:14px}
+.rs-cli{display:flex;align-items:center;gap:8px;height:38px;padding:0 6px 0 12px;border-radius:7px;border:1px solid var(--border);background:var(--inset)}
+.rs-cli-text{flex:1;min-width:0;font:400 13px 'JetBrains Mono',monospace;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-cli-copy{width:26px;height:26px;display:grid;place-items:center;border:0;background:transparent;cursor:pointer;padding:0}
+.rs-links{padding:14px 18px;gap:4px}
+.rs-links .rs-head{margin-bottom:6px}
+.rs-link{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--border-soft);font-size:14px}
+.rs-link:last-of-type{border-bottom:0}
+.rs-link-k{display:flex;align-items:center;gap:8px;color:var(--text-label)}
+.rs-link-v{color:var(--text)}
+.rs-latency{margin-top:6px;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--inset);display:flex;flex-direction:column;gap:6px}
+.rs-latency-k{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--text)}
+.rs-latency-k svg{color:var(--text-2)}
+.rs-spark{height:46px;position:relative}
+@media (max-width:899.98px){.rs-bottom{grid-template-columns:minmax(0,1fr)}}

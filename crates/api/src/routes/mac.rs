@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -36,7 +36,7 @@ pub async fn vendor(
         ));
     }
     let prefix = hex(&mac[..3]);
-    let vendor = st
+    let (vendor, address) = st
         .oui
         .vendor(mac)
         .ok_or_else(|| ApiError::NotFound(format!("No vendor is registered for {prefix}")))?;
@@ -44,6 +44,7 @@ pub async fn vendor(
         mac: hex(&mac),
         prefix,
         vendor: vendor.to_string(),
+        address: address.map(str::to_string),
     };
     Ok(out.send(to_value(&body)?))
 }

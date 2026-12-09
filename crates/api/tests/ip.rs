@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -169,7 +169,18 @@ async fn bulk_edge_cases() {
 async fn bulk_csv_has_header_and_rows() {
     let (_, body) = bulk("1.128.0.1\nnope", "?format=csv").await;
     let lines: Vec<&str> = body.split("\r\n").collect();
-    assert_eq!(lines[0], "ip,country,asn,location,error");
+    assert_eq!(lines[0], "ip,country,asn,location,error,org,network");
     assert!(lines[1].starts_with("1.128.0.1,"));
     assert!(lines[2].starts_with("nope,,,,"));
+}
+
+#[tokio::test]
+async fn bulk_reports_org_and_network() {
+    let (status, body) = bulk("1.128.0.1\n81.2.69.142\nnope\n", "").await;
+    assert_eq!(status, StatusCode::OK);
+    let v = json(&body);
+    assert_eq!(v[0]["org"], "Telstra Pty Ltd");
+    let net = v[1]["network"].as_str().expect("network for a City record");
+    assert!(net.starts_with("81.2.69.") && net.contains('/'), "{net}");
+    assert!(v[2]["org"].is_null() && v[2]["network"].is_null());
 }

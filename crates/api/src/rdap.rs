@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -70,6 +70,25 @@ fn registrar(v: &Value) -> Option<String> {
     name.get(3)?.as_str().map(str::to_string)
 }
 
+/// The registrant's vCard name; "Redacted for privacy" when the entity has none.
+fn registrant(v: &Value) -> Option<String> {
+    let entity = v.get("entities")?.as_array()?.iter().find(|e| {
+        e.get("roles")
+            .and_then(Value::as_array)
+            .is_some_and(|r| r.iter().any(|x| x == "registrant"))
+    })?;
+    let name = entity
+        .pointer("/vcardArray/1")
+        .and_then(Value::as_array)
+        .and_then(|card| card.iter().find(|p| p.get(0).is_some_and(|k| k == "fn")))
+        .and_then(|p| p.get(3)?.as_str())
+        .map(str::trim)
+        .filter(|n| !n.is_empty() && !n.to_ascii_uppercase().contains("REDACTED"));
+    Some(name.map_or_else(|| REDACTED.to_string(), str::to_string))
+}
+
+const REDACTED: &str = "Redacted for privacy";
+
 fn event(v: &Value, action: &str) -> Option<String> {
     let events = v.get("events")?.as_array()?;
     let e = events
@@ -105,6 +124,10 @@ pub fn parse_whois(domain: &str, v: &Value) -> Whois {
             .iter()
             .map(|n| n.to_ascii_lowercase())
             .collect(),
+        dnssec: v
+            .pointer("/secureDNS/delegationSigned")
+            .and_then(Value::as_bool),
+        registrant: registrant(v),
     }
 }
 
@@ -259,6 +282,24 @@ mod tests {
             w.nameservers,
             ["elliott.ns.cloudflare.com", "hera.ns.cloudflare.com"]
         );
+    }
+
+    #[test]
+    fn parse_reads_dnssec_and_registrant() {
+        let signed = serde_json::json!({
+            "secureDNS": { "delegationSigned": true },
+            "entities": [{ "roles": ["registrant"], "vcardArray": ["vcard", [["version", {}, "text", "4.0"]]] }]
+        });
+        let w = parse_whois("a.example", &signed);
+        assert_eq!(w.dnssec, Some(true));
+        assert_eq!(w.registrant.as_deref(), Some("Redacted for privacy"));
+        let named = serde_json::json!({
+            "secureDNS": { "delegationSigned": false },
+            "entities": [{ "roles": ["registrant"], "vcardArray": ["vcard", [["fn", {}, "text", "Example Org"]]] }]
+        });
+        let w = parse_whois("a.example", &named);
+        assert_eq!(w.dnssec, Some(false));
+        assert_eq!(w.registrant.as_deref(), Some("Example Org"));
     }
 
     #[test]
