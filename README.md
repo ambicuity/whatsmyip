@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.2 · **Updated:** 2026-12-08\
+**Version:** 0.1.4 · **Updated:** 2026-12-09\
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -23,7 +23,7 @@ curl whatsmyip.riteshrana.engineer
 
 ## API
 
-Base URL `https://whatsmyip.riteshrana.engineer/api`. No key needed, 60 requests per minute per IP, formats `json · text · yaml · csv`. The speed endpoints have their own budget of 200 MB per IP per minute.
+Base URL `https://whatsmyip.riteshrana.engineer/api`. No key needed, 60 requests per minute per IP, formats `json · text · yaml · csv`. The speed endpoints have their own budget of 200 MB per IP per minute. The server runs at most two traces at a time; a third gets `503` with `Retry-After: 15`.
 
 ```bash
 curl -H 'Accept: application/json' https://whatsmyip.riteshrana.engineer/api/ip
@@ -32,6 +32,7 @@ curl https://whatsmyip.riteshrana.engineer/api/dns/example.com
 curl https://whatsmyip.riteshrana.engineer/api/headers   # the request headers your client sent
 curl -o /dev/null 'https://whatsmyip.riteshrana.engineer/api/speed/down?bytes=10000000'   # speed test download, up to 25 MB
 curl --data-binary @file https://whatsmyip.riteshrana.engineer/api/speed/up                 # speed test upload, up to 25 MB
+curl 'https://whatsmyip.riteshrana.engineer/api/mtr/example.com?packets=10'                  # MTR trace over IPv4, 10 to 50 packets, up to 60 s
 ```
 
 ## Privacy

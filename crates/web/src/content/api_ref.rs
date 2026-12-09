@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -64,7 +64,7 @@ pub const ENDPOINTS: [Endpoint; 8] = [
         method: "GET",
         path: "/api/mtr/{host}",
         desc: "Traceroute + ping",
-        params: &[("packets", "query", "10 – 500, default 10")],
+        params: &[("packets", "query", "10 – 50, default 10")],
         response: "{\n  \"hops\": 10,\n  \"loss_pct\": 0,\n  \"avg_ms\": 4.2\n}",
     },
     Endpoint {

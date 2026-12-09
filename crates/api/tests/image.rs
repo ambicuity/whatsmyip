@@ -1,0 +1,31 @@
+// Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+// Version: 0.1.0 · Updated: 2026-12-09
+// Copyright © 2026 Ritesh Rana. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The runtime image must carry what the API needs at run time (Docker is not run in tests).
+
+/// The Dockerfile's last stage, the one that ships.
+fn runtime_stage() -> String {
+    let file = std::fs::read_to_string("../../Dockerfile").unwrap_or_default();
+    file.rfind("\nFROM ")
+        .map(|start| file[start..].to_string())
+        .unwrap_or_default()
+}
+
+#[test]
+fn runtime_image_has_ca_certificates_for_https_lookups() {
+    // reqwest's platform verifier reads the system roots; without them every Whois fails.
+    let stage = runtime_stage();
+    assert!(stage.contains("ca-certificates"), "{stage}");
+}
+
+#[test]
+fn runtime_image_installs_mtr_with_raw_socket_capability() {
+    let stage = runtime_stage();
+    assert!(stage.contains("mtr-tiny"), "{stage}");
+    assert!(
+        stage.contains("cap_net_raw+ep /usr/bin/mtr-packet"),
+        "{stage}"
+    );
+}

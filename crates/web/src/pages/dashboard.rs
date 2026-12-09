@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.8 · Updated: 2026-12-08
+// Version: 0.1.9 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -14,6 +14,7 @@ use crate::pages::calc::{self, CalcPage};
 use crate::pages::connectivity::{self, ConnectivityPage};
 use crate::pages::ip_info::IpInfoView;
 use crate::pages::leak::{self, LeakPage};
+use crate::pages::mtr::{self, MtrPage};
 use crate::pages::research::{self, ResearchPage};
 use crate::pages::security::{self, SecurityPage};
 use crate::pages::snapshots::{self, SnapshotsPage};
@@ -59,6 +60,7 @@ enum Page {
     Connectivity,
     Leak,
     Speed,
+    Mtr,
     Other,
 }
 
@@ -74,6 +76,7 @@ fn page_of(tool: &str) -> Page {
         connectivity::CONNECTIVITY => Page::Connectivity,
         leak::WEBRTC | leak::DNS_LEAK => Page::Leak,
         speed::SPEED | speed::LATENCY => Page::Speed,
+        mtr::MTR | mtr::ROUTING => Page::Mtr,
         _ => Page::Other,
     }
 }
@@ -92,6 +95,7 @@ fn tool_view(current: Signal<Option<String>>) -> AnyView {
         Page::Connectivity => view! { <ConnectivityPage tool=name /> }.into_any(),
         Page::Leak => view! { <LeakPage tool=name /> }.into_any(),
         Page::Speed => view! { <SpeedPage tool=name /> }.into_any(),
+        Page::Mtr => view! { <MtrPage tool=name /> }.into_any(),
         Page::Other => view! { <NotAvailable title=name /> }.into_any(),
     })
     .into_any()

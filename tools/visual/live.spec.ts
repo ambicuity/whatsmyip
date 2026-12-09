@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-08
+// Version: 0.1.5 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -51,6 +51,15 @@ const WHOIS = {
   created: '2023-11-14T08:22:11Z', updated: null, expires: '2027-11-14T08:22:11Z (Renewal active)',
   status: ['active', 'clientTransferProhibited'], nameservers: ['ns1.cloudflare.com', 'ns2.cloudflare.com'],
   dnssec: false, registrant: 'Ritesh Rana (Privacy Protected / RDAP Redacted)',
+};
+/// A ten-hop trace (the design's row count) over documentation addresses.
+const MTR = {
+  target: 'riteshrana.engineer', ip: '198.51.100.20', packets: 10, hops: 10, loss_pct: 0, avg_ms: 12.5, reached: true,
+  route: Array.from({ length: 10 }, (_, i) => ({
+    n: i + 1, ip: i === 9 ? '198.51.100.20' : `192.0.2.${i + 1}`, host: `hop${i + 1}.example.net`,
+    asn: i < 4 ? 'AS64500' : 'AS64501', org: null, loss_pct: 0, sent: 10, recv: 10,
+    best_ms: 1 + i, avg_ms: 1.5 + i, worst_ms: 3 + i, stdev_ms: 0.4, city: 'Frankfurt', country_code: 'DE', lat: 50.1, lng: 8.68,
+  })),
 };
 const ASN = { asn: 'AS13335', name: 'Cloudflare, Inc.', prefixes_v4: 1842, prefixes_v6: 1124, ipv4_addresses: 14_800_000 };
 const MAC = { mac: '3C:D9:2B:1A:4F:02', prefix: '3C:D9:2B', vendor: 'Apple Inc.', address: '1 Infinite Loop, Cupertino, CA 95014, United States' };
@@ -146,6 +155,9 @@ async function lookUp(page: Page, part: string, value: string, button: string) {
 }
 
 /// Elements whose value is measured live or reads "not available" until a tool runs.
+/// `SCREENS=mtr,routing` runs only those screens; unset runs all.
+const ONLY = process.env.SCREENS?.split(',').map(x => x.trim()).filter(Boolean);
+
 const SCREENS: Screen[] = [
   {
     name: 'home', hash: '#/', nav: null, ready: '.home-identity',
@@ -274,6 +286,30 @@ const SCREENS: Screen[] = [
     matchZoom: true,
   },
   {
+    name: 'mtr', hash: '#/tool/MTR%20Test%20(Traceroute)', nav: 'ALL TOOLS', tool: 'MTR Test (Traceroute)', ready: '.mt-page',
+    prepare: async page => {
+      await page.locator('.mt-run').click(STEP);
+      await page.waitForSelector('.mt-row', { timeout: 30_000 });
+    },
+    // Hops, the overlay and the header status come from the stubbed trace; the routing card
+    // shows NOT RUN on this tool (no STUN) where the design shows its sample evaluation.
+    cover: ['.mt-line', '.mt-overlay', 'all:.mt-row', '.mt-rule-head .mt-pill', '.mt-mono', 'all:.mt-node-sub', 'all:.mt-link', 'all:.mt-field'],
+    matchZoom: true,
+  },
+  {
+    name: 'routing', hash: '#/tool/Rule%20%2F%20Routing%20Test', nav: 'ALL TOOLS', tool: 'Rule / Routing Test', ready: '.mt-page',
+    seed: stubStun,
+    prepare: async page => {
+      await page.waitForSelector('.mt-pill:has-text("EVALUATION")', { timeout: 30_000 });
+      await page.locator('.mt-run').click(STEP);
+      await page.waitForSelector('.mt-row', { timeout: 30_000 });
+      await page.waitForSelector('.mt-pill:has-text("EVALUATION")', { timeout: 30_000 });
+    },
+    // The evaluation and exit addresses are measured; field labels are relabelled (UI-UX.md).
+    cover: ['.mt-line', '.mt-overlay', 'all:.mt-row', '.mt-rule-head .mt-pill', '.mt-mono', 'all:.mt-node-sub', 'all:.mt-link', 'all:.mt-field'],
+    matchZoom: true,
+  },
+  {
     name: 'report', hash: '#/', nav: null, ready: '.home-identity',
     prepare: async page => {
       await page.locator('button[title="Share diagnostic report"]').click(STEP);
@@ -319,6 +355,8 @@ async function stubApi(page: Page) {
     const n = Number(new URL(r.request().url()).searchParams.get('bytes') ?? 0);
     return r.fulfill({ body: Buffer.alloc(Math.min(n, 2_000_000)), contentType: 'application/octet-stream' });
   });
+  await page.route('**/api/mtr/*', r => r.fulfill({ json: MTR }));
+  await page.route('**/cdn-cgi/trace', r => r.fulfill({ body: 'fl=1\ncolo=AMS\n' }));
   await page.route('**/api/speed/up', r => r.fulfill({ json: { received: r.request().postDataBuffer()?.length ?? 0 } }));
   // Tracker rows and anything else off this host fail, as a blocker would make them.
   await page.route(url => !['127.0.0.1', 'localhost'].includes(url.hostname), r => r.abort());
@@ -419,7 +457,7 @@ for (const width of WIDTHS) {
       const ours = await (await browser.newContext({ colorScheme: theme })).newPage();
       await stubApi(ours);
       const design = await (await browser.newContext({ colorScheme: theme })).newPage();
-      for (const s of SCREENS) {
+      for (const s of SCREENS.filter(x => !ONLY || ONLY.includes(x.name))) {
         const name = `${width}-${theme}-live-${s.name}`;
         await ours.setViewportSize({ width, height: HEIGHT });
         if (s.seed) await s.seed(ours, true);

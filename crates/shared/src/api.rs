@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-08
+// Version: 0.1.4 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -232,4 +232,43 @@ mod tests {
             assert_eq!(parse_error(body), None, "{body}");
         }
     }
+}
+
+/// One hop of `GET /api/mtr/{host}`. Times are ms; all `None` when the hop never answered.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MtrHop {
+    pub n: u8,
+    pub ip: Option<String>,
+    /// Reverse DNS name, as `mtr` resolved it.
+    pub host: Option<String>,
+    /// `AS13335` form.
+    pub asn: Option<String>,
+    pub org: Option<String>,
+    pub loss_pct: f64,
+    pub sent: u32,
+    pub recv: u32,
+    pub best_ms: Option<f64>,
+    pub avg_ms: Option<f64>,
+    pub worst_ms: Option<f64>,
+    pub stdev_ms: Option<f64>,
+    pub city: Option<String>,
+    pub country_code: Option<String>,
+    pub lat: Option<f64>,
+    pub lng: Option<f64>,
+}
+
+/// `GET /api/mtr/{host}`: a trace from the server. `hops`, `loss_pct` and `avg_ms` are the
+/// API Reference's keys; the last two are the final hop's.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MtrReport {
+    pub target: String,
+    /// The address that was traced (the name resolved once, by the server).
+    pub ip: String,
+    pub packets: u16,
+    pub hops: u16,
+    pub loss_pct: f64,
+    pub avg_ms: Option<f64>,
+    /// Whether the final hop is the target itself.
+    pub reached: bool,
+    pub route: Vec<MtrHop>,
 }

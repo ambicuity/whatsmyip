@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-08
+// Version: 0.1.5 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -16,11 +16,13 @@ pub mod globe;
 pub mod labels;
 pub mod land;
 pub mod macfacts;
+pub mod mtr;
 pub mod netstats;
 pub mod privacy;
 pub mod report;
 pub mod results;
 pub mod route;
+pub mod routing;
 pub mod search;
 pub mod settings;
 pub mod snapshot;

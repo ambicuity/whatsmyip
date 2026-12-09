@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,6 +8,9 @@
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
+
+/// Seconds a busy client is asked to wait.
+pub const BUSY_RETRY_S: u64 = 15;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
@@ -21,6 +24,12 @@ pub enum ApiError {
     TooLarge(String),
     #[error("{0}")]
     Upstream(String),
+    /// Every trace slot is taken.
+    #[error("Two traces are already running. Try again in {BUSY_RETRY_S} seconds.")]
+    Busy,
+    /// The work took longer than its limit.
+    #[error("{0}")]
+    Timeout(String),
     #[error("Something went wrong")]
     Internal,
 }
@@ -33,6 +42,8 @@ impl ApiError {
             Self::TooLarge(_) => "too_large",
             Self::RateLimited { .. } => "rate_limited",
             Self::Upstream(_) => "upstream_unavailable",
+            Self::Busy => "busy",
+            Self::Timeout(_) => "timeout",
             Self::Internal => "internal",
         }
     }
@@ -43,7 +54,8 @@ impl ApiError {
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::TooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
-            Self::Upstream(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Upstream(_) | Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Timeout(_) => StatusCode::GATEWAY_TIMEOUT,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -59,9 +71,14 @@ impl IntoResponse for ApiError {
         let body = self.body();
         let mut res = (self.status(), axum::Json(body.clone())).into_response();
         res.extensions_mut().insert(crate::format::ErrorBody(body));
-        if let Self::RateLimited { retry_after } = self {
+        let retry = match self {
+            Self::RateLimited { retry_after } => Some(retry_after),
+            Self::Busy => Some(BUSY_RETRY_S),
+            _ => None,
+        };
+        if let Some(s) = retry {
             res.headers_mut()
-                .insert(header::RETRY_AFTER, HeaderValue::from(retry_after));
+                .insert(header::RETRY_AFTER, HeaderValue::from(s));
         }
         res
     }
