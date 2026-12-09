@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -98,6 +98,17 @@ async fn up_counts_and_discards() {
         json(std::str::from_utf8(&body).unwrap())["received"],
         300_000
     );
+}
+
+#[tokio::test]
+async fn up_lets_the_page_read_its_timing() {
+    let req = Request::post("/api/speed/up")
+        .body(Body::from(vec![7u8; 1000]))
+        .unwrap();
+    let (status, headers, _) = send_raw(common::state(), req, PEER).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["timing-allow-origin"], "*");
+    assert_eq!(headers["cache-control"], "no-store");
 }
 
 #[tokio::test]

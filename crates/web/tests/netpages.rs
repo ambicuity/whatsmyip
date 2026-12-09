@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -572,6 +572,57 @@ async fn speed_429_shows_message() {
         "{t}"
     );
     assert!(results.speed.get_untracked().is_none());
+    drop(handle);
+    el.remove();
+}
+
+fn run_disabled(el: &web_sys::HtmlElement) -> bool {
+    el.query_selector(".sp-run")
+        .ok()
+        .flatten()
+        .is_some_and(|b| b.has_attribute("disabled"))
+}
+
+#[wasm_bindgen_test]
+async fn speed_429_keeps_last_result_and_waits_before_retest() {
+    let orig = replace("fetch", FAKE_API);
+    speed_probe::set_limits_for_tests(Some(quick_limits(300.0)));
+    let (el, handle, results) = mount_with(speed_page(SPEED));
+    tick(30).await;
+    click(&el, ".sp-run");
+    for _ in 0..40 {
+        if results.speed.get_untracked().is_some() {
+            break;
+        }
+        tick(100).await;
+    }
+    tick(50).await;
+    let first = results.speed.get_untracked().expect("first run written");
+    restore("fetch", orig);
+    let orig = replace(
+        "fetch",
+        r#"(input) => String(input).includes('/api/speed/')
+            ? Promise.resolve(new Response(JSON.stringify({error:{code:'rate_limited',
+                message:'Too many requests. Try again in 1 seconds.'}}),
+                {status: 429, headers: {'Retry-After': '1'}}))
+            : Promise.resolve(new Response('{}'))"#,
+    );
+    click(&el, ".sp-run");
+    for _ in 0..30 {
+        if text(&el).contains("Too many requests") {
+            break;
+        }
+        tick(50).await;
+    }
+    let t = text(&el);
+    assert!(t.contains("Too many requests"), "{t}");
+    assert!(t.contains(" Mbps"), "the last result stays on screen: {t}");
+    assert_eq!(results.speed.get_untracked(), Some(first));
+    assert!(run_disabled(&el), "no retest while the server says wait");
+    tick(1300).await;
+    assert!(!run_disabled(&el), "retest comes back after Retry-After");
+    speed_probe::set_limits_for_tests(None);
+    restore("fetch", orig);
     drop(handle);
     el.remove();
 }

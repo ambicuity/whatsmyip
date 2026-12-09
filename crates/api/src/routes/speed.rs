@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -92,7 +92,8 @@ pub async fn up(
     charge(&st, ip, declared.unwrap_or(SPEED_MAX_REQUEST))?;
     let received = drain(body).await?;
     let mut res = Json(serde_json::json!({ "received": received })).into_response();
-    res.headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let h = res.headers_mut();
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    h.insert("timing-allow-origin", HeaderValue::from_static("*"));
     Ok(res)
 }

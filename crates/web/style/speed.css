@@ -1,5 +1,5 @@
 /* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-   Version: 0.1.0 · Updated: 2026-12-08
+   Version: 0.1.1 · Updated: 2026-12-09
    Copyright © 2026 Ritesh Rana. All rights reserved.
    SPDX-License-Identifier: AGPL-3.0-or-later */
 
@@ -20,6 +20,7 @@
 .sp-proto{height:38px;padding:0 14px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13.5px;cursor:default;white-space:nowrap;font-family:inherit}
 .sp-run{display:flex;align-items:center;gap:8px;height:38px;padding:0 16px;border-radius:7px;border:0;background:var(--blue);color:#fff;font-size:14px;font-weight:600;letter-spacing:.02em;cursor:pointer;white-space:nowrap;font-family:inherit}
 .sp-run.busy{opacity:.75;cursor:default}
+.sp-run:disabled{cursor:default;opacity:.5}
 .sp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
 .sp-card{background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;min-width:0}
 .sp-card.active{border-color:var(--blue)}

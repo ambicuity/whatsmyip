@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -103,6 +103,15 @@ pub fn bufferbloat(idle_ms: Option<f64>, loaded_ms: Option<f64>) -> Option<Grade
     )
 }
 
+/// Grade for an idle and a loaded series. Every loaded ping lost while idle answered is
+/// the worst bloat there is, so it grades F rather than "not measured".
+pub fn bufferbloat_of(idle: &LatencyStats, loaded: &LatencyStats) -> Option<Grade> {
+    if idle.median.is_some() && loaded.loss_pct == Some(100.0) {
+        return Some(Grade::F);
+    }
+    bufferbloat(idle.median, loaded.median)
+}
+
 /// Signal bars (1–4) for a round trip.
 pub fn bars(ms: f64) -> u8 {
     match ms {
@@ -180,6 +189,25 @@ mod tests {
         );
         assert_eq!(bufferbloat(None, Some(5.0)), None);
         assert_eq!(bufferbloat(Some(5.0), None), None);
+    }
+
+    #[test]
+    fn every_loaded_ping_lost_grades_f() {
+        let idle = summary(&[Some(10.0), Some(12.0)]);
+        let lost = summary(&[None, None, None]);
+        assert_eq!(bufferbloat_of(&idle, &lost), Some(Grade::F));
+        let some = summary(&[Some(15.0), None]);
+        assert_eq!(bufferbloat_of(&idle, &some), Some(Grade::APlus));
+        assert_eq!(
+            bufferbloat_of(&idle, &LatencyStats::default()),
+            None,
+            "no loaded pings sent, nothing to grade"
+        );
+        assert_eq!(
+            bufferbloat_of(&summary(&[None]), &lost),
+            None,
+            "idle never answered, nothing to compare"
+        );
     }
 
     #[test]

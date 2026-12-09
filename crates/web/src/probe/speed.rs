@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -111,6 +111,8 @@ pub struct SpeedRun {
     pub bytes: u64,
     /// Why the test ended early, for the page.
     pub error: Option<String>,
+    /// Seconds the server asked us to wait (`Retry-After` on a 429).
+    pub retry_after_s: Option<u32>,
 }
 
 /// One direction's shared state, read by the runner and written by its streams.
@@ -126,6 +128,7 @@ struct Dir {
     last_done: Cell<f64>,
     samples: RefCell<Vec<f64>>,
     error: RefCell<Option<NetError>>,
+    retry_after_s: Cell<Option<u32>>,
     live: Cell<usize>,
     alive: Arc<AtomicBool>,
 }
@@ -154,6 +157,21 @@ impl Dir {
             (self.last_done.get() - self.start) / 1000.0,
         )
     }
+}
+
+/// The server's budget window; how long to wait when a 429 names no time.
+const RATE_WINDOW_S: u32 = 60;
+
+/// Whole seconds from a `Retry-After` header; the date form is not used by our API.
+fn retry_after(response: &Response) -> Option<u32> {
+    response
+        .headers()
+        .get("Retry-After")
+        .ok()
+        .flatten()?
+        .trim()
+        .parse()
+        .ok()
 }
 
 async fn error_of(response: &Response) -> NetError {
@@ -195,6 +213,10 @@ async fn transfer(
         .map_err(|_| NetError::Offline)?;
     let response: Response = answer.dyn_into().map_err(|_| NetError::Decode)?;
     if !response.ok() {
+        if response.status() == 429 {
+            dir.retry_after_s
+                .set(Some(retry_after(&response).unwrap_or(RATE_WINDOW_S)));
+        }
         return Err(error_of(&response).await);
     }
     let buffer = response.array_buffer().map_err(|_| NetError::Decode)?;
@@ -265,6 +287,7 @@ fn new_dir(upload: bool, share: u64, l: &Limits, alive: &Arc<AtomicBool>) -> Opt
         last_done: Cell::new(start),
         samples: RefCell::new(Vec::new()),
         error: RefCell::new(None),
+        retry_after_s: Cell::new(None),
         live: Cell::new(0),
         alive: alive.clone(),
     }))
@@ -334,6 +357,9 @@ fn finish(run: &mut SpeedRun, dir: &Dir) {
     }
     if let Some(e) = dir.error.borrow().as_ref() {
         run.error = Some(e.user_text());
+    }
+    if let Some(s) = dir.retry_after_s.get() {
+        run.retry_after_s = Some(s);
     }
 }
 

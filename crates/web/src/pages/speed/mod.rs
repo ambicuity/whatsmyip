@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -17,7 +17,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shared::connectivity::{ipv4_origin, stack_label};
 use shared::labels;
-use shared::netstats::{bufferbloat, scaled};
+use shared::netstats::{bufferbloat_of, scaled};
 use shared::results::SpeedResult;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,6 +38,10 @@ pub struct SpeedState {
     pub done: RwSignal<Option<SpeedRun>>,
     /// Host the test ran against.
     pub server: RwSignal<Option<String>>,
+    /// Why the latest run ended early; kept apart so a refused retest leaves `done` alone.
+    pub error: RwSignal<Option<String>>,
+    /// True while the server has asked us to wait before testing again.
+    pub held: RwSignal<bool>,
     alive: StoredValue<Arc<AtomicBool>>,
 }
 
@@ -50,6 +54,8 @@ impl SpeedState {
             up_trace: RwSignal::new(Vec::new()),
             done: RwSignal::new(None),
             server: RwSignal::new(None),
+            error: RwSignal::new(None),
+            held: RwSignal::new(false),
             alive: StoredValue::new(Arc::new(AtomicBool::new(true))),
         }
     }
@@ -66,13 +72,38 @@ impl SpeedState {
         }
     }
 
-    /// Starts a test; ignored while one runs.
+    /// Takes a finished run. One that measured nothing keeps the last result on screen;
+    /// a server "wait" holds the button for as long as it asked.
+    fn settle(self, got: SpeedRun) {
+        let _ = self.error.try_set(got.error.clone());
+        if let Some(s) = got.retry_after_s {
+            self.hold(s);
+        }
+        let measured = got.down_mbps.is_some() || got.up_mbps.is_some();
+        if measured || self.done.with_untracked(Option::is_none) {
+            let _ = self.done.try_set(Some(got));
+        }
+        let _ = self.running.try_set(false);
+    }
+
+    fn hold(self, secs: u32) {
+        let _ = self.held.try_set(true);
+        set_timeout(
+            move || {
+                let _ = self.held.try_set(false);
+            },
+            std::time::Duration::from_secs(u64::from(secs)),
+        );
+    }
+
+    /// Starts a test; ignored while one runs or while the server asked us to wait.
     pub fn run(self) {
-        if self.running.get_untracked() {
+        if self.running.get_untracked() || self.held.get_untracked() {
             return;
         }
         self.running.set(true);
         self.live.set(None);
+        self.error.set(None);
         self.down_trace.set(Vec::new());
         self.up_trace.set(Vec::new());
         let alive = self.alive.get_value();
@@ -80,8 +111,7 @@ impl SpeedState {
             let (base, server) = pick_server().await;
             let _ = self.server.try_set(Some(server));
             let got = speed::run(&base, &alive, move |p| self.report(p)).await;
-            let _ = self.done.try_set(Some(got));
-            let _ = self.running.try_set(false);
+            self.settle(got);
         });
     }
 }
@@ -117,7 +147,7 @@ fn as_result(r: &SpeedRun, down_trace: &[f64], server: Option<String>) -> Option
         samples: scaled(down_trace),
         jitter_ms: r.idle.jitter,
         loss_pct: r.idle.loss_pct,
-        bufferbloat: bufferbloat(r.idle.median, r.loaded.median).map(|g| g.label().to_string()),
+        bufferbloat: bufferbloat_of(&r.idle, &r.loaded).map(|g| g.label().to_string()),
         server,
     })
 }
@@ -234,7 +264,7 @@ pub fn SpeedPage(#[prop(into)] tool: Signal<String>) -> impl IntoView {
                     </div>
                     <div class="sp-actions">
                         <button class="sp-proto" title="The protocol your browser used; it cannot be chosen.">"Protocol: "{protocol}</button>
-                        <button class="sp-run" class:busy=move || state.running.get() on:click=move |_| state.run()>
+                        <button class="sp-run" class:busy=move || state.running.get() disabled=move || state.held.get() on:click=move |_| state.run()>
                             <crate::components::icon::Icon id="i-refresh" size=16 />{move || run_label(state)}
                         </button>
                     </div>
