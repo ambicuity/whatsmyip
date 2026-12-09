@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-09
+// Version: 0.1.5 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -138,6 +138,96 @@ pub fn parse_error(body: &str) -> Option<(String, String)> {
     Some((text("code")?, text("message")?))
 }
 
+/// `GET /api/dns/{domain}`: records by type (only asked types are present), the lowest
+/// TTL per type, and whether the resolver validated the answer with DNSSEC (AD bit).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DnsReport {
+    pub domain: String,
+    pub resolver: String,
+    #[serde(rename = "A", default)]
+    pub a: Vec<String>,
+    #[serde(rename = "AAAA", default)]
+    pub aaaa: Vec<String>,
+    #[serde(rename = "CNAME", default)]
+    pub cname: Vec<String>,
+    #[serde(rename = "MX", default)]
+    pub mx: Vec<String>,
+    #[serde(rename = "TXT", default)]
+    pub txt: Vec<String>,
+    #[serde(rename = "NS", default)]
+    pub ns: Vec<String>,
+    #[serde(default)]
+    /// Lowest TTL per asked type; `None` when the type has no records.
+    pub ttl: std::collections::BTreeMap<String, Option<u32>>,
+    pub dnssec: Option<bool>,
+}
+
+/// One row of `GET /api/resolvers/{domain}`: timed queries from our server.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ResolverRow {
+    pub name: String,
+    pub ip: Option<String>,
+    /// Protocols queried, e.g. `["DoH", "DoT"]`.
+    pub protocols: Vec<String>,
+    /// Each timed query in order; a failed query is `None`.
+    pub samples_ms: Vec<Option<f64>>,
+    /// Median of the answered samples.
+    pub ms: Option<f64>,
+    pub answered: bool,
+    /// Refuses a name with broken DNSSEC (`dnssec-failed.org`): it validates.
+    pub validates: Option<bool>,
+    pub answers: Vec<String>,
+}
+
+/// One place a domain was resolved from, for the censorship check.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Vantage {
+    pub name: String,
+    /// `server` or `browser`.
+    pub place: String,
+    /// `answers`, `nxdomain` or `failed`.
+    pub outcome: String,
+    pub answers: Vec<String>,
+    /// The ASN of each answer, where known.
+    pub asns: Vec<String>,
+    pub ms: Option<f64>,
+}
+
+/// Whether the target's website answered HTTPS from our server.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Reach {
+    pub ok: bool,
+    pub status: Option<u16>,
+    pub detail: String,
+    pub ms: Option<f64>,
+}
+
+/// `GET /api/censorship/{domain}`: the server's vantage points and its HTTPS reach.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CensorshipReport {
+    pub domain: String,
+    pub server: Vec<Vantage>,
+    pub reach: Reach,
+}
+
+/// One DNS blocklist's answer for an address.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ListResult {
+    pub name: String,
+    pub zone: String,
+    /// `listed`, `clean` or `no_answer` (the list did not answer its test entry).
+    pub state: String,
+}
+
+/// `GET /api/blocklist/{ip}`: only lists that answered are counted.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct BlocklistReport {
+    pub ip: String,
+    pub lists: Vec<ListResult>,
+    pub listed: u32,
+    pub answered: u32,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,6 +321,16 @@ mod tests {
         ] {
             assert_eq!(parse_error(body), None, "{body}");
         }
+    }
+    #[test]
+    fn dns_report_reads_api_json() {
+        let j = r#"{"domain":"example.com","resolver":"cloudflare","A":["192.0.2.1"],
+            "MX":["10 mx.example.com."],"ttl":{"A":300,"MX":3600},"dnssec":true}"#;
+        let r: DnsReport = serde_json::from_str(j).unwrap();
+        assert_eq!(r.a, vec!["192.0.2.1"]);
+        assert!(r.aaaa.is_empty());
+        assert_eq!(r.ttl.get("MX"), Some(&Some(3600)));
+        assert_eq!(r.dnssec, Some(true));
     }
 }
 

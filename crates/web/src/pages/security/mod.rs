@@ -1,12 +1,14 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! "Page Security Atlas": six tools on one page. Every value comes from a check this browser
-//! ran (see `signals`); DNS-leak and blocklist checks wait for the server-side tools.
+//! ran (see `signals`) or the server checked for it (blocklists); the DNS leak card waits
+//! for the server-side DNS listener.
 
 mod atlas;
+mod blocklist;
 mod checklist;
 mod invisibility;
 mod later;
@@ -86,7 +88,7 @@ fn bar_item(
     }
 }
 
-fn bar(ctx: VisitorCtx, audit: Audit) -> impl IntoView {
+fn bar(ctx: VisitorCtx, audit: Audit, lists: blocklist::BlocklistState) -> impl IntoView {
     let persona = move || {
         audit
             .persona()
@@ -103,7 +105,7 @@ fn bar(ctx: VisitorCtx, audit: Audit) -> impl IntoView {
         <div class="sc-bar" data-part="summary">
             {bar_item("icon-shield", "color:var(--blue);", "Privacy Persona: ", persona)}
             {bar_item("i-check", "", "Security Checklist: ", secured)}
-            {bar_item("i-ban", "color:var(--red);", "Blocklist Status: ", || NA.to_string())}
+            {bar_item("i-ban", "color:var(--red);", "Blocklist Status: ", move || lists.status())}
             {bar_item("i-pin", "color:var(--blue);", "Location: ", place)}
         </div>
     }
@@ -118,15 +120,26 @@ pub fn SecurityPage(#[prop(into)] tool: Signal<String>) -> impl IntoView {
         audit.percent.track();
     });
     let is = move |name: &'static str| Signal::derive(move || tool.get() == name);
+    let lists = blocklist::BlocklistState::new(results);
+    on_cleanup(move || lists.close());
+    let ip = Signal::derive(move || ready(ctx, |i| Some(i.ip.clone())));
+    // Only opening IP Blocklist Check asks the server to query the lists.
+    Effect::new(move |_| {
+        if let (Some(addr), true) = (ip.get(), tool.get() == BLOCKLIST)
+            && lists.idle()
+        {
+            lists.run(addr);
+        }
+    });
     view! {
         <div class="sc" data-screen="security">
             {identity(ctx, nav.https)}
-            {bar(ctx, audit)}
+            {bar(ctx, audit, lists)}
             <div class="sc-top">
                 {atlas::atlas_card(audit, is(ATLAS))}
                 <div class="sc-side">
                     {persona::persona_card(audit, &nav, is(PERSONA))}
-                    {later::blocklist_card(is(BLOCKLIST))}
+                    {blocklist::card(lists, ip, is(BLOCKLIST))}
                 </div>
             </div>
             <div class="sc-bottom">

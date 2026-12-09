@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -73,7 +73,7 @@ impl RecordType {
             .find(|t| t.name().eq_ignore_ascii_case(s.trim()))
     }
 
-    fn wire(self) -> Rt {
+    pub(crate) fn wire(self) -> Rt {
         match self {
             Self::A => Rt::A,
             Self::Aaaa => Rt::AAAA,
@@ -96,6 +96,15 @@ pub enum Resolver {
 }
 
 impl Resolver {
+    /// The resolver's first public IPv4 address (port 53).
+    pub fn ip(self) -> std::net::Ipv4Addr {
+        match self {
+            Self::Cloudflare => std::net::Ipv4Addr::new(1, 1, 1, 1),
+            Self::Google => std::net::Ipv4Addr::new(8, 8, 8, 8),
+            Self::Quad9 => std::net::Ipv4Addr::new(9, 9, 9, 9),
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Cloudflare => "cloudflare",
@@ -121,6 +130,9 @@ pub enum DnsError {
     Upstream,
 }
 
+/// Records in presentation format and their lowest TTL.
+pub type TtlAnswer = Result<(Vec<String>, Option<u32>), DnsError>;
+
 pub trait DnsLookup: Send + Sync {
     /// Records of type `rt` for `name`, in presentation format.
     fn lookup<'a>(
@@ -129,6 +141,16 @@ pub trait DnsLookup: Send + Sync {
         rt: RecordType,
         via: Resolver,
     ) -> BoxFut<'a, Result<Vec<String>, DnsError>>;
+
+    /// `lookup` plus the lowest TTL among the answers (seconds the resolver will keep them).
+    fn lookup_ttl<'a>(
+        &'a self,
+        name: &'a str,
+        rt: RecordType,
+        via: Resolver,
+    ) -> BoxFut<'a, TtlAnswer> {
+        Box::pin(async move { self.lookup(name, rt, via).await.map(|v| (v, None)) })
+    }
 }
 
 /// Used when no resolver is configured (tests, local runs): every lookup fails as upstream.
@@ -187,7 +209,7 @@ impl HickoryDns {
     }
 }
 
-fn classify(err: &NetError) -> DnsError {
+pub(crate) fn classify(err: &NetError) -> DnsError {
     match err {
         NetError::Dns(NetDnsError::NoRecordsFound(nr))
             if nr.response_code == ResponseCode::NXDomain =>
@@ -199,6 +221,25 @@ fn classify(err: &NetError) -> DnsError {
     }
 }
 
+impl HickoryDns {
+    async fn query(&self, name: &str, rt: RecordType, via: Resolver) -> TtlAnswer {
+        // A trailing dot makes the name absolute, so no search domain is ever appended.
+        let fqdn = format!("{name}.");
+        let answer = self
+            .pick(via)
+            .lookup(fqdn.as_str(), rt.wire())
+            .await
+            .map_err(|e| classify(&e))?;
+        let wanted: Vec<_> = answer
+            .answers()
+            .iter()
+            .filter(|r| r.record_type() == rt.wire())
+            .collect();
+        let ttl = wanted.iter().map(|r| r.ttl).min();
+        Ok((wanted.iter().map(|r| r.data.to_string()).collect(), ttl))
+    }
+}
+
 impl DnsLookup for HickoryDns {
     fn lookup<'a>(
         &'a self,
@@ -206,20 +247,15 @@ impl DnsLookup for HickoryDns {
         rt: RecordType,
         via: Resolver,
     ) -> BoxFut<'a, Result<Vec<String>, DnsError>> {
-        Box::pin(async move {
-            // A trailing dot makes the name absolute, so no search domain is ever appended.
-            let fqdn = format!("{name}.");
-            let answer = self
-                .pick(via)
-                .lookup(fqdn.as_str(), rt.wire())
-                .await
-                .map_err(|e| classify(&e))?;
-            Ok(answer
-                .answers()
-                .iter()
-                .filter(|r| r.record_type() == rt.wire())
-                .map(|r| r.data.to_string())
-                .collect())
-        })
+        Box::pin(async move { self.query(name, rt, via).await.map(|(v, _)| v) })
+    }
+
+    fn lookup_ttl<'a>(
+        &'a self,
+        name: &'a str,
+        rt: RecordType,
+        via: Resolver,
+    ) -> BoxFut<'a, TtlAnswer> {
+        Box::pin(self.query(name, rt, via))
     }
 }

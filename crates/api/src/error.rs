@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-09
+// Version: 0.1.5 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -32,6 +32,12 @@ pub enum ApiError {
     Timeout(String),
     #[error("A trace from your address is already running. Wait for it to finish.")]
     TraceRunning,
+    /// The visitor already has a check of this kind running.
+    #[error("A check from your address is already running. Wait for it to finish.")]
+    CheckRunning,
+    /// Every check slot is taken.
+    #[error("The server is running too many checks. Try again in {BUSY_RETRY_S} seconds.")]
+    ChecksBusy,
     #[error("Something went wrong")]
     Internal,
 }
@@ -42,9 +48,9 @@ impl ApiError {
             Self::InvalidInput(_) => "invalid_input",
             Self::NotFound(_) => "not_found",
             Self::TooLarge(_) => "too_large",
-            Self::RateLimited { .. } | Self::TraceRunning => "rate_limited",
+            Self::RateLimited { .. } | Self::TraceRunning | Self::CheckRunning => "rate_limited",
             Self::Upstream(_) => "upstream_unavailable",
-            Self::Busy => "busy",
+            Self::Busy | Self::ChecksBusy => "busy",
             Self::Timeout(_) => "timeout",
             Self::Internal => "internal",
         }
@@ -55,8 +61,10 @@ impl ApiError {
             Self::InvalidInput(_) => StatusCode::BAD_REQUEST,
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::TooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
-            Self::RateLimited { .. } | Self::TraceRunning => StatusCode::TOO_MANY_REQUESTS,
-            Self::Upstream(_) | Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
+            Self::RateLimited { .. } | Self::TraceRunning | Self::CheckRunning => {
+                StatusCode::TOO_MANY_REQUESTS
+            }
+            Self::Upstream(_) | Self::Busy | Self::ChecksBusy => StatusCode::SERVICE_UNAVAILABLE,
             Self::Timeout(_) => StatusCode::GATEWAY_TIMEOUT,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -75,7 +83,9 @@ impl IntoResponse for ApiError {
         res.extensions_mut().insert(crate::format::ErrorBody(body));
         let retry = match self {
             Self::RateLimited { retry_after } => Some(retry_after),
-            Self::Busy | Self::TraceRunning => Some(BUSY_RETRY_S),
+            Self::Busy | Self::TraceRunning | Self::CheckRunning | Self::ChecksBusy => {
+                Some(BUSY_RETRY_S)
+            }
             _ => None,
         };
         if let Some(s) = retry {

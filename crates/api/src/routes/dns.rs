@@ -1,11 +1,11 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! `GET /api/dns/{domain}?type=A,MX&resolver=google`.
 
-use crate::dns::{DEFAULT_TYPES, DnsError, RecordType, Resolver};
+use crate::dns::{DEFAULT_TYPES, DnsError, RecordType, Resolver, TtlAnswer};
 use crate::format::Out;
 use crate::{ApiError, State};
 use axum::extract::{Path, Query, State as S};
@@ -48,11 +48,11 @@ async fn ask(
     name: &str,
     wanted: &[RecordType],
     via: Resolver,
-) -> Result<Vec<(RecordType, Result<Vec<String>, DnsError>)>, ApiError> {
+) -> Result<Vec<(RecordType, TtlAnswer)>, ApiError> {
     let mut set = tokio::task::JoinSet::new();
     for (i, rt) in wanted.iter().copied().enumerate() {
         let (dns, name) = (st.dns.clone(), name.to_string());
-        set.spawn(async move { (i, rt, dns.lookup(&name, rt, via).await) });
+        set.spawn(async move { (i, rt, dns.lookup_ttl(&name, rt, via).await) });
     }
     let upstream =
         || ApiError::Upstream("The DNS resolver did not answer in time. Retry shortly.".into());
@@ -61,7 +61,10 @@ async fn ask(
         .map_err(|_| upstream())?;
     let mut all: Vec<_> = all.into_iter().collect();
     all.sort_by_key(|(i, _, _)| *i);
-    if all.iter().any(|(_, _, r)| *r == Err(DnsError::Upstream)) {
+    if all
+        .iter()
+        .any(|(_, _, r)| matches!(r, Err(DnsError::Upstream)))
+    {
         return Err(upstream());
     }
     Ok(all.into_iter().map(|(_, rt, r)| (rt, r)).collect())
@@ -75,8 +78,16 @@ pub async fn records(
 ) -> Result<Response, ApiError> {
     let name = parse_domain(&raw).map_err(|e| ApiError::InvalidInput(e.to_string()))?;
     let (wanted, via) = (types(&q)?, resolver(&q)?);
-    let answers = ask(&st, &name, &wanted, via).await?;
-    if answers.iter().all(|(_, r)| *r == Err(DnsError::NxDomain)) {
+    let wait = st.upstream_timeout;
+    let (answers, signed) = tokio::join!(
+        ask(&st, &name, &wanted, via),
+        tokio::time::timeout(wait, st.dnssec.signed(&name, via))
+    );
+    let answers = answers?;
+    if answers
+        .iter()
+        .all(|(_, r)| matches!(r, Err(DnsError::NxDomain)))
+    {
         return Err(ApiError::NotFound(format!(
             "{name} does not exist (NXDOMAIN)"
         )));
@@ -84,15 +95,15 @@ pub async fn records(
     let mut body = Map::new();
     body.insert("domain".into(), Value::String(name));
     body.insert("resolver".into(), Value::String(via.name().into()));
+    let mut ttl = Map::new();
     for (rt, r) in answers {
-        let list = r
-            .unwrap_or_default()
-            .into_iter()
-            .map(Value::String)
-            .collect();
+        let (list, secs) = r.unwrap_or_default();
+        let list = list.into_iter().map(Value::String).collect();
         body.insert(rt.name().into(), Value::Array(list));
+        ttl.insert(rt.name().into(), secs.map_or(Value::Null, Value::from));
     }
-    // The AD flag is not exposed by the resolver API used here; known in Phase 4.
-    body.insert("dnssec".into(), Value::Null);
+    body.insert("ttl".into(), Value::Object(ttl));
+    let signed = signed.ok().flatten();
+    body.insert("dnssec".into(), signed.map_or(Value::Null, Value::Bool));
     Ok(out.send(Value::Object(body)))
 }

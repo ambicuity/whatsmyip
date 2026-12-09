@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-08
+// Version: 0.1.4 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -85,6 +85,8 @@ pub struct ResultsCtx {
     pub connectivity: RwSignal<Option<shared::results::ConnResult>>,
     /// The WebRTC Leak Test's latest finished gathering.
     pub webrtc: RwSignal<Option<WebrtcRun>>,
+    /// The IP Blocklist Check's latest answer.
+    pub blocklist: RwSignal<Option<shared::api::BlocklistReport>>,
 }
 
 pub fn provide_results() -> ResultsCtx {
@@ -97,6 +99,7 @@ pub fn provide_results() -> ResultsCtx {
         fingerprint: RwSignal::new(None),
         connectivity: RwSignal::new(None),
         webrtc: RwSignal::new(None),
+        blocklist: RwSignal::new(None),
     };
     provide_context(ctx);
     ctx

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.2 · Updated: 2026-12-09
+// Version: 0.2.4 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -61,6 +61,10 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
         oui: Arc::new(oui),
         origin_secret: c.origin_secret.clone(),
         tracer: Arc::new(MtrCommand::new(&c.mtr_bin)),
+        dnssec: Arc::new(api::dnssec::AdQuery),
+        probe: Arc::new(api::resolvers::HickoryProbe),
+        reach: Arc::new(api::reach::ReqwestReach),
+        dnsbl: Arc::new(api::dnsbl::SystemDns::new()?),
         ..State::for_tests()
     })
 }

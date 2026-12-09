@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -245,44 +245,56 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
     },
     ToolDoc {
         name: "DNS Resolution",
-        summary: "Looks up A, AAAA, CNAME, MX, TXT and NS records and compares DoH/DoT resolvers.",
+        summary: "Looks up A, AAAA, CNAME, MX, TXT and NS records and compares public DoH/DoT resolvers.",
         how: &[
-            "Queries authoritative and public resolvers in parallel.",
-            "Validates DNSSEC signatures where present.",
-            "Benchmarks resolver latency over DoH and DoT.",
+            "Our server asks the resolver chosen in Settings (Cloudflare by default) for each record type.",
+            "DNSSEC status is the resolver's own verdict (the AD flag): validated, or not signed.",
+            "Cloudflare, Google, Quad9, NextDNS and OpenDNS each answer ten timed queries from our server over DoH, DoT or UDP (/api/resolvers/{domain}).",
         ],
         endpoint: "dns/{domain}",
         fields: &[
-            ("records", "object", "Records grouped by type"),
-            ("ttl", "number", "Seconds until cache expiry"),
-            ("dnssec", "boolean", "Signature validated"),
-            ("resolvers", "array", "Latency per resolver"),
+            (
+                "A",
+                "array",
+                "IPv4 addresses (also AAAA, CNAME, MX, TXT, NS)",
+            ),
+            (
+                "ttl",
+                "object",
+                "Lowest TTL in seconds per type; null when the type has no records",
+            ),
+            (
+                "dnssec",
+                "boolean",
+                "Validated by the resolver; null when not known",
+            ),
+            ("resolver", "string", "Resolver that answered"),
         ],
         tips: &[
             "Different answers between resolvers may mean geo-DNS or tampering.",
             "Low TTLs make changes propagate fast but cost more queries.",
-            "DNSSEC valid means the answer was not forged.",
+            "DNSSEC valid means a validating resolver checked the signatures.",
         ],
         related: &["Censorship Check", "DNS Leak Test", "Whois Search"],
     },
     ToolDoc {
         name: "Censorship Check",
-        summary: "Tests for DNS poisoning, TCP reset injection and SNI filtering from 16 global vantage points.",
+        summary: "Compares a domain's DNS answers from our server and from your own browser, and checks the site answers HTTPS.",
         how: &[
-            "Resolves the target from resolvers in 16 countries.",
-            "Compares answers against a trusted baseline.",
-            "Attempts TLS handshakes to detect SNI filtering and RST injection.",
+            "Our server asks five public resolvers over DoH and Cloudflare over plain DNS.",
+            "Your browser asks Cloudflare and Google over DoH; each answer is matched to its network (ASN).",
+            "An answer is flagged when it is a private address, an NXDOMAIN others did not get, or from networks no other vantage point saw.",
         ],
         endpoint: "censorship/{domain}",
         fields: &[
-            ("nodes", "array", "Per-country results"),
-            ("tampered", "number", "Nodes with altered answers"),
-            ("sni_filtered", "boolean", "Handshake interference"),
-            ("risk_index", "number", "0–100 censorship risk"),
+            ("server", "array", "Our server's vantage points"),
+            ("outcome", "string", "answers, nxdomain or failed"),
+            ("asns", "array", "Networks of the answers"),
+            ("reach", "object", "HTTPS reach from our server"),
         ],
         tips: &[
-            "Tampering in one country only is a local block.",
-            "RST injection is a strong sign of DPI.",
+            "Tampering seen only from your browser points at your network or ISP.",
+            "CDNs answer with different addresses in different places; networks should still match.",
             "Use encrypted DNS + ECH where supported to bypass.",
         ],
         related: &["DNS Resolution", "DNS Leak Test", "Rule / Routing Test"],
@@ -547,18 +559,18 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
     },
     ToolDoc {
         name: "IP Blocklist Check",
-        summary: "Checks your IP against 124 spam, abuse and threat blocklists.",
+        summary: "Checks your IP against ten public DNS blocklists such as Spamhaus, SpamCop and Barracuda.",
         how: &[
-            "Queries DNSBLs like Spamhaus, Barracuda and SpamCop.",
-            "Checks AbuseIPDB report counts.",
-            "Summarises listed versus clean.",
+            "Our server queries each list through its own resolver.",
+            "A list counts only if it reports its test entry (127.0.0.2); lists that refuse or time out are left out.",
+            "Summarises listed versus the lists that answered.",
         ],
         endpoint: "blocklist/{ip}",
         fields: &[
             ("listed", "number", "Lists including the IP"),
-            ("checked", "number", "Lists queried"),
+            ("answered", "number", "Lists that answered"),
             ("lists", "array", "Per-list result"),
-            ("reports", "number", "Abuse reports"),
+            ("state", "string", "listed, clean or no_answer"),
         ],
         tips: &[
             "Shared VPN IPs are often listed, and not necessarily your fault.",

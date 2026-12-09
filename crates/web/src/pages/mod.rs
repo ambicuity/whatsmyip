@@ -9,6 +9,7 @@ pub mod browser;
 pub mod calc;
 pub mod connectivity;
 pub mod dashboard;
+pub mod dns;
 pub mod docs;
 pub mod home;
 pub mod ip_info;

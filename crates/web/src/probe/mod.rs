@@ -7,6 +7,7 @@
 //! "unknown", never a guess. Only `rtt`, `speed`, `routing` (our API) and `stun` (Cloudflare
 //! STUN, on the pages that need it) send anything.
 
+pub mod doh;
 pub mod fingerprint;
 pub mod gpu;
 pub mod navigator;

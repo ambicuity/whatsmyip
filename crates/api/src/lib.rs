@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.9 · Updated: 2026-12-09
+// Version: 0.1.11 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,9 +7,13 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod busy;
+pub mod censorship;
 pub mod client_ip;
 pub mod config;
 pub mod dns;
+pub mod dnsbl;
+pub mod dnssec;
 pub mod error;
 pub mod format;
 pub mod geo;
@@ -17,6 +21,8 @@ pub mod mtr;
 pub mod oui;
 pub mod rate_limit;
 pub mod rdap;
+pub mod reach;
+pub mod resolvers;
 mod routes;
 pub mod speed;
 
@@ -49,8 +55,33 @@ pub struct State {
     pub mtr_slots: Arc<tokio::sync::Semaphore>,
     pub mtr_timeout: Duration,
     /// Visitors with a trace running (one each).
-    pub mtr_visitors: Arc<mtr::Visitors>,
+    pub mtr_visitors: Arc<busy::Visitors>,
+    /// DNSSEC status for `/api/dns` (the AD bit from the chosen resolver).
+    pub dnssec: Arc<dyn dnssec::Dnssec>,
+    /// Timed resolver queries for `/api/resolvers` and `/api/censorship`.
+    pub probe: Arc<dyn resolvers::ResolverProbe>,
+    /// Overall limit for one resolver, censorship or blocklist check.
+    pub probe_timeout: Duration,
+    /// Free check slots, shared by the resolver, censorship and blocklist checks.
+    pub probe_slots: Arc<tokio::sync::Semaphore>,
+    /// Visitors with a resolver comparison running (one each).
+    pub resolver_visitors: Arc<busy::Visitors>,
+    /// HTTPS reach for `/api/censorship`.
+    pub reach: Arc<dyn reach::Reach>,
+    /// Visitors with a censorship check running (one each).
+    pub censorship_visitors: Arc<busy::Visitors>,
+    /// Resolver for blocklist zones (the system's own, see `dnsbl`).
+    pub dnsbl: Arc<dyn dns::DnsLookup>,
+    /// Longest wait for one blocklist's answer.
+    pub dnsbl_query_timeout: Duration,
+    /// Visitors with a blocklist check running (one each).
+    pub blocklist_visitors: Arc<busy::Visitors>,
 }
+
+/// Checks (resolver, censorship, blocklist) that may run at once on the server.
+pub const PROBE_SLOTS: usize = 6;
+/// Longest a resolver or censorship check may take before answering 504.
+pub const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
 impl State {
     /// A state with no data files and no secret, for tests and local runs.
@@ -71,7 +102,17 @@ impl State {
             tracer: Arc::new(mtr::NoTracer),
             mtr_slots: Arc::new(tokio::sync::Semaphore::new(mtr::MTR_SLOTS)),
             mtr_timeout: mtr::MTR_TIMEOUT,
-            mtr_visitors: Arc::new(mtr::Visitors::default()),
+            mtr_visitors: Arc::new(busy::Visitors::default()),
+            dnssec: Arc::new(dnssec::NoDnssec),
+            probe: Arc::new(resolvers::NoProbe),
+            probe_timeout: PROBE_TIMEOUT,
+            probe_slots: Arc::new(tokio::sync::Semaphore::new(PROBE_SLOTS)),
+            resolver_visitors: Arc::new(busy::Visitors::default()),
+            reach: Arc::new(reach::NoReach),
+            censorship_visitors: Arc::new(busy::Visitors::default()),
+            dnsbl: Arc::new(dns::NoDns),
+            dnsbl_query_timeout: dnsbl::QUERY_TIMEOUT,
+            blocklist_visitors: Arc::new(busy::Visitors::default()),
         }
     }
 }
