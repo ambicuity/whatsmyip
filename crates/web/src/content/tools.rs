@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -193,7 +193,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
         summary: "Combines traceroute and ping to show every hop to a target and where loss or delay begins.",
         how: &[
             "Runs mtr on our server towards the target's IPv4 address with ICMP probes.",
-            "Repeats 10 cycles by default (10 to 100 with ?packets=) to gather loss and latency per hop.",
+            "Repeats 10 cycles by default (10 to 50 with ?packets=) to gather loss and latency per hop.",
             "Resolves reverse DNS, ASN and location for each public hop.",
         ],
         endpoint: "mtr/{host}",
@@ -218,16 +218,19 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
         name: "Rule / Routing Test",
         summary: "Checks whether your traffic leaves through the same public address on every path, and which AS path a trace crosses.",
         how: &[
-            "Reads your exit address through Cloudflare, straight from our IPv4 host and over STUN (UDP).",
+            "Your browser reads your exit address through Cloudflare, straight from our IPv4 host and over STUN (UDP); this comparison has no API endpoint.",
             "Reports MATCHED when they agree and names the path that differs when they do not.",
             "Shows the Cloudflare data centre that served you and the AS path of the last MTR trace.",
         ],
         endpoint: "mtr/{host}",
         fields: &[
-            ("via_cf", "string", "Exit address seen through Cloudflare"),
-            ("direct_v4", "string", "Exit address seen by the IPv4 host"),
-            ("stun", "string", "Exit address seen over STUN"),
-            ("as_path", "array", "ASNs crossed by the last trace"),
+            (
+                "route",
+                "array",
+                "Hops of the trace; their asn values give the AS path",
+            ),
+            ("asn", "string", "Network owning a hop"),
+            ("reached", "boolean", "Whether the trace reached the target"),
         ],
         tips: &[
             "A single AS hop means direct peering, the best case.",

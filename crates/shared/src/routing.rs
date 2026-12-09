@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -36,6 +36,15 @@ fn reference(c: &PathCheck, v4: bool) -> Option<(&'static str, IpAddr)> {
         .find_map(|(n, ip)| ip.filter(|i| i.is_ipv4() == v4).map(|i| (n, i)))
 }
 
+/// IPv4 exits must be equal; IPv6 exits match within one /64, since a host's temporary
+/// (privacy) and stable addresses share it and either may answer STUN.
+fn same_exit(a: IpAddr, b: IpAddr) -> bool {
+    match (a, b) {
+        (IpAddr::V6(a), IpAddr::V6(b)) => a.segments()[..4] == b.segments()[..4],
+        _ => a == b,
+    }
+}
+
 pub fn evaluate(c: &PathCheck) -> Verdict {
     if c.via_cf.is_none() && c.direct_v4.is_none() && c.stun.is_empty() {
         return Verdict::NotRun;
@@ -53,7 +62,7 @@ pub fn evaluate(c: &PathCheck) -> Verdict {
             continue;
         }
         compared = true;
-        if ip != ref_ip && !split.contains(&name) {
+        if !same_exit(ip, ref_ip) && !split.contains(&name) {
             split.push(name);
         }
     }
@@ -150,5 +159,25 @@ mod tests {
         assert_eq!(trace_colo("colo=sfo"), None);
         assert_eq!(trace_colo("colo=SFOX"), None);
         assert_eq!(trace_colo(""), None);
+    }
+
+    #[test]
+    fn ipv6_privacy_addresses_in_one_prefix_match() {
+        let c = PathCheck {
+            via_cf: Some(ip("2001:db8:1:2::aaaa")),
+            direct_v4: None,
+            stun: vec![ip("2001:db8:1:2::aaaa"), ip("2001:db8:1:2::1")],
+        };
+        assert_eq!(evaluate(&c), Verdict::Matched);
+    }
+
+    #[test]
+    fn ipv6_in_another_prefix_splits() {
+        let c = PathCheck {
+            via_cf: Some(ip("2001:db8:1:2::aaaa")),
+            direct_v4: None,
+            stun: vec![ip("2001:db8:9:9::1")],
+        };
+        assert_eq!(evaluate(&c), Verdict::Split(vec!["STUN"]));
     }
 }

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -11,7 +11,7 @@ mod stage;
 mod table;
 
 use crate::components::icon::Icon;
-use crate::net::get_json_within;
+use crate::net::get_json_cancellable;
 use crate::pages::values::{NA, copy_flash};
 use crate::probe::routing::RoutingRun;
 use crate::probe::sleep;
@@ -44,6 +44,8 @@ pub struct MtrState {
     pub routing: RwSignal<Option<RoutingRun>>,
     pub checking: RwSignal<bool>,
     alive: StoredValue<Arc<AtomicBool>>,
+    /// The running trace's request, aborted when the page closes so its server slot frees.
+    request: StoredValue<Option<web_sys::AbortController>, LocalStorage>,
 }
 
 impl MtrState {
@@ -57,6 +59,7 @@ impl MtrState {
             routing: RwSignal::new(None),
             checking: RwSignal::new(false),
             alive: StoredValue::new(Arc::new(AtomicBool::new(true))),
+            request: StoredValue::new_local(None),
         }
     }
 
@@ -80,6 +83,13 @@ impl MtrState {
         });
     }
 
+    /// Marks the page closed and cancels a running trace.
+    fn close(self) {
+        self.alive.get_value().store(false, Ordering::Relaxed);
+        self.request
+            .with_value(|r| r.as_ref().map(web_sys::AbortController::abort));
+    }
+
     /// Starts a trace; ignored while one runs.
     pub fn run(self) {
         if self.running.get_untracked() {
@@ -91,9 +101,15 @@ impl MtrState {
         self.elapsed_s.set(0);
         let alive = self.alive.get_value();
         self.count_seconds(alive.clone());
+        let Ok(controller) = web_sys::AbortController::new() else {
+            self.error.set(Some(NA.into()));
+            self.running.set(false);
+            return;
+        };
+        self.request.set_value(Some(controller.clone()));
         leptos::task::spawn_local(async move {
             let path = format!("/api/mtr/{}", js_sys::encode_uri_component(&target));
-            let got = get_json_within::<MtrReport>(&path, DEADLINE).await;
+            let got = get_json_cancellable::<MtrReport>(&path, DEADLINE, &controller).await;
             if !alive.load(Ordering::Relaxed) {
                 return;
             }
@@ -200,8 +216,7 @@ fn actions(state: MtrState, routing_tool: Signal<bool>) -> impl IntoView {
 #[component]
 pub fn MtrPage(#[prop(into)] tool: Signal<String>) -> impl IntoView {
     let state = MtrState::new();
-    let alive = state.alive.get_value();
-    on_cleanup(move || alive.store(false, Ordering::Relaxed));
+    on_cleanup(move || state.close());
     let active = move |t: &'static str| Signal::derive(move || tool.get() == t);
     // Opening Rule / Routing runs its check (it uses STUN); the MTR tool never does.
     Effect::new(move |_| {

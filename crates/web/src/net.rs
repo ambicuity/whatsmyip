@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-09
+// Version: 0.1.4 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -97,8 +97,18 @@ async fn fetch_text(
     deadline: Duration,
 ) -> Result<(Response, String), NetError> {
     let controller = AbortController::new().map_err(|_| NetError::Offline)?;
-    abort_after(&controller, deadline)?;
-    let response = fetch(path, body, &controller).await?;
+    fetch_text_with(path, body, deadline, &controller).await
+}
+
+/// `fetch_text` on the caller's controller, so the caller can also cancel it.
+async fn fetch_text_with(
+    path: &str,
+    body: Option<&str>,
+    deadline: Duration,
+    controller: &AbortController,
+) -> Result<(Response, String), NetError> {
+    abort_after(controller, deadline)?;
+    let response = fetch(path, body, controller).await?;
     let text = body_text(&response).await.map_err(|e| {
         if controller.signal().aborted() {
             NetError::Timeout
@@ -128,6 +138,15 @@ pub async fn get_json_within<T: DeserializeOwned>(
     deadline: Duration,
 ) -> Result<T, NetError> {
     decode(fetch_text(path, None, deadline).await?)
+}
+
+/// `get_json_within` that `controller.abort()` cancels (for example when the page closes).
+pub async fn get_json_cancellable<T: DeserializeOwned>(
+    path: &str,
+    deadline: Duration,
+    controller: &AbortController,
+) -> Result<T, NetError> {
+    decode(fetch_text_with(path, None, deadline, controller).await?)
 }
 
 /// GET `path` as text; an error status becomes `NetError::Http`.

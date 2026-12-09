@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -56,9 +56,25 @@ fn apply(at: &mut BTreeMap<usize, Pos>, kind: &str, pos: usize, arg: &str) {
     }
 }
 
+/// The last position to report: the target's, else one past the last answer.
+fn route_end(at: &BTreeMap<usize, Pos>, target: Option<IpAddr>) -> Option<usize> {
+    let last = at.keys().next_back().copied()?;
+    let reached = at.iter().find(|(_, p)| p.ip.is_some() && p.ip == target);
+    if let Some((k, _)) = reached {
+        return Some(*k);
+    }
+    let answered = at
+        .iter()
+        .filter(|(_, p)| p.ip.is_some())
+        .map(|(k, _)| *k)
+        .next_back();
+    Some(answered.map_or(0, |k| k + 1).min(last))
+}
+
 /// Hops from `mtr --raw` lines (`h pos ip`, `d pos name`, `x pos seq`, `p pos usec seq`).
 /// Without `x` lines every hop counts `cycles` probes. Positions after the one that is
-/// `target` are dropped; lines that do not parse are ignored.
+/// `target` are dropped; when the target never answers the route ends one row past the
+/// last hop that did (as mtr's own report does). Lines that do not parse are ignored.
 pub fn parse_raw(text: &str, cycles: u16, target: Option<IpAddr>) -> Vec<RawHop> {
     let mut at: BTreeMap<usize, Pos> = BTreeMap::new();
     for line in text.lines() {
@@ -71,13 +87,9 @@ pub fn parse_raw(text: &str, cycles: u16, target: Option<IpAddr>) -> Vec<RawHop>
         }
     }
     let saw_x = at.values().any(|p| p.sent > 0);
-    let last = at.keys().next_back().copied();
-    let end = at
-        .iter()
-        .find(|(_, p)| p.ip.is_some() && p.ip == target)
-        .map(|(k, _)| *k)
-        .or(last);
-    let Some(end) = end else { return Vec::new() };
+    let Some(end) = route_end(&at, target) else {
+        return Vec::new();
+    };
     (0..=end)
         .map(|pos| {
             let p = at.remove(&pos).unwrap_or_default();
@@ -330,5 +342,26 @@ mod tests {
             "1,192.0.2.1,\"a,b\"\"c\",AS1,12.5%,8,7,1.0,2.3,3.0,0.5,Paris"
         );
         assert_eq!(lines[2], "2,,,,100.0%,8,0,,,,,");
+    }
+
+    #[test]
+    fn unreached_target_ends_one_past_last_answer() {
+        // Hops 0-1 answer; mtr keeps probing positions 2-13 that never answer.
+        let mut text =
+            String::from("h 0 192.0.2.1\nx 0 1\np 0 1000 1\nh 1 192.0.2.2\nx 1 2\np 1 2000 2\n");
+        for pos in 2..14 {
+            text.push_str(&format!("x {pos} {}\n", pos + 1));
+        }
+        let hops = parse_raw(&text, 10, "198.51.100.9".parse().ok());
+        assert_eq!(hops.len(), 3, "two answering hops and one silent row");
+        assert_eq!(hops[2].ip, None);
+        assert_eq!(hops[2].sent, 1);
+    }
+
+    #[test]
+    fn nothing_answered_gives_one_silent_row() {
+        let hops = parse_raw("x 0 1\nx 1 2\nx 2 3\n", 10, None);
+        assert_eq!(hops.len(), 1);
+        assert_eq!(hops[0].ip, None);
     }
 }

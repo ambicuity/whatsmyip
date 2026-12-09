@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -20,13 +20,16 @@ pub const MTR_SLOTS: usize = 2;
 pub const MTR_TIMEOUT: Duration = Duration::from_secs(60);
 /// Most output read from `mtr`; a real trace is a few KiB.
 const MAX_OUTPUT: u64 = 1024 * 1024;
+/// Most of `mtr`'s stderr kept for the operator's log.
+const MAX_STDERR: u64 = 4 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TraceError {
     /// The `mtr` binary is missing.
     Unavailable,
     /// `mtr` failed (no permission for raw sockets, bad exit) or its output was unusable.
-    Failed,
+    /// The reason is for the server log, never for the visitor.
+    Failed(String),
 }
 
 pub trait Tracer: Send + Sync {
@@ -71,28 +74,41 @@ impl MtrCommand {
             .args(Self::args(ip, cycles))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn()
             .map_err(|e| match e.kind() {
                 std::io::ErrorKind::NotFound => TraceError::Unavailable,
-                _ => TraceError::Failed,
+                _ => TraceError::Failed(format!("cannot start mtr: {e}")),
             })?;
-        let mut out = String::new();
-        if let Some(stdout) = child.stdout.take() {
-            stdout
-                .take(MAX_OUTPUT)
-                .read_to_string(&mut out)
-                .await
-                .map_err(|_| TraceError::Failed)?;
-        }
-        let status = child.wait().await.map_err(|_| TraceError::Failed)?;
+        let (out, err) = tokio::join!(
+            read_capped(child.stdout.take(), MAX_OUTPUT),
+            read_capped(child.stderr.take(), MAX_STDERR)
+        );
+        let out = out.map_err(|e| TraceError::Failed(format!("reading mtr output: {e}")))?;
+        let status = child
+            .wait()
+            .await
+            .map_err(|e| TraceError::Failed(format!("waiting for mtr: {e}")))?;
         if status.success() {
-            Ok(out)
-        } else {
-            Err(TraceError::Failed)
+            return Ok(out);
         }
+        let why = err.unwrap_or_default();
+        let first = why.lines().next().unwrap_or("no message").trim();
+        Err(TraceError::Failed(format!("mtr {status}: {first}")))
     }
+}
+
+/// Reads at most `cap` bytes of a child's pipe as text.
+async fn read_capped(
+    pipe: Option<impl tokio::io::AsyncRead + Unpin>,
+    cap: u64,
+) -> std::io::Result<String> {
+    let mut text = String::new();
+    if let Some(pipe) = pipe {
+        pipe.take(cap).read_to_string(&mut text).await?;
+    }
+    Ok(text)
 }
 
 impl Tracer for MtrCommand {

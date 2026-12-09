@@ -35,7 +35,7 @@ impl Tracer for FakeTracer {
                 n.notified().await;
             }
             if self.fail {
-                return Err(TraceError::Failed);
+                return Err(TraceError::Failed("fake failure".into()));
             }
             Ok(RAW.to_string())
         })
@@ -98,7 +98,7 @@ async fn traces_resolved_ip_with_default_ten() {
 
 #[tokio::test]
 async fn packets_range_enforced() {
-    for bad in ["9", "101", "abc", "-1", ""] {
+    for bad in ["9", "51", "101", "abc", "-1", ""] {
         let t = Arc::new(FakeTracer::default());
         let uri = format!("/api/mtr/1.1.1.1?packets={bad}");
         let (status, _, body) = get(with(t.clone(), names()), &uri, &[]).await;
@@ -106,14 +106,9 @@ async fn packets_range_enforced() {
         assert!(t.calls.lock().unwrap().is_empty());
     }
     let t = Arc::new(FakeTracer::default());
-    let (status, _, _) = get(
-        with(t.clone(), names()),
-        "/api/mtr/1.1.1.1?packets=100",
-        &[],
-    )
-    .await;
+    let (status, _, _) = get(with(t.clone(), names()), "/api/mtr/1.1.1.1?packets=50", &[]).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(t.calls.lock().unwrap()[0].1, 100);
+    assert_eq!(t.calls.lock().unwrap()[0].1, 50);
 }
 
 #[tokio::test]
@@ -245,4 +240,40 @@ async fn mtr_command_parses_fake_binary() {
         .trace("1.1.1.1".parse().unwrap(), 10)
         .await;
     assert_eq!(missing, Err(TraceError::Unavailable));
+}
+
+#[tokio::test]
+async fn mtr_command_reports_why_it_failed() {
+    let got = MtrCommand::new("tests/data/denied-mtr.sh")
+        .trace("1.1.1.1".parse().unwrap(), 10)
+        .await;
+    let Err(TraceError::Failed(why)) = got else {
+        panic!("expected Failed, got {got:?}");
+    };
+    assert!(why.contains("Operation not permitted"), "{why}");
+    assert!(why.contains("exit"), "{why}");
+}
+
+#[tokio::test]
+async fn timed_out_child_is_killed_and_slots_return() {
+    let pid_file = std::env::temp_dir().join("whatsmyip-pid-mtr.pid");
+    let _ = std::fs::remove_file(&pid_file);
+    let st = api::State {
+        tracer: Arc::new(MtrCommand::new("tests/data/pid-mtr.sh")),
+        mtr_timeout: Duration::from_millis(400),
+        ..common::state()
+    };
+    // More timed-out traces than slots: a leaked slot would turn the last into 503 busy.
+    for _ in 0..3 {
+        let (status, _, body) = get(st.clone(), "/api/mtr/1.1.1.1", &[]).await;
+        assert_eq!(status, StatusCode::GATEWAY_TIMEOUT, "{body}");
+    }
+    let pid = std::fs::read_to_string(&pid_file).unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let alive = std::process::Command::new("kill")
+        .args(["-0", pid.trim()])
+        .status()
+        .unwrap()
+        .success();
+    assert!(!alive, "mtr child {pid} still running after the timeout");
 }

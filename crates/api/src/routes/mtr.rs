@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -20,7 +20,9 @@ use std::net::{IpAddr, Ipv4Addr};
 
 /// Probe rounds when `packets` is not given, and the accepted range (ARCHITECTURE.md).
 const DEFAULT_PACKETS: u16 = 10;
-const PACKETS: std::ops::RangeInclusive<u16> = 10..=100;
+/// mtr sends one round per second (non-root cannot go faster), so 50 rounds plus its
+/// closing wait fit the 60 s limit.
+const PACKETS: std::ops::RangeInclusive<u16> = 10..=50;
 const IPV6_ONLY: &str = "IPv6-only targets are not supported yet; the server has no IPv6 address.";
 
 fn packets(q: &HashMap<String, String>) -> Result<u16, ApiError> {
@@ -32,7 +34,7 @@ fn packets(q: &HashMap<String, String>) -> Result<u16, ApiError> {
         .ok()
         .filter(|n| PACKETS.contains(n))
         .ok_or_else(|| {
-            ApiError::InvalidInput("packets must be a whole number from 10 to 100".into())
+            ApiError::InvalidInput("packets must be a whole number from 10 to 50".into())
         })
 }
 
@@ -137,7 +139,10 @@ pub async fn trace(
         .map_err(|e| {
             ApiError::Upstream(match e {
                 TraceError::Unavailable => "Traceroute is not available on this server".into(),
-                TraceError::Failed => "The trace failed. Retry shortly.".into(),
+                TraceError::Failed(why) => {
+                    eprintln!("mtr: {why}");
+                    "The trace failed. Retry shortly.".into()
+                }
             })
         })?;
     Ok(out.send(to_value(&report(&st, name, ip, cycles, &text))?))

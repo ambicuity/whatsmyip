@@ -1,5 +1,5 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.1 · Updated: 2026-12-09
+# Version: 0.1.2 · Updated: 2026-12-09
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -16,12 +16,12 @@ COPY . .
 RUN cargo build --release -p api --locked \
  && cp target/release/api /api
 
-# Debian 12 like distroless cc-debian12, plus mtr for /api/mtr. Only mtr-packet gets raw
+# Debian 12 like distroless cc-debian12 (with its CA roots, for Whois/RDAP), plus mtr for /api/mtr. Only mtr-packet gets raw
 # sockets (file capability); Docker's default capability set includes NET_RAW, so the
 # container needs no extra flags. The server runs as uid 65532, as with distroless nonroot.
 FROM debian:12-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends mtr-tiny libcap2-bin \
+ && apt-get install -y --no-install-recommends ca-certificates mtr-tiny libcap2-bin \
  && setcap cap_net_raw+ep /usr/bin/mtr-packet \
  && apt-get purge -y libcap2-bin \
  && rm -rf /var/lib/apt/lists/* \

@@ -379,10 +379,68 @@ fn routing_docs_describe_what_is_measured() {
         assert!(!all.contains(claim), "claims {claim}: {all}");
     }
     assert!(all.contains("STUN") && all.contains("Cloudflare"), "{all}");
+    // Every documented field is a key /api/mtr really returns (report or hop).
+    let sample = shared::api::MtrReport {
+        route: vec![shared::api::MtrHop::default()],
+        ..Default::default()
+    };
+    let json = serde_json::to_value(&sample).unwrap();
+    let keys: Vec<String> = [&json, &json["route"][0]]
+        .iter()
+        .flat_map(|v| v.as_object().unwrap().keys().cloned())
+        .collect();
+    for d in [doc, web::content::tools::find(MTR).unwrap()] {
+        for f in d.fields {
+            assert!(
+                keys.iter().any(|k| k == f.0),
+                "{} documents {}, which /api/mtr does not return",
+                d.name,
+                f.0
+            );
+        }
+    }
     let mtr = web::content::tools::find(MTR).expect("mtr doc");
     assert!(
         mtr.fields.iter().any(|f| f.0 == "route"),
         "{:?}",
         mtr.fields
     );
+}
+
+#[wasm_bindgen_test]
+async fn leaving_mid_trace_cancels_the_request() {
+    // A trace that never answers; it notes when the page cancels it.
+    let fetch = replace(
+        "fetch",
+        r#"(input) => new Promise((_, reject) => {
+            window.__mtrAborted = false;
+            input.signal.addEventListener('abort', () => {
+                window.__mtrAborted = true;
+                reject(new DOMException('aborted', 'AbortError'));
+            });
+        })"#,
+    );
+    let (el, handle) = mount(MTR);
+    tick(30).await;
+    click(&el, ".mt-run");
+    tick(50).await;
+    drop(handle);
+    tick(50).await;
+    restore("fetch", fetch);
+    let aborted = js_sys::Reflect::get(&window(), &"__mtrAborted".into()).unwrap();
+    assert_eq!(
+        aborted.as_bool(),
+        Some(true),
+        "trace request still open after leaving"
+    );
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+fn api_reference_states_the_real_packet_range() {
+    let mtr = web::content::api_ref::ENDPOINTS
+        .iter()
+        .find(|e| e.path == "/api/mtr/{host}")
+        .expect("mtr endpoint");
+    assert_eq!(mtr.params[0].2, "10 – 50, default 10");
 }
