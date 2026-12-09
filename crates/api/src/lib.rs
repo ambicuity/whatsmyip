@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.7 · Updated: 2026-12-08
+// Version: 0.1.8 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -13,6 +13,7 @@ pub mod dns;
 pub mod error;
 pub mod format;
 pub mod geo;
+pub mod mtr;
 pub mod oui;
 pub mod rate_limit;
 pub mod rdap;
@@ -43,6 +44,10 @@ pub struct State {
     /// Bytes each client may move through the speed test per minute.
     pub speed: Arc<speed::SpeedBudget>,
     pub started: Instant,
+    pub tracer: Arc<dyn mtr::Tracer>,
+    /// Free trace slots; at most `mtr::MTR_SLOTS` run at once.
+    pub mtr_slots: Arc<tokio::sync::Semaphore>,
+    pub mtr_timeout: Duration,
 }
 
 impl State {
@@ -61,6 +66,9 @@ impl State {
             )),
             speed: Arc::new(speed::SpeedBudget::default()),
             started: Instant::now(),
+            tracer: Arc::new(mtr::NoTracer),
+            mtr_slots: Arc::new(tokio::sync::Semaphore::new(mtr::MTR_SLOTS)),
+            mtr_timeout: mtr::MTR_TIMEOUT,
         }
     }
 }

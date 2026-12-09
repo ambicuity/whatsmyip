@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.1 · Updated: 2026-12-08
+// Version: 0.2.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,6 +8,7 @@
 use api::config::Config;
 use api::dns::HickoryDns;
 use api::geo::GeoDb;
+use api::mtr::MtrCommand;
 use api::oui::OuiTable;
 use api::rdap::ReqwestRdap;
 use api::{State, UPSTREAM_TIMEOUT};
@@ -59,6 +60,7 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
         rdap: Arc::new(ReqwestRdap::new(UPSTREAM_TIMEOUT)?),
         oui: Arc::new(oui),
         origin_secret: c.origin_secret.clone(),
+        tracer: Arc::new(MtrCommand::new(&c.mtr_bin)),
         ..State::for_tests()
     })
 }

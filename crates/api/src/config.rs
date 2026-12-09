@@ -1,9 +1,9 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Settings from the environment: `BIND_ADDR`, `GEOIP_DIR`, `OUI_PATH`, `ORIGIN_SECRET`.
+//! Settings from the environment: `BIND_ADDR`, `GEOIP_DIR`, `OUI_PATH`, `ORIGIN_SECRET`, `MTR_BIN`.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -11,6 +11,7 @@ use std::path::PathBuf;
 const DEFAULT_BIND: &str = "127.0.0.1:8090";
 const DEFAULT_GEOIP_DIR: &str = "./data/geoip";
 const DEFAULT_OUI_PATH: &str = "./data/oui.csv";
+const DEFAULT_MTR_BIN: &str = "mtr";
 /// Shortest accepted Worker secret (`.env.example` asks for 32 random bytes as hex).
 const MIN_SECRET_LEN: usize = 32;
 
@@ -30,6 +31,8 @@ pub struct Config {
     pub geoip_dir: PathBuf,
     pub oui_path: PathBuf,
     pub origin_secret: Option<String>,
+    /// The `mtr` binary; found on `PATH` unless set.
+    pub mtr_bin: PathBuf,
 }
 
 impl Config {
@@ -67,6 +70,7 @@ impl Config {
             geoip_dir: PathBuf::from(get("GEOIP_DIR", DEFAULT_GEOIP_DIR)),
             oui_path: PathBuf::from(get("OUI_PATH", DEFAULT_OUI_PATH)),
             origin_secret,
+            mtr_bin: PathBuf::from(get("MTR_BIN", DEFAULT_MTR_BIN)),
         })
     }
 }
@@ -111,6 +115,13 @@ mod tests {
         assert_eq!(c.bind.port(), 9000);
         assert_eq!(c.geoip_dir, PathBuf::from("/data/geoip"));
         assert_eq!(c.origin_secret.as_deref(), Some(secret.as_str()));
+    }
+
+    #[test]
+    fn mtr_bin_defaults_to_mtr_and_can_be_set() {
+        assert_eq!(from(&[]).unwrap().mtr_bin, PathBuf::from("mtr"));
+        let c = from(&[("MTR_BIN", "/usr/sbin/mtr")]).unwrap();
+        assert_eq!(c.mtr_bin, PathBuf::from("/usr/sbin/mtr"));
     }
 
     #[test]

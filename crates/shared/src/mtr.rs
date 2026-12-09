@@ -20,6 +20,12 @@ pub struct RawHop {
     pub rtts_ms: Vec<f64>,
 }
 
+/// `mtr` measures in µs: times keep 3 decimals of a ms, loss 2 decimals of a percent.
+fn round(v: f64, places: i32) -> f64 {
+    let k = 10f64.powi(places);
+    (v * k).round() / k
+}
+
 /// Highest TTL `mtr` is run with; positions past it are ignored.
 const MAX_POS: usize = 64;
 
@@ -103,13 +109,13 @@ pub fn hop_stats(raw: &RawHop) -> MtrHop {
         n: raw.n,
         ip: raw.ip.map(|i| i.to_string()),
         host: raw.host.clone(),
-        loss_pct,
+        loss_pct: round(loss_pct, 2),
         sent,
         recv,
-        best_ms: r.iter().copied().reduce(f64::min),
-        avg_ms: avg,
-        worst_ms: r.iter().copied().reduce(f64::max),
-        stdev_ms: stdev,
+        best_ms: r.iter().copied().reduce(f64::min).map(|v| round(v, 3)),
+        avg_ms: avg.map(|v| round(v, 3)),
+        worst_ms: r.iter().copied().reduce(f64::max).map(|v| round(v, 3)),
+        stdev_ms: stdev.map(|v| round(v, 3)),
         ..MtrHop::default()
     }
 }
@@ -211,6 +217,20 @@ mod tests {
         );
         assert!((h.stdev_ms.unwrap() - 0.816).abs() < 0.001);
         assert_eq!(h.loss_pct, 0.0);
+    }
+
+    #[test]
+    fn times_round_to_microseconds() {
+        let raw = RawHop {
+            n: 1,
+            ip: None,
+            host: None,
+            sent: 3,
+            rtts_ms: vec![4.1, 4.3],
+        };
+        let h = hop_stats(&raw);
+        assert_eq!(h.avg_ms, Some(4.2));
+        assert_eq!(h.loss_pct, 33.33);
     }
 
     #[test]
