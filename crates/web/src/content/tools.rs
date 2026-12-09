@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-09
+// Version: 0.1.6 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -306,22 +306,32 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
     },
     ToolDoc {
         name: "Service Status",
-        summary: "Live health of the API, GeoIP engine, DNS anycast and gateways, with a 30-day uptime history.",
+        summary: "Health of our Rust API and its GeoIP data, with a 30-day record of the hours it was running.",
         how: &[
-            "Synthetic checks run every 30 seconds from multiple regions.",
-            "Latency, throughput and memory are sampled from the Rust service.",
-            "Incidents are recorded on the uptime timeline.",
+            "The page reads /api/health for the API version and GeoIP build, and times it every 5 seconds from your browser for the average latency.",
+            "The API records each UTC hour it runs (no addresses, no requests) and keeps 30 days; /api/status turns that into 60 bars of 12 hours.",
+            "Uptime counts the hours recorded since the first record; an hour with no record means the API was not there to write it.",
+            "Throughput is the API's requests per second over the last full minute; memory is its resident size.",
         ],
         endpoint: "status",
         fields: &[
-            ("uptime_pct", "number", "30-day availability"),
-            ("latency_ms", "number", "Median API latency"),
-            ("components", "array", "Per-service state"),
-            ("incidents", "array", "Recent events"),
+            (
+                "uptime_pct",
+                "number",
+                "Hours up since the first record, in percent",
+            ),
+            ("hours_up", "number", "Hours recorded in the last 30 days"),
+            (
+                "requests_per_s",
+                "number",
+                "Requests per second, last full minute",
+            ),
+            ("memory_bytes", "number", "Resident memory"),
+            ("bars", "array", "60 bars of 12 hours, oldest first"),
         ],
         tips: &[
-            "Amber bars on the timeline mark degraded minutes.",
-            "GeoIP database age above 30 days is flagged.",
+            "Green bars are fully up, amber bars had hours with no record, grey bars have no data yet.",
+            "A new server starts with no history: the record begins at its first hour.",
             "Check this page after any outage you notice.",
         ],
         related: &["Browser Information", "Connectivity Test", "Speed Test"],
