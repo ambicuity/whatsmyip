@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,10 +7,12 @@
 //! in this visit, shared by the home page and Your IP Info.
 
 use crate::net::{get_json, timed_get};
+use crate::probe::fingerprint::FingerprintProbe;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shared::api::IpInfo;
 use shared::results::{EdgeLatency, LeakResult, SecuritySummary, SpeedResult};
+use shared::trackers::Outcome;
 use wasm_bindgen::JsCast;
 
 const IP_PATH: &str = "/api/ip";
@@ -69,6 +71,9 @@ pub struct ResultsCtx {
     pub leak: RwSignal<Option<LeakResult>>,
     pub latency: RwSignal<Option<Vec<EdgeLatency>>>,
     pub security: RwSignal<Option<SecuritySummary>>,
+    /// Ad & Tracker Blocking outcomes, in catalogue order.
+    pub trackers: RwSignal<Option<Vec<Outcome>>>,
+    pub fingerprint: RwSignal<Option<FingerprintProbe>>,
 }
 
 pub fn provide_results() -> ResultsCtx {
@@ -77,6 +82,8 @@ pub fn provide_results() -> ResultsCtx {
         leak: RwSignal::new(None),
         latency: RwSignal::new(None),
         security: RwSignal::new(None),
+        trackers: RwSignal::new(None),
+        fingerprint: RwSignal::new(None),
     };
     provide_context(ctx);
     ctx
