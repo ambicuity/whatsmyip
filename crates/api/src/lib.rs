@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.12 · Updated: 2026-12-09
+// Version: 0.1.13 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -77,6 +77,8 @@ pub struct State {
     pub dnsbl_query_timeout: Duration,
     /// Visitors with a blocklist check running (one each).
     pub blocklist_visitors: Arc<busy::Visitors>,
+    /// The DNS leak zone and its runs; `None` when the listener is not configured.
+    pub leak: Option<Arc<leak::LeakZone>>,
 }
 
 /// Checks (resolver, censorship, blocklist) that may run at once on the server.
@@ -114,6 +116,7 @@ impl State {
             dnsbl: Arc::new(dns::NoDns),
             dnsbl_query_timeout: dnsbl::QUERY_TIMEOUT,
             blocklist_visitors: Arc::new(busy::Visitors::default()),
+            leak: None,
         }
     }
 }

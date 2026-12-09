@@ -1,9 +1,10 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Settings from the environment: `BIND_ADDR`, `GEOIP_DIR`, `OUI_PATH`, `ORIGIN_SECRET`, `MTR_BIN`.
+//! Settings from the environment: `BIND_ADDR`, `GEOIP_DIR`, `OUI_PATH`, `ORIGIN_SECRET`, `MTR_BIN`,
+//! and the DNS leak listener's `LEAK_ZONE`, `LEAK_NS`, `LEAK_DNS_ADDR` (all three or none).
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -23,6 +24,20 @@ pub enum ConfigError {
     ShortSecret,
     #[error("ORIGIN_SECRET must be set when BIND_ADDR is not a loopback address")]
     MissingSecret,
+    #[error("LEAK_ZONE, LEAK_NS and LEAK_DNS_ADDR must be set together (missing {0})")]
+    LeakPartial(&'static str),
+    #[error("{0} must be a domain name such as leak.example.net")]
+    LeakName(&'static str),
+    #[error("LEAK_DNS_ADDR must be an address and port such as 0.0.0.0:53")]
+    LeakAddr,
+}
+
+/// Where the DNS leak listener answers, and for which zone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeakConfig {
+    pub zone: String,
+    pub ns: String,
+    pub addr: SocketAddr,
 }
 
 #[derive(Debug, Clone)]
@@ -33,6 +48,8 @@ pub struct Config {
     pub origin_secret: Option<String>,
     /// The `mtr` binary; found on `PATH` unless set.
     pub mtr_bin: PathBuf,
+    /// `None`: no listener, and the DNS leak tests read "not available".
+    pub leak: Option<LeakConfig>,
 }
 
 impl Config {
@@ -71,8 +88,37 @@ impl Config {
             oui_path: PathBuf::from(get("OUI_PATH", DEFAULT_OUI_PATH)),
             origin_secret,
             mtr_bin: PathBuf::from(get("MTR_BIN", DEFAULT_MTR_BIN)),
+            leak: leak(&var)?,
         })
     }
+}
+
+/// The leak listener's settings: all three, or none.
+fn leak(var: &impl Fn(&str) -> Option<String>) -> Result<Option<LeakConfig>, ConfigError> {
+    let keys = ["LEAK_ZONE", "LEAK_NS", "LEAK_DNS_ADDR"];
+    let values = keys.map(|k| {
+        var(k)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    });
+    if values.iter().all(Option::is_none) {
+        return Ok(None);
+    }
+    let [zone, ns, addr] = values;
+    let need = |v: Option<String>, k: &'static str| v.ok_or(ConfigError::LeakPartial(k));
+    let (zone, ns, addr) = (
+        need(zone, keys[0])?,
+        need(ns, keys[1])?,
+        need(addr, keys[2])?,
+    );
+    let name = |v: &str, k: &'static str| {
+        shared::validate::parse_domain(v).map_err(|_| ConfigError::LeakName(k))
+    };
+    Ok(Some(LeakConfig {
+        zone: name(&zone, keys[0])?,
+        ns: name(&ns, keys[1])?,
+        addr: addr.parse().map_err(|_| ConfigError::LeakAddr)?,
+    }))
 }
 
 #[cfg(test)]
@@ -138,6 +184,39 @@ mod tests {
             !err.to_string().contains("short"),
             "the value is never echoed"
         );
+    }
+
+    #[test]
+    fn leak_listener_is_off_unless_all_three_are_set() {
+        assert!(from(&[]).unwrap().leak.is_none());
+        let c = from(&[
+            ("LEAK_ZONE", "Leak.Example.net."),
+            ("LEAK_NS", "ns.example.net"),
+            ("LEAK_DNS_ADDR", "127.0.0.1:5353"),
+        ])
+        .unwrap();
+        let l = c.leak.unwrap();
+        assert_eq!(l.zone, "leak.example.net");
+        assert_eq!(l.ns, "ns.example.net");
+        assert_eq!(l.addr.port(), 5353);
+        let err = from(&[("LEAK_ZONE", "leak.example.net")]).unwrap_err();
+        assert!(err.to_string().contains("LEAK_NS"), "{err}");
+    }
+
+    #[test]
+    fn leak_settings_are_checked() {
+        let bad_zone = from(&[
+            ("LEAK_ZONE", "not a domain"),
+            ("LEAK_NS", "ns.example.net"),
+            ("LEAK_DNS_ADDR", "127.0.0.1:53"),
+        ]);
+        assert!(bad_zone.unwrap_err().to_string().contains("LEAK_ZONE"));
+        let bad_addr = from(&[
+            ("LEAK_ZONE", "leak.example.net"),
+            ("LEAK_NS", "ns.example.net"),
+            ("LEAK_DNS_ADDR", "port 53"),
+        ]);
+        assert!(bad_addr.unwrap_err().to_string().contains("LEAK_DNS_ADDR"));
     }
 
     #[test]
