@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -91,7 +91,11 @@ fn signals_memo(visitor: VisitorCtx, results: ResultsCtx, nav: &NavFacts) -> Mem
     Memo::new(move |_| signals_now(visitor, results, local.as_deref(), dnt))
 }
 
-fn checks_memo(signals: Memo<Signals>, nav: &NavFacts) -> Memo<Vec<(&'static str, Check)>> {
+fn checks_memo(
+    signals: Memo<Signals>,
+    results: ResultsCtx,
+    nav: &NavFacts,
+) -> Memo<Vec<(&'static str, Check)>> {
     let https = nav.https;
     Memo::new(move |_| {
         use privacy::Signal as S;
@@ -99,7 +103,9 @@ fn checks_memo(signals: Memo<Signals>, nav: &NavFacts) -> Memo<Vec<(&'static str
         privacy::checklist(&ChecklistInputs {
             encrypted_dns: None,
             webrtc_shielded: s.get(S::Webrtc).passed(),
-            blocklist_clean: None,
+            blocklist_clean: results
+                .blocklist
+                .with(|b| clean_lists(b.as_ref()).map(|(c, a)| c == a)),
             dnt_gpc: s.get(S::DntGpc).passed(),
             tz_consistent: s.get(S::Timezone).passed(),
             trackers_blocked: s.get(S::Trackers).passed(),
@@ -110,6 +116,12 @@ fn checks_memo(signals: Memo<Signals>, nav: &NavFacts) -> Memo<Vec<(&'static str
             https: Some(https),
         })
     })
+}
+
+/// (clean, answered) lists, when at least one list answered.
+fn clean_lists(b: Option<&shared::api::BlocklistReport>) -> Option<(u32, u32)> {
+    b.filter(|b| b.answered > 0)
+        .map(|b| (b.answered.saturating_sub(b.listed), b.answered))
 }
 
 /// Runs the canvas/audio probe once when no earlier tool has.
@@ -129,7 +141,7 @@ impl Audit {
     pub fn new(visitor: VisitorCtx, results: ResultsCtx, nav: &NavFacts) -> Self {
         probe_if_absent(results.fingerprint);
         let signals = signals_memo(visitor, results, nav);
-        let checks = checks_memo(signals, nav);
+        let checks = checks_memo(signals, results, nav);
         let audit = Self {
             signals,
             score: Memo::new(move |_| privacy::score(&signals.get())),
@@ -154,7 +166,7 @@ impl Audit {
             let _ = results.security.try_set(Some(SecuritySummary {
                 percent,
                 archetype,
-                blocklists: None,
+                blocklists: results.blocklist.with(|b| clean_lists(b.as_ref())),
             }));
         });
     }
