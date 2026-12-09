@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-09
+// Version: 0.1.4 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -491,13 +491,13 @@ async fn security_summary_written_to_results() {
 
 #[wasm_bindgen_test]
 async fn unopened_server_cards_say_not_run() {
-    // The blocklist card runs only when its own tool is open; this is the DNS leak tool.
-    let (el, handle, _) = mount_security("In-depth DNS Leak Test", |_| {});
+    // The blocklist and DNS leak cards run only when their own tool is open.
+    let (el, handle, _) = mount_security("Security Checklist", |_| {});
     tick(50).await;
     let t = text(&el);
     assert!(t.contains("IN-DEPTH DNS LEAK TEST") && t.contains("IP BLOCKLIST CHECK"));
     assert!(t.matches("NOT RUN").count() >= 2, "{t}");
-    assert!(t.contains("Runs with the server-side tools"));
+    assert!(!t.contains("Server Queries Executed"), "{t}");
     drop(handle);
     el.remove();
 }

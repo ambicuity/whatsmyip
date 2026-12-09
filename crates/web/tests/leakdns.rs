@@ -15,6 +15,7 @@ use shared::api::IpInfo;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_test::*;
 use web::pages::leak::{DNS_LEAK, LeakPage, LeakState, WEBRTC};
+use web::pages::security::{DNS, INVISIBILITY, SecurityPage};
 use web::visitor::{Load, ResultsCtx, VisitorCtx, provide_results};
 
 wasm_bindgen_test_configure!(run_in_browser);
@@ -201,7 +202,11 @@ pub async fn settle(el: &web_sys::HtmlElement, part_name: &str) {
         let t = part(el, part_name);
         // The score footer (finished run), or the Security card's verdict badge, or a
         // failure line.
-        if t.contains("Score:") || t.contains("DETECTED") || t.contains("not available") {
+        if t.contains("Score:")
+            || t.contains("DETECTED")
+            || t.contains("Server Queries Executed")
+            || t.contains("not available")
+        {
             break;
         }
         tick(25).await;
@@ -388,6 +393,71 @@ async fn rerun_on_the_dns_tool_runs_the_dns_test_again() {
         .filter(|c| c.starts_with("POST "))
         .count();
     assert_eq!(posts, 2, "{:?}", calls());
+    drop(handle);
+    el.remove();
+}
+
+fn security(tool: &'static str) -> (web_sys::HtmlElement, impl Drop, ResultsCtx) {
+    mount(move || view! { <SecurityPage tool=tool.to_string() /> }.into_any())
+}
+
+#[wasm_bindgen_test]
+async fn security_dns_card_lists_resolvers_and_queries() {
+    let fetch = replace("fetch", &api(200, &report(), 5));
+    let (el, handle, results) = security(DNS);
+    settle(&el, "dns").await;
+    restore("fetch", fetch);
+    let card = part(&el, "dns");
+    for want in [
+        "LEAK · 1 RESOLVER IN ANOTHER NETWORK",
+        "12 Server Queries Executed",
+        "Telstra Pty Ltd (AU)",
+        "Cloudflare (US)",
+        "AT&T Services, Inc. (US)",
+        "12.81.92.1",
+        "Other network",
+    ] {
+        assert!(card.contains(want), "{want:?} in {card}");
+    }
+    for sample in [
+        "24 Server Queries",
+        "172.64.12.1",
+        "Encrypted DoH",
+        "Verified DNSSEC",
+        "Encrypted DoT",
+    ] {
+        assert!(!card.contains(sample), "design sample {sample:?}");
+    }
+    assert_eq!(
+        results.leak.get_untracked().and_then(|l| l.dns_leaks),
+        Some(1)
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn security_dns_card_clean_run_reads_zero_leaks() {
+    let fetch = replace("fetch", &api(200, &clean_report(), 5));
+    let (el, handle, _) = security(DNS);
+    settle(&el, "dns").await;
+    restore("fetch", fetch);
+    let card = part(&el, "dns");
+    assert!(card.contains("SECURE · ZERO LEAKS DETECTED"), "{card}");
+    assert!(card.contains("No resolver outside your network"), "{card}");
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn security_dns_card_waits_for_its_tool() {
+    reset_calls();
+    let fetch = replace("fetch", &api(200, &report(), 5));
+    let (el, handle, _) = security(INVISIBILITY);
+    tick(300).await;
+    restore("fetch", fetch);
+    assert!(leak_calls().is_empty(), "{:?}", calls());
+    assert!(part(&el, "dns").contains("NOT RUN"), "{}", part(&el, "dns"));
     drop(handle);
     el.remove();
 }

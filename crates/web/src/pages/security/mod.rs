@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -10,8 +10,8 @@
 mod atlas;
 mod blocklist;
 mod checklist;
+mod dnsleak;
 mod invisibility;
-mod later;
 mod persona;
 mod signals;
 
@@ -20,6 +20,7 @@ pub use signals::{Audit, signals_now, tz_reading};
 
 use crate::components::fit;
 use crate::components::icon::Icon;
+use crate::pages::leak::dns::DnsLeak;
 use crate::pages::values::{NA, copy_flash};
 use crate::probe::navigator;
 use crate::visitor::{Load, VisitorCtx, use_results, use_visitor};
@@ -121,7 +122,17 @@ pub fn SecurityPage(#[prop(into)] tool: Signal<String>) -> impl IntoView {
     });
     let is = move |name: &'static str| Signal::derive(move || tool.get() == name);
     let lists = blocklist::BlocklistState::new(results);
-    on_cleanup(move || lists.close());
+    let dns_leak = DnsLeak::new();
+    on_cleanup(move || {
+        lists.close();
+        dns_leak.close();
+    });
+    // Only opening In-depth DNS Leak Test looks up names on our DNS zone.
+    Effect::new(move |_| {
+        if tool.get() == DNS && dns_leak.idle() {
+            dns_leak.run(results);
+        }
+    });
     let ip = Signal::derive(move || ready(ctx, |i| Some(i.ip.clone())));
     // Only opening IP Blocklist Check asks the server to query the lists.
     Effect::new(move |_| {
@@ -144,7 +155,7 @@ pub fn SecurityPage(#[prop(into)] tool: Signal<String>) -> impl IntoView {
             </div>
             <div class="sc-bottom">
                 {invisibility::invisibility_card(audit, is(INVISIBILITY))}
-                {later::dns_card(is(DNS))}
+                {dnsleak::dns_card(dns_leak, is(DNS))}
                 {checklist::checklist_card(audit, is(CHECKLIST))}
             </div>
         </div>
