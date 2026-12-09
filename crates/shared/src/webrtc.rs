@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -174,6 +174,10 @@ fn same_network(a: IpAddr, b: IpAddr) -> bool {
 
 /// Compares a candidate with the addresses the website saw over HTTP.
 pub fn status(c: &Candidate, http_ips: &[IpAddr]) -> Status {
+    // A relay candidate carries the TURN server's address, never the visitor's.
+    if c.kind == Kind::Relay {
+        return Status::Secure("(Relay IP)");
+    }
     let Ok(ip) = c.addr.parse::<IpAddr>() else {
         return Status::Secure("(Hidden by mDNS)");
     };
@@ -202,11 +206,13 @@ pub fn dedupe(list: Vec<Candidate>) -> Vec<Candidate> {
         .collect()
 }
 
-/// Distinct public addresses among the candidates, in order.
+/// Distinct public addresses among the candidates, in order; relays (the TURN server's
+/// address) are left out.
 pub fn public_ips(list: &[Candidate]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for c in list {
-        if classify(&c.addr) == Some(Class::Public) && !out.contains(&c.addr) {
+        let public = c.kind != Kind::Relay && classify(&c.addr) == Some(Class::Public);
+        if public && !out.contains(&c.addr) {
             out.push(c.addr.clone());
         }
     }
@@ -456,5 +462,18 @@ mod tests {
             1
         );
         assert_eq!(leak_count(&list, &ips(&["81.2.69.1", "2001:db8:7::1"])), 2);
+    }
+
+    #[test]
+    fn relay_candidates_are_the_servers_address_not_a_leak() {
+        let relay = parse(
+            "candidate:9 1 udp 41885439 198.51.100.20 443 typ relay raddr 81.2.69.142 rport 61000",
+        )
+        .unwrap();
+        let http = ips(&["81.2.69.142"]);
+        assert_eq!(status(&relay, &http), Status::Secure("(Relay IP)"));
+        assert_eq!(leak_count(std::slice::from_ref(&relay), &http), 0);
+        assert!(public_ips(std::slice::from_ref(&relay)).is_empty());
+        assert!(!verdict(&[relay], &http).webrtc_leak);
     }
 }
