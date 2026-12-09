@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.13 · Updated: 2026-12-09
+// Version: 0.1.14 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -11,6 +11,7 @@ pub mod busy;
 pub mod censorship;
 pub mod client_ip;
 pub mod config;
+pub mod db;
 pub mod dns;
 pub mod dnsbl;
 pub mod dnssec;
@@ -79,6 +80,8 @@ pub struct State {
     pub blocklist_visitors: Arc<busy::Visitors>,
     /// The DNS leak zone and its runs; `None` when the listener is not configured.
     pub leak: Option<Arc<leak::LeakZone>>,
+    /// SQLite; `None` without `DATA_DIR` or when it cannot be opened.
+    pub db: Option<Arc<db::Db>>,
 }
 
 /// Checks (resolver, censorship, blocklist) that may run at once on the server.
@@ -117,6 +120,7 @@ impl State {
             dnsbl_query_timeout: dnsbl::QUERY_TIMEOUT,
             blocklist_visitors: Arc::new(busy::Visitors::default()),
             leak: None,
+            db: None,
         }
     }
 }

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-09
+// Version: 0.1.4 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -50,6 +50,8 @@ pub struct Config {
     pub mtr_bin: PathBuf,
     /// `None`: no listener, and the DNS leak tests read "not available".
     pub leak: Option<LeakConfig>,
+    /// SQLite's directory; `None`: no status history and no share links.
+    pub data_dir: Option<PathBuf>,
 }
 
 impl Config {
@@ -89,6 +91,10 @@ impl Config {
             origin_secret,
             mtr_bin: PathBuf::from(get("MTR_BIN", DEFAULT_MTR_BIN)),
             leak: leak(&var)?,
+            data_dir: var("DATA_DIR")
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from),
         })
     }
 }
@@ -201,6 +207,13 @@ mod tests {
         assert_eq!(l.addr.port(), 5353);
         let err = from(&[("LEAK_ZONE", "leak.example.net")]).unwrap_err();
         assert!(err.to_string().contains("LEAK_NS"), "{err}");
+    }
+
+    #[test]
+    fn data_dir_is_optional() {
+        assert_eq!(from(&[]).unwrap().data_dir, None);
+        let c = from(&[("DATA_DIR", " /data/db ")]).unwrap();
+        assert_eq!(c.data_dir, Some(PathBuf::from("/data/db")));
     }
 
     #[test]
