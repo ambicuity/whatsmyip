@@ -1,0 +1,288 @@
+// Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+// Version: 0.1.0 · Updated: 2026-12-09
+// Copyright © 2026 Ritesh Rana. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Browser tests for the Censorship Check card: server vantages from `/api/censorship`,
+//! the visitor's own DoH answers, and HTTPS reach. `fetch` is stubbed.
+
+#![cfg(target_arch = "wasm32")]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use leptos::prelude::*;
+use shared::api::IpInfo;
+use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen_test::*;
+use web::pages::dns::{CENSORSHIP, DNS, DnsPage};
+use web::theme::{Theme, ThemeCtx};
+use web::visitor::{Load, VisitorCtx, provide_results};
+
+wasm_bindgen_test_configure!(run_in_browser);
+
+async fn tick(ms: i32) {
+    let p = js_sys::Promise::new(&mut |resolve, _| {
+        web_sys::window()
+            .unwrap()
+            .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms)
+            .unwrap();
+    });
+    wasm_bindgen_futures::JsFuture::from(p).await.unwrap();
+}
+
+fn window() -> JsValue {
+    web_sys::window().unwrap().into()
+}
+
+fn replace(name: &str, js: &str) -> JsValue {
+    let orig = js_sys::Reflect::get(&window(), &name.into()).unwrap();
+    let make = js_sys::Function::new_with_args("orig", &format!("return ({js});"));
+    let new = make.call1(&JsValue::NULL, &orig).unwrap();
+    js_sys::Reflect::set(&window(), &name.into(), &new).unwrap();
+    orig
+}
+
+fn restore(name: &str, orig: JsValue) {
+    js_sys::Reflect::set(&window(), &name.into(), &orig).unwrap();
+}
+
+fn calls() -> Vec<String> {
+    js_sys::Array::from(&js_sys::Reflect::get(&window(), &"__calls".into()).unwrap())
+        .iter()
+        .filter_map(|c| c.as_string())
+        .collect()
+}
+
+fn reset_calls() {
+    js_sys::Reflect::set(&window(), &"__calls".into(), &js_sys::Array::new()).unwrap();
+}
+
+fn visitor() -> VisitorCtx {
+    VisitorCtx {
+        info: RwSignal::new(Load::Ready(IpInfo {
+            country_code: Some("GB".into()),
+            ..IpInfo::new("81.2.69.142".into())
+        })),
+        latency_ms: RwSignal::new(None),
+    }
+}
+
+pub fn mount(
+    tool: &'static str,
+    resolver: Option<&'static str>,
+) -> (web_sys::HtmlElement, impl Drop) {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let doc = web_sys::window().unwrap().document().unwrap();
+    let el: web_sys::HtmlElement = doc.create_element("div").unwrap().unchecked_into();
+    el.set_attribute("style", "width:1280px").unwrap();
+    doc.body().unwrap().append_child(&el).unwrap();
+    let handle = leptos::mount::mount_to(el.clone(), move || {
+        provide_context(visitor());
+        provide_results();
+        if let Some(r) = resolver {
+            provide_context(ThemeCtx {
+                settings: RwSignal::new(shared::settings::Settings {
+                    resolver: r.into(),
+                    ..Default::default()
+                }),
+                effective: Memo::new(|_| Theme::Dark),
+            });
+        }
+        view! { <DnsPage tool=tool.to_string() /> }
+    });
+    (el, handle)
+}
+
+fn text(el: &web_sys::HtmlElement) -> String {
+    el.text_content().unwrap_or_default()
+}
+
+fn all(el: &web_sys::HtmlElement, sel: &str) -> Vec<web_sys::HtmlElement> {
+    let list = el.query_selector_all(sel).unwrap();
+    (0..list.length())
+        .filter_map(|i| list.get(i))
+        .map(|n| n.unchecked_into())
+        .collect()
+}
+
+fn vantage(name: &str, ip: &str) -> String {
+    format!(
+        r#"{{"name":"{name}","place":"server","outcome":"answers","answers":["{ip}"],"asns":["AS13335"],"ms":12.0}}"#
+    )
+}
+
+fn censorship_json() -> String {
+    let names = [
+        "Cloudflare DoH",
+        "Google DoH",
+        "Quad9 DoH",
+        "NextDNS DoH",
+        "OpenDNS DoH",
+        "Cloudflare UDP",
+    ];
+    let list: Vec<String> = names.iter().map(|n| vantage(n, "104.16.1.1")).collect();
+    format!(
+        r#"{{"domain":"riteshrana.engineer","server":[{}],"reach":{{"ok":true,"status":200,"detail":"HTTP 200","ms":120.0}}}}"#,
+        list.join(",")
+    )
+}
+
+/// `google`: the A record dns.google gives the browser. `reach_ok`: the site answers.
+fn api(google: &str, reach_ok: bool) -> String {
+    let doh = |ip: &str| {
+        format!(
+            r#"{{"Status":0,"Answer":[{{"name":"riteshrana.engineer.","type":1,"TTL":60,"data":"{ip}"}}]}}"#
+        )
+    };
+    format!(
+        r#"(input) => {{
+            const url = typeof input === 'string' ? input : input.url;
+            window.__calls = (window.__calls || []).concat([url]);
+            const later = (b, s) => new Promise(ok => setTimeout(() => ok(new Response(b, {{ status: s }})), 5));
+            if (url.includes('/api/censorship/')) return later({cen:?}, 200);
+            if (url.startsWith('https://cloudflare-dns.com/')) return later({cf:?}, 200);
+            if (url.startsWith('https://dns.google/')) return later({gg:?}, 200);
+            if (url.includes('/api/bulk')) return later({bulk:?}, 200);
+            if (url === 'https://riteshrana.engineer/') return {reach} ? later('', 200) : Promise.reject(new TypeError('blocked'));
+            if (url.includes('/api/dns/') || url.includes('/api/resolvers/')) return later('{{"error":{{"code":"x","message":"x"}}}}', 503);
+            return later('{{}}', 404);
+        }}"#,
+        cen = censorship_json(),
+        cf = doh("104.16.1.1"),
+        gg = doh(google),
+        bulk = r#"[{"ip":"104.16.1.1","country":"US","asn":"AS13335 (Cloudflare)","location":null,"error":null,"org":null,"network":null}]"#,
+        reach = if reach_ok { "true" } else { "false" },
+    )
+}
+
+async fn settle(el: &web_sys::HtmlElement) {
+    for _ in 0..200 {
+        if text(el).contains("vantage points)") {
+            break;
+        }
+        tick(25).await;
+    }
+    tick(50).await;
+}
+
+fn third_party(c: &[String]) -> Vec<String> {
+    c.iter()
+        .filter(|u| {
+            u.contains("dns-query")
+                || u.contains("dns.google")
+                || u.contains("/api/censorship")
+                || u.starts_with("https://riteshrana")
+        })
+        .cloned()
+        .collect()
+}
+
+#[wasm_bindgen_test]
+async fn censorship_runs_only_on_its_tool() {
+    reset_calls();
+    let fetch = replace("fetch", &api("104.16.1.1", true));
+    let (el, handle) = mount(DNS, None);
+    tick(300).await;
+    assert!(third_party(&calls()).is_empty(), "{:?}", calls());
+    drop(handle);
+    el.remove();
+    let (el, handle) = mount(CENSORSHIP, None);
+    settle(&el).await;
+    restore("fetch", fetch);
+    let c = third_party(&calls());
+    assert!(
+        c.iter()
+            .any(|u| u.ends_with("/api/censorship/riteshrana.engineer")),
+        "{c:?}"
+    );
+    assert!(
+        c.iter()
+            .any(|u| u == "https://cloudflare-dns.com/dns-query?name=riteshrana.engineer&type=A"),
+        "{c:?}"
+    );
+    assert!(
+        c.iter()
+            .any(|u| u == "https://dns.google/resolve?name=riteshrana.engineer&type=A"),
+        "{c:?}"
+    );
+    assert!(
+        c.iter().any(|u| u == "https://riteshrana.engineer/"),
+        "{c:?}"
+    );
+    assert_eq!(c.len(), 4, "each once: {c:?}");
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn censorship_tiles_from_server_and_browser() {
+    let fetch = replace("fetch", &api("104.16.1.1", true));
+    let (el, handle) = mount(CENSORSHIP, None);
+    settle(&el).await;
+    restore("fetch", fetch);
+    let tiles = all(&el, ".dn-node");
+    assert_eq!(tiles.len(), 8);
+    assert!(text(&tiles[0]).contains("Cloudflare DoH") && text(&tiles[0]).contains("SV"));
+    assert!(
+        text(&tiles[0]).contains("Match · 12ms"),
+        "{}",
+        text(&tiles[0])
+    );
+    assert!(
+        text(&tiles[6]).contains("your browser") && text(&tiles[6]).contains("GB"),
+        "{}",
+        text(&tiles[6])
+    );
+    assert!(text(&tiles[7]).contains("AS13335"), "{}", text(&tiles[7]));
+    let t = text(&el);
+    assert!(t.contains("0/8"), "{t}");
+    assert!(
+        t.contains("0.0%") && t.contains("(0 of 8 vantage points)"),
+        "{t}"
+    );
+    assert!(t.contains("Vantage Point Verification Matrix"), "{t}");
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn censorship_flags_private_answer() {
+    let fetch = replace("fetch", &api("10.10.34.35", true));
+    let (el, handle) = mount(CENSORSHIP, None);
+    settle(&el).await;
+    restore("fetch", fetch);
+    let tiles = all(&el, ".dn-node");
+    assert!(
+        text(&tiles[7]).contains("Bogus answer"),
+        "{}",
+        text(&tiles[7])
+    );
+    let t = text(&el);
+    assert!(t.contains("1/8"), "{t}");
+    assert!(
+        t.contains("12.5%") && t.contains("(1 of 8 vantage points)"),
+        "{t}"
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn censorship_reach_rows_from_both_sides() {
+    let fetch = replace("fetch", &api("104.16.1.1", false));
+    let (el, handle) = mount(CENSORSHIP, None);
+    settle(&el).await;
+    restore("fetch", fetch);
+    let rows: Vec<String> = all(&el, ".dn-dpi-row").iter().map(text).collect();
+    assert!(
+        rows[0].contains("HTTPS reach from your browser") && rows[0].contains("NOT REACHED"),
+        "{rows:?}"
+    );
+    assert!(
+        rows[1].contains("HTTPS reach from our server")
+            && rows[1].contains("REACHED")
+            && rows[1].contains("HTTP 200"),
+        "{rows:?}"
+    );
+    drop(handle);
+    el.remove();
+}
