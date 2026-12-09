@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -17,6 +17,10 @@ const THEMES = [['dark', 'Night'], ['light', 'Light']] as const;
 const HEIGHT = 900;
 const MAX_DIFF = 0.02;
 const BASELINES = join(__dirname, 'baselines');
+/// Fail fast with the step's name instead of hanging until the test times out.
+const STEP = { timeout: 5_000 };
+/// Theme buttons only pick a theme; skip the stability wait, which can stall while canvases animate.
+const PICK = { ...STEP, force: true };
 
 type Kind = 'shell' | 'docs' | 'settings';
 interface Target { kind: Kind; name: string; group: string; collapsible: boolean }
@@ -48,7 +52,7 @@ async function ourTargets(page: Page): Promise<Target[]> {
   // Expand every docs group so all pages are listed.
   await page.goto(OURS + '#/docs/About');
   await page.waitForSelector('.doc-aside');
-  for (const g of await page.$$('.doc-group[aria-expanded="false"]')) await g.click();
+  for (const g of await page.$$('.doc-group[aria-expanded="false"]')) await g.click(STEP);
   const docs = await page.$$eval('.doc-aside > div', groups => groups.flatMap(g => {
     const head = g.querySelector('.doc-group');
     return [...g.querySelectorAll('[data-page]')].map(b => ({
@@ -73,33 +77,34 @@ async function openDesign(page: Page, t: Target, themeTitle: string) {
   await page.waitForSelector('button[title="Night"]');
   await settle(page, 800);
   const nav = { shell: 'ALL TOOLS', docs: 'DOCS', settings: 'SETTINGS' }[t.kind];
-  await page.getByText(nav, { exact: true }).first().click();
+  await page.getByText(nav, { exact: true }).first().click(STEP);
   await settle(page);
   if (t.kind !== 'shell') {
     const aside = page.locator('aside').first();
     const item = aside.getByText(t.name, { exact: true }).first();
     if (t.collapsible && !(await item.isVisible())) {
-      await aside.getByText(t.group, { exact: true }).first().click();
+      await aside.getByText(t.group, { exact: true }).first().click(STEP);
       await settle(page, 200);
     }
-    await item.click();
+    await item.click(STEP);
     await settle(page);
   }
-  await page.locator(`button[title="${themeTitle}"]`).first().click();
+  await page.locator(`button[title="${themeTitle}"]`).first().click(PICK);
 }
 
-/// Removes what the build drops by decision: sponsor strip and floating action buttons.
-async function hideRemoved(page: Page) {
-  await page.evaluate(() => {
+/// Removes what the build drops by decision: the sponsor strip, and the floating buttons
+/// on docs and settings (ours show them on Home and the dashboard only).
+async function hideRemoved(page: Page, keepFabs: boolean) {
+  await page.evaluate(keep => {
     document.querySelectorAll('[data-screen-label="Sponsors"]').forEach(e => ((e as HTMLElement).style.display = 'none'));
-    for (const title of ['Hide IP addresses', 'Copy share link', 'Snapshot history', 'Search tools']) {
+    for (const title of keep ? [] : ['Hide IP addresses', 'Copy share link', 'Snapshot history', 'Search tools']) {
       document.querySelectorAll(`button[title="${title}"]`).forEach(b => {
         let el: HTMLElement | null = b as HTMLElement;
         while (el && getComputedStyle(el).position !== 'fixed') el = el.parentElement;
         if (el) el.style.display = 'none';
       });
     }
-  });
+  }, keepFabs);
 }
 
 interface Rect { x: number; y: number; width: number; height: number }
@@ -139,7 +144,7 @@ for (const width of WIDTHS) {
         await ours.goto('about:blank');
         await ours.goto(OURS + ourHash(t));
         await ours.waitForSelector('main');
-        await ours.locator(`button[title="${title}"]`).first().click();
+        await ours.locator(`button[title="${title}"]`).first().click(PICK);
         await ours.evaluate(() => document.fonts.ready);
         await settle(ours);
         const rects = await coverRects(ours, t);
@@ -148,7 +153,7 @@ for (const width of WIDTHS) {
 
         await openDesign(design, t, title);
         await design.setViewportSize({ width, height: HEIGHT });
-        await hideRemoved(design);
+        await hideRemoved(design, t.kind === 'shell');
         await design.evaluate(() => document.fonts.ready);
         await settle(design, 600);
         await cover(design, rects);

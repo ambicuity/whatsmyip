@@ -1,9 +1,10 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Home, Your IP Info, IP Calculator and Whois at 1440, 1024 and 390 px in dark and light: the design against our
+// Home, Your IP Info, IP Calculator, Whois, Browser Information, Security, Trackers,
+// Snapshot History and the Diagnostic Report at 1440, 1024 and 390 px in dark and light: the design against our
 // build. Our build gets test-only API answers (the design's own sample values, so the
 // text lines up) and is driven to the design's sample inputs; none of this is shipped. Canvases animate and are hidden on both sides;
 // values that differ on purpose (measured here, "not available" until a tool runs) are
@@ -65,6 +66,48 @@ interface Screen {
   /// Use the design's fit zoom on ours: honest text ("not available") makes our content a few
   /// px taller, which would shift the zoom and every pixel below it.
   matchZoom?: boolean;
+  /// Runs before either page loads (both sides), e.g. to seed localStorage.
+  seed?: (page: Page, ours: boolean) => Promise<void>;
+  /// Puts the design's sample text into ours where honest values ("not available", real
+  /// counts) are a different length and would move the layout; each spot is covered too.
+  equalise?: (page: Page) => Promise<void>;
+  /// Extra covers below 900 px, where ours stacks columns the design squeezes (approved).
+  narrow?: string[];
+}
+
+/// Sets each match's text (nth match gets texts[n]); used only by `equalise` steps.
+async function setTexts(page: Page, sel: string, texts: string[]) {
+  await page.evaluate(([sel, texts]) => {
+    document.querySelectorAll(sel).forEach((el, i) => { if (i < texts.length) el.textContent = texts[i]; });
+  }, [sel, texts] as const);
+}
+
+/// The design's own seed snapshots (its `make()`), first two, so both sides list the same.
+function designSnapshots(now: number) {
+  const h = 3600e3;
+  const make = (ts: number, ts2: number, v: Record<string, any>) => ({
+    id: 's' + ts, ts, ts2, name: '', pinned: false,
+    data: {
+      ip: [['whatsmyip IPv4', [['IP', v.ip], ['Country', v.country], ['Region', v.region], ['City', v.city], ['Time zone', v.tz], ['ASN', v.asn], ['ISP', v.isp]]], ['whatsmyip IPv6', [['IP', v.ip6], ['ASN', v.asn]]]],
+      conn: ([['Google', 12], ['YouTube', 12], ['GitHub', 51], ['Cloudflare', 26], ['Claude', 25], ['ChatGPT', 21]] as [string, number][]).map(([n, ms], i) => [n, [['Status', 'OK'], ['Latency', (ms + (v.lat || 0) + (i % 2)) + ' ms'], ['Min latency', (ms + (v.lat || 0)) + ' ms']]]),
+      webrtc: ['stun.l.google.com:19302', 'stun.cloudflare.com:3478', 'global.stun.twilio.com'].map(x => [x, [['IP', v.ip], ['NAT type', v.nat], ['Country', v.country], ['Organization', v.org]]]),
+      dns: [['resolver-1.whatsmyip', v.dns1], ['resolver-2.whatsmyip', v.dns2]].map(([x, r]) => [x, [['IP', r], ['Country', v.country], ['Organization', v.dnsOrg]]]),
+      speed: v.speed || null,
+    },
+  });
+  const cf = { ip: '203.0.113.142', ip6: '2606:4700:4700::1111', country: 'United States', region: 'California', city: 'San Francisco', tz: 'America/Los_Angeles', asn: 'AS13335', isp: 'Cloudflare, Inc.', org: 'Cloudflare, Inc.', nat: 'Port Restricted Cone', dns1: '172.68.22.14', dns2: '172.68.22.15', dnsOrg: 'Cloudflare, Inc.', lat: 0 };
+  return [
+    make(now - 13 * h, now, { ...cf, speed: [['Download', '942.6 Mbps'], ['Upload', '481.2 Mbps'], ['Ping', '4.1 ms']] }),
+    make(now - 62 * h, now - 58 * h, { ...cf, ip: '172.56.21.84', ip6: '2607:fb90:1a2b::42', city: 'San Jose', asn: 'AS21928', isp: 'T-Mobile USA, Inc.', org: 'T-Mobile USA, Inc.', nat: 'Symmetric', dns1: '172.58.0.10', dns2: '172.58.0.11', dnsOrg: 'T-Mobile USA, Inc.', lat: 18 }),
+  ];
+}
+
+async function seedSnapshots(page: Page, ours: boolean) {
+  await page.addInitScript(([snaps, ours]) => {
+    localStorage.setItem('wmi-snapshots-v1', JSON.stringify(snaps));
+    // Our build would record this visit as a third snapshot; the design has no visit.
+    if (ours) localStorage.setItem('wmi-settings-v1', JSON.stringify({ history: false }));
+  }, [designSnapshots(Date.now()), ours] as const);
 }
 
 async function lookUp(page: Page, part: string, value: string, button: string) {
@@ -110,37 +153,114 @@ const SCREENS: Screen[] = [
       '.rs-cli-text', 'all:.rs-link-v', '.rs-latency-k'],
     matchZoom: true,
   },
+  {
+    name: 'status', hash: '#/tool/Browser%20Information', nav: 'ALL TOOLS', tool: 'Browser Information', ready: '.br',
+    equalise: async page => {
+      await setTexts(page, '.br-chip-v', ['99.998%', '100%', 'TLS 1.3', 'Active', 'SFO-Edge']);
+      await setTexts(page, '.br-badge', ['OPERATIONAL · 99.998%']);
+    },
+    // Measured here or "not available" until Phase 4; the design shows samples. The header
+    // echo, WebGL values and frame rate are this browser's own.
+    cover: ['.br-chips', '.br-ipchip', '.br-badge-row, .br-badge', '.br-metrics', '.br-bars', '.br-db-text', '.br-gws',
+      '[data-part=browser] .br-body', '[data-part=viewport] .br-body', '[data-part=webgl] .br-facts',
+      '[data-part=tls] .br-body', '.br-headers'],
+    matchZoom: true,
+  },
+  {
+    name: 'security', hash: '#/tool/Security%20Checklist', nav: 'ALL TOOLS', tool: 'Security Checklist', ready: '.sc',
+    // Real browser checks replace the design's samples (owner's answer 1); DNS-leak and
+    // blocklist cards wait for Phase 4.
+    cover: ['.sc-bar', 'all:.sc-ov', '.sc-persona', '.sc-pfacts', '[data-part=blocklist]', '.sc-bottom'],
+    narrow: ['.sc-top'],
+    matchZoom: true,
+  },
+  {
+    name: 'trackers', hash: '#/tool/Ad%20%26%20Tracker%20Blocking', nav: 'ALL TOOLS', tool: 'Ad & Tracker Blocking', ready: '.tr',
+    prepare: async page => {
+      await page.locator('.tr-run').click(STEP);
+      await page.waitForSelector('.tr-run:not([disabled])', { timeout: 60_000 });
+    },
+    equalise: async page => {
+      await page.evaluate(() => {
+        const t = document.querySelector('.tr-total');
+        const ring = t?.querySelector('.tr-ring');
+        if (!t || !ring) return;
+        t.replaceChildren(ring, '112 / 120 BLOCKED ');
+        const pct = document.createElement('span');
+        pct.className = 'tr-pct';
+        pct.textContent = '(93.3% Protection · SECURE)';
+        t.append(pct);
+      });
+    },
+    narrow: ['.tr-body'],
+    // Outcomes are this browser's (fingerprint rows differ by browser); totals follow them.
+    cover: ['.ii-summary', '.tr-total', 'all:.tr-row > span:nth-child(5)', 'all:.tr-tile-v', '.tr-run'],
+    matchZoom: true,
+  },
+  {
+    name: 'snapshots', hash: '#/tool/Snapshot%20History', nav: 'ALL TOOLS', tool: 'Snapshot History', ready: '.sn',
+    seed: seedSnapshots,
+    // Times are a few seconds apart and use the clock setting; no visit on either side.
+    cover: ['.sn-auto', 'all:.sn-range', 'all:.sn-tags', '.sn-sum span'],
+    matchZoom: true,
+  },
+  {
+    name: 'report', hash: '#/', nav: null, ready: '.home-identity',
+    prepare: async page => {
+      await page.locator('button[title="Share diagnostic report"]').click(STEP);
+      await page.waitForSelector('[role=dialog]');
+    },
+    prepareDesign: async page => {
+      await page.locator('button[title="Copy share link"]').first().dispatchEvent('click', undefined, STEP);
+    },
+    // The design's sample has its first four tests run; here only some ran, and the
+    // "(not tested)" suffix changes how the chips wrap.
+    equalise: async page => {
+      await page.evaluate(() => {
+        const run = ['IP Infos', 'Network Connectivity', 'WebRTC Leak Test', 'DNS Leak Test'];
+        document.querySelectorAll('.rp-chip').forEach(c => {
+          const nt = c.querySelector('.rp-nt');
+          if (run.some(n => c.textContent?.startsWith(n))) nt?.remove();
+          else if (!nt) {
+            const s = document.createElement('span');
+            s.className = 'rp-nt';
+            s.textContent = '(not tested)';
+            c.append(s);
+          }
+        });
+      });
+    },
+    // Only tests this browser ran are selectable; share links wait for Phase 4; the expiry
+    // starts from Settings (default 30 days) where the design always opens at 15 mins.
+    cover: ['.rp-count', '.rp-chips', '.rp-link', '.rp-select'],
+  },
 ];
 
 const settle = (page: Page, ms = 400) => page.waitForTimeout(ms);
 
 async function stubApi(page: Page) {
   await page.route('**/api/ip', r => r.fulfill({ json: FIXTURE }));
-  await page.route('**/api/health', r => r.fulfill({ json: { status: 'ok' } }));
+  await page.route('**/api/health', r => r.fulfill({ json: { status: 'ok', geoip: { city: '2026-12-06' } } }));
   await page.route('**/api/bulk', r => r.fulfill({ json: BULK }));
   await page.route('**/api/whois/*', r => r.fulfill({ json: WHOIS }));
   await page.route('**/api/asn/*', r => r.fulfill({ json: ASN }));
   await page.route('**/api/mac/*', r => r.fulfill({ json: MAC }));
+  await page.route('**/api/headers', r => r.fulfill({ json: { headers: [['user-agent', 'fixture']] } }));
+  // Tracker rows and anything else off this host fail, as a blocker would make them.
+  await page.route(url => !['127.0.0.1', 'localhost'].includes(url.hostname), r => r.abort());
 }
 
 async function hideCanvases(page: Page) {
   await page.addStyleTag({ content: 'canvas{visibility:hidden !important}' });
 }
 
-/// Removes what the build drops by decision (sponsor strip, floating buttons) and lets
-/// the design re-fit without them.
+/// Removes what the build drops by decision (sponsor strip) and lets the design re-fit
+/// without it. The floating buttons exist on both sides now.
 async function hideRemoved(page: Page) {
   await page.evaluate(() => {
     // Removed, not hidden: the design's fit() reserves the strip's height plus 20 px
     // whenever the element exists, even with display:none.
     document.querySelectorAll('[data-screen-label="Sponsors"]').forEach(e => e.remove());
-    for (const title of ['Hide IP addresses', 'Copy share link', 'Snapshot history', 'Search tools']) {
-      document.querySelectorAll(`button[title="${title}"]`).forEach(b => {
-        let el: HTMLElement | null = b as HTMLElement;
-        while (el && getComputedStyle(el).position !== 'fixed') el = el.parentElement;
-        if (el) el.style.display = 'none';
-      });
-    }
     window.dispatchEvent(new Event('resize'));
   });
 }
@@ -194,8 +314,8 @@ async function useZoom(page: Page, zoom: string | null) {
 
 interface Rect { x: number; y: number; width: number; height: number }
 
-async function coverRects(page: Page, s: Screen): Promise<Rect[]> {
-  const sels = ['.hdr-brand', '.hdr-search', ...s.cover];
+async function coverRects(page: Page, s: Screen, width: number): Promise<Rect[]> {
+  const sels = ['.hdr-brand', '.hdr-search', ...s.cover, ...(width < 900 ? s.narrow ?? [] : [])];
   const boxes = await Promise.all(sels.map(async sel => {
     const all = sel.startsWith('all:');
     const loc = page.locator(all ? sel.slice(4) : sel);
@@ -228,6 +348,7 @@ for (const width of WIDTHS) {
       for (const s of SCREENS) {
         const name = `${width}-${theme}-live-${s.name}`;
         await ours.setViewportSize({ width, height: HEIGHT });
+        if (s.seed) await s.seed(ours, true);
         await ours.goto('about:blank');
         await ours.goto(OURS + s.hash);
         await ours.waitForSelector(s.ready);
@@ -241,6 +362,7 @@ for (const width of WIDTHS) {
         await ours.evaluate(() => document.fonts.ready);
         await settle(ours, 1600);
 
+        if (s.seed) await s.seed(design, false);
         await openDesign(design, s, width, title);
         await hideRemoved(design);
         if (s.prepareDesign) await s.prepareDesign(design);
@@ -249,7 +371,8 @@ for (const width of WIDTHS) {
         await settle(design, 1600);
         if (s.matchZoom) await useZoom(ours, await zoomOf(design));
 
-        const rects = await coverRects(ours, s);
+        if (s.equalise) await s.equalise(ours);
+        const rects = await coverRects(ours, s, width);
         await cover(ours, rects);
         const mine = await ours.screenshot({ animations: 'disabled' });
         await cover(design, rects);

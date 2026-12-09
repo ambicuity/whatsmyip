@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.0 · **Updated:** 2026-12-08\
+**Version:** 0.1.1 · **Updated:** 2026-12-08\
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -29,6 +29,7 @@ Base URL `https://whatsmyip.riteshrana.engineer/api`. No key needed, 60 requests
 curl -H 'Accept: application/json' https://whatsmyip.riteshrana.engineer/api/ip
 curl https://whatsmyip.riteshrana.engineer/api/ip/1.1.1.1
 curl https://whatsmyip.riteshrana.engineer/api/dns/example.com
+curl https://whatsmyip.riteshrana.engineer/api/headers   # the request headers your client sent
 ```
 
 ## Privacy
