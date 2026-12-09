@@ -1,10 +1,11 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Keyboard shortcuts from the design's Keyboard Shortcuts page. Ignored while typing.
 
+use crate::components::report::{ReportCtx, use_report};
 use crate::pages::dashboard::DrawerCtx;
 use crate::router::navigate;
 use crate::theme::ThemeCtx;
@@ -28,7 +29,8 @@ fn is_typing() -> bool {
     })
 }
 
-fn focus_search() {
+/// Focuses the header's tool search.
+pub fn focus_search() {
     let input = web_sys::window()
         .and_then(|w| w.document())
         .and_then(|d| {
@@ -64,8 +66,17 @@ fn next_theme(current: ThemePref) -> ThemePref {
 }
 
 /// Runs one non-chord shortcut; returns true when the key was handled.
-fn single_key(key: &str, theme: ThemeCtx, drawer: RwSignal<bool>) -> bool {
+fn single_key(
+    key: &str,
+    theme: ThemeCtx,
+    drawer: RwSignal<bool>,
+    report: Option<ReportCtx>,
+) -> bool {
     match key {
+        "r" => match report {
+            Some(r) => r.open(),
+            None => return false,
+        },
         "?" => navigate(&Route::Docs("Keyboard Shortcuts".into())),
         "/" => focus_search(),
         "t" => theme.set_pref(next_theme(theme.pref())),
@@ -85,6 +96,7 @@ fn single_key(key: &str, theme: ThemeCtx, drawer: RwSignal<bool>) -> bool {
 /// Listens for shortcuts on the window for the life of the current owner.
 pub fn install(theme: ThemeCtx) {
     let drawer = expect_context::<DrawerCtx>().0;
+    let report = use_report();
     let g_pressed_at = StoredValue::new(None::<f64>);
     let handle = window_event_listener(leptos::ev::keydown, move |e| {
         if is_typing() || e.meta_key() || e.ctrl_key() || e.alt_key() {
@@ -105,7 +117,7 @@ pub fn install(theme: ThemeCtx) {
         }
         if key == "g" {
             g_pressed_at.set_value(Some(now));
-        } else if single_key(&key, theme, drawer) && key != "Escape" {
+        } else if single_key(&key, theme, drawer, report) && key != "Escape" {
             e.prevent_default();
         }
     });

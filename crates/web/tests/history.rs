@@ -1,0 +1,521 @@
+// Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+// Version: 0.1.1 · Updated: 2026-12-08
+// Copyright © 2026 Ritesh Rana. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Browser tests for Snapshot History, the floating buttons and the Diagnostic Report.
+//! Run with `cargo test -p web --target wasm32-unknown-unknown --test history`.
+
+#![cfg(target_arch = "wasm32")]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use leptos::prelude::*;
+use shared::api::IpInfo;
+use shared::settings::Settings;
+use shared::snapshot::{self, KEY, SnapData, Snapshot};
+use wasm_bindgen::JsCast;
+use wasm_bindgen_test::*;
+use web::pages::snapshots::SnapshotsPage;
+use web::snapshots::{SnapshotCtx, provide_snapshots};
+use web::theme::{Theme, ThemeCtx};
+use web::visitor::{Load, VisitorCtx, provide_results};
+
+wasm_bindgen_test_configure!(run_in_browser);
+
+async fn tick(ms: i32) {
+    let p = js_sys::Promise::new(&mut |resolve, _| {
+        web_sys::window()
+            .unwrap()
+            .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms)
+            .unwrap();
+    });
+    wasm_bindgen_futures::JsFuture::from(p).await.unwrap();
+}
+
+fn storage() -> web_sys::Storage {
+    web_sys::window().unwrap().local_storage().unwrap().unwrap()
+}
+
+fn host() -> web_sys::HtmlElement {
+    let doc = web_sys::window().unwrap().document().unwrap();
+    let el: web_sys::HtmlElement = doc.create_element("div").unwrap().unchecked_into();
+    el.set_attribute("style", "width:1280px;position:relative")
+        .unwrap();
+    doc.body().unwrap().append_child(&el).unwrap();
+    el
+}
+
+fn text(el: &web_sys::HtmlElement) -> String {
+    el.text_content().unwrap_or_default()
+}
+
+fn button(el: &web_sys::HtmlElement, label: &str) -> web_sys::HtmlElement {
+    let list = el.query_selector_all("button").unwrap();
+    (0..list.length())
+        .filter_map(|i| list.item(i))
+        .map(|n| n.unchecked_into::<web_sys::HtmlElement>())
+        .find(|b| b.text_content().unwrap_or_default().contains(label))
+        .unwrap_or_else(|| panic!("no button {label}"))
+}
+
+fn info(ip: &str) -> IpInfo {
+    IpInfo {
+        country: Some("United Kingdom".into()),
+        ..IpInfo::new(ip.into())
+    }
+}
+
+fn snap(id: &str, ts: f64, ip: &str, pinned: bool) -> Snapshot {
+    Snapshot {
+        id: id.into(),
+        ts,
+        ts2: ts,
+        name: String::new(),
+        pinned,
+        data: SnapData {
+            ip: snapshot::ip_group(&info(ip)),
+            ..SnapData::default()
+        },
+    }
+}
+
+struct World {
+    el: web_sys::HtmlElement,
+    visitor: VisitorCtx,
+    snaps: SnapshotCtx,
+    settings: RwSignal<Settings>,
+}
+
+/// Mounts the page with a fresh visitor (Loading) and `history` as given.
+fn mount(stored: Option<&str>, history: bool) -> (World, impl Drop + use<>) {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    match stored {
+        Some(s) => storage().set_item(KEY, s).unwrap(),
+        None => storage().remove_item(KEY).unwrap(),
+    }
+    let el = host();
+    let slot = std::rc::Rc::new(std::cell::Cell::new(None));
+    let out = slot.clone();
+    let handle = leptos::mount::mount_to(el.clone(), move || {
+        let settings = RwSignal::new(Settings {
+            history,
+            ..Settings::default()
+        });
+        provide_context(ThemeCtx {
+            settings,
+            effective: Memo::new(|_| Theme::Dark),
+        });
+        let visitor = VisitorCtx {
+            info: RwSignal::new(Load::Loading),
+            latency_ms: RwSignal::new(None),
+        };
+        provide_context(visitor);
+        provide_results();
+        let snaps = provide_snapshots();
+        out.set(Some((visitor, snaps, settings)));
+        view! { <SnapshotsPage /> }
+    });
+    let (visitor, snaps, settings) = slot.take().unwrap();
+    let world = World {
+        el,
+        visitor,
+        snaps,
+        settings,
+    };
+    (world, handle)
+}
+
+fn done<H>(w: World, handle: H) {
+    drop(handle);
+    w.el.remove();
+    storage().remove_item(KEY).unwrap();
+}
+
+#[wasm_bindgen_test]
+async fn snapshots_empty_without_storage() {
+    let (w, h) = mount(None, true);
+    tick(20).await;
+    let t = text(&w.el);
+    assert!(
+        t.contains("No snapshots yet. Save one to start tracking changes."),
+        "{t}"
+    );
+    assert!(t.contains("No snapshot selected."));
+    assert!(t.contains("SNAPSHOTS · 0"));
+    assert!(t.contains("Dashboard/Advanced Tools/Snapshot History"));
+    assert!(!t.contains("203.0.113.142") && !t.contains("172.56.21.84"));
+    done(w, h);
+}
+
+#[wasm_bindgen_test]
+async fn visit_records_once_and_extends() {
+    let (w, h) = mount(None, true);
+    w.visitor.info.set(Load::Ready(info("81.2.69.142")));
+    tick(30).await;
+    let first = w.snaps.list.get_untracked();
+    assert_eq!(first.len(), 1);
+    assert_eq!(w.snaps.visit.get_untracked(), Some(first[0].id.clone()));
+    w.visitor.info.set(Load::Ready(info("81.2.69.142")));
+    tick(30).await;
+    let again = w.snaps.list.get_untracked();
+    assert_eq!(again.len(), 1);
+    assert!(
+        again[0].ts2 > first[0].ts2,
+        "{} vs {}",
+        again[0].ts2,
+        first[0].ts2
+    );
+    let stored = snapshot::from_json(&storage().get_item(KEY).unwrap().unwrap());
+    assert_eq!(stored, again);
+    assert!(text(&w.el).contains("This visit"));
+    done(w, h);
+}
+
+#[wasm_bindgen_test]
+async fn save_now_prepends() {
+    let stored = snapshot::to_json(&[snap("s1", 1.0e12, "81.2.69.142", false)]);
+    let (w, h) = mount(Some(&stored), false);
+    w.visitor.info.set(Load::Ready(info("81.2.69.142")));
+    tick(20).await;
+    assert_eq!(
+        w.snaps.list.get_untracked().len(),
+        1,
+        "history off: no auto-record"
+    );
+    button(&w.el, "Save snapshot now").click();
+    tick(20).await;
+    let list = w.snaps.list.get_untracked();
+    assert_eq!(list.len(), 2);
+    assert_ne!(list[0].id, "s1");
+    assert!(text(&w.el).contains("Saved"));
+    done(w, h);
+}
+
+#[wasm_bindgen_test]
+async fn pin_survives_trim() {
+    let mut all: Vec<Snapshot> = (0..snapshot::MAX)
+        .map(|i| snap(&format!("s{i}"), 1.0e12 - i as f64, "81.2.69.142", false))
+        .collect();
+    all[snapshot::MAX - 1].pinned = true;
+    let (w, h) = mount(Some(&snapshot::to_json(&all)), false);
+    w.visitor.info.set(Load::Ready(info("81.2.69.142")));
+    tick(20).await;
+    button(&w.el, "Save snapshot now").click();
+    tick(20).await;
+    let list = w.snaps.list.get_untracked();
+    assert_eq!(list.len(), snapshot::MAX);
+    assert!(
+        list.iter()
+            .any(|s| s.id == format!("s{}", snapshot::MAX - 1))
+    );
+    assert!(
+        !list
+            .iter()
+            .any(|s| s.id == format!("s{}", snapshot::MAX - 2))
+    );
+    done(w, h);
+}
+
+#[wasm_bindgen_test]
+async fn corrupt_storage_renders_empty() {
+    let (w, h) = mount(Some("{not json"), true);
+    tick(20).await;
+    let t = text(&w.el);
+    assert!(t.contains("No snapshots yet."), "{t}");
+    done(w, h);
+}
+
+#[wasm_bindgen_test]
+async fn compare_shows_changed_ip() {
+    let stored = snapshot::to_json(&[
+        snap("s2", 1.0e12 + 3.6e6, "81.2.69.160", false),
+        snap("s1", 1.0e12, "81.2.69.142", false),
+    ]);
+    let (w, h) = mount(Some(&stored), false);
+    tick(20).await;
+    let t = text(&w.el);
+    assert!(t.contains("1 field changed since"), "{t}");
+    assert!(t.contains("IP changed") && t.contains("Comparing"));
+    assert!(w.el.query_selector(".sn-row.del").unwrap().is_some());
+    assert!(w.el.query_selector(".sn-row.add").unwrap().is_some());
+    assert!(t.contains("Not run in this snapshot"));
+    done(w, h);
+}
+
+#[wasm_bindgen_test]
+async fn history_off_records_nothing() {
+    let (w, h) = mount(None, false);
+    w.visitor.info.set(Load::Ready(info("81.2.69.142")));
+    tick(30).await;
+    assert!(w.snaps.list.get_untracked().is_empty());
+    assert!(storage().get_item(KEY).unwrap().is_none());
+    assert!(text(&w.el).contains("Auto-record off"));
+    button(&w.el, "Auto-record off").click();
+    tick(30).await;
+    assert!(w.settings.get_untracked().history);
+    assert_eq!(
+        w.snaps.list.get_untracked().len(),
+        1,
+        "turning it on records this visit"
+    );
+    done(w, h);
+}
+
+// ---- Floating buttons and Diagnostic Report ----
+
+use web::components::fabs::Fabs;
+use web::components::report::{ReportCtx, ReportPanel, provide_report};
+use web::pages::dashboard::DrawerCtx;
+
+struct App {
+    el: web_sys::HtmlElement,
+    settings: RwSignal<Settings>,
+    report: ReportCtx,
+}
+
+fn mount_app(ready: bool) -> (App, impl Drop + use<>) {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host();
+    let slot = std::rc::Rc::new(std::cell::Cell::new(None));
+    let out = slot.clone();
+    let handle = leptos::mount::mount_to(el.clone(), move || {
+        let settings = RwSignal::new(Settings::default());
+        let theme = ThemeCtx {
+            settings,
+            effective: Memo::new(|_| Theme::Dark),
+        };
+        provide_context(theme);
+        provide_context(DrawerCtx(RwSignal::new(false)));
+        let load = if ready {
+            Load::Ready(info("81.2.69.142"))
+        } else {
+            Load::Loading
+        };
+        provide_context(VisitorCtx {
+            info: RwSignal::new(load),
+            latency_ms: RwSignal::new(None),
+        });
+        provide_results();
+        let report = provide_report();
+        web::shortcuts::install(theme);
+        out.set(Some((settings, report)));
+        view! { <Fabs /> <ReportPanel /> }
+    });
+    let (settings, report) = slot.take().unwrap();
+    (
+        App {
+            el,
+            settings,
+            report,
+        },
+        handle,
+    )
+}
+
+fn key(k: &str) {
+    let init = web_sys::KeyboardEventInit::new();
+    init.set_key(k);
+    init.set_bubbles(true);
+    let ev = web_sys::KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).unwrap();
+    web_sys::window().unwrap().dispatch_event(&ev).unwrap();
+}
+
+fn by_title(el: &web_sys::HtmlElement, title: &str) -> web_sys::HtmlElement {
+    el.query_selector(&format!("button[title='{title}']"))
+        .unwrap()
+        .unwrap_or_else(|| panic!("no button titled {title}"))
+        .unchecked_into()
+}
+
+fn dialog(el: &web_sys::HtmlElement) -> Option<web_sys::Element> {
+    el.query_selector("[role='dialog']").unwrap()
+}
+
+fn open_report(app: &App) {
+    by_title(&app.el, "Share diagnostic report").click();
+}
+
+fn ip_filter() -> String {
+    let doc = web_sys::window().unwrap().document().unwrap();
+    let html: web_sys::HtmlElement = doc.document_element().unwrap().unchecked_into();
+    html.style().get_property_value("--ip-filter").unwrap()
+}
+
+/// Streamer mode must blur addresses: every IP element's CSS reads
+/// `filter: var(--ip-filter, none)`, so the theme has to set that variable.
+#[wasm_bindgen_test]
+async fn hide_ip_sets_the_blur_filter() {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host();
+    let slot = std::rc::Rc::new(std::cell::Cell::new(None));
+    let out = slot.clone();
+    let handle = leptos::mount::mount_to(el.clone(), move || {
+        out.set(Some(web::theme::provide_theme()));
+        view! { <span></span> }
+    });
+    let theme = slot.take().unwrap();
+    theme.settings.update(|s| s.blur_ip = true);
+    tick(10).await;
+    assert_eq!(ip_filter(), "blur(7px)");
+    theme.settings.update(|s| s.blur_ip = false);
+    tick(10).await;
+    assert_eq!(ip_filter(), "none");
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn fabs_privacy_toggles_blur() {
+    let (app, h) = mount_app(true);
+    tick(10).await;
+    by_title(&app.el, "Hide IP addresses").click();
+    tick(10).await;
+    assert!(app.settings.get_untracked().blur_ip);
+    by_title(&app.el, "Show IP addresses").click();
+    tick(10).await;
+    assert!(!app.settings.get_untracked().blur_ip);
+    drop(h);
+    app.el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn r_opens_report_and_esc_closes() {
+    let (app, h) = mount_app(true);
+    tick(10).await;
+    assert!(dialog(&app.el).is_none());
+    key("r");
+    tick(20).await;
+    assert!(dialog(&app.el).is_some());
+    let active = web_sys::window()
+        .unwrap()
+        .document()
+        .unwrap()
+        .active_element()
+        .unwrap();
+    assert_eq!(active.get_attribute("title").as_deref(), Some("Close"));
+    key("Escape");
+    tick(20).await;
+    assert!(dialog(&app.el).is_none());
+    assert!(app.report.0.get_untracked().is_none());
+    drop(h);
+    app.el.remove();
+}
+
+fn chip(el: &web_sys::HtmlElement, label: &str) -> web_sys::HtmlButtonElement {
+    let list = el.query_selector_all(".rp-chip").unwrap();
+    (0..list.length())
+        .filter_map(|i| list.item(i))
+        .map(|n| n.unchecked_into::<web_sys::HtmlButtonElement>())
+        .find(|b| b.text_content().unwrap_or_default().starts_with(label))
+        .unwrap_or_else(|| panic!("no chip {label}"))
+}
+
+#[wasm_bindgen_test]
+async fn report_lists_only_available_sections() {
+    let (app, h) = mount_app(true);
+    open_report(&app);
+    tick(20).await;
+    let t = text(&app.el);
+    assert!(t.contains("2 of 2 completed tests selected"), "{t}");
+    assert!(!chip(&app.el, "IP Infos").disabled());
+    assert!(!chip(&app.el, "Browser Information").disabled());
+    for name in [
+        "Speed Test",
+        "WebRTC Leak Test",
+        "Ad & Tracker Blocking Test",
+        "In-depth DNS Leak Test",
+        "MTR Test",
+    ] {
+        let c = chip(&app.el, name);
+        assert!(c.disabled(), "{name} should be disabled");
+        assert!(c.text_content().unwrap().contains("(not tested)"));
+    }
+    drop(h);
+    app.el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn report_mask_hides_ip_in_preview() {
+    let (app, h) = mount_app(true);
+    open_report(&app);
+    tick(20).await;
+    button(&app.el, "Preview shared content").click();
+    tick(10).await;
+    let pre = || {
+        app.el
+            .query_selector(".rp-json")
+            .unwrap()
+            .unwrap()
+            .text_content()
+            .unwrap()
+    };
+    assert!(pre().contains("81.2.69.142"), "{}", pre());
+    button(&app.el, "Mask IP tails").click();
+    tick(10).await;
+    assert!(
+        pre().contains("81.2.69.xxx") && !pre().contains("81.2.69.142"),
+        "{}",
+        pre()
+    );
+    assert!(pre().contains("\"tool\": \"whatsmyip.riteshrana.engineer\""));
+    drop(h);
+    app.el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn share_link_button_disabled() {
+    let (app, h) = mount_app(true);
+    open_report(&app);
+    tick(20).await;
+    let link = button(&app.el, "Create Share Link");
+    assert_eq!(link.get_attribute("aria-disabled").as_deref(), Some("true"));
+    link.click();
+    tick(10).await;
+    let t = text(&app.el);
+    assert!(!t.contains("/r/") && !t.contains("Link copied"), "{t}");
+    drop(h);
+    app.el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn download_noop_when_none_selected() {
+    let (app, h) = mount_app(true);
+    // Count object URLs and keep anchor clicks from downloading or navigating.
+    let install = js_sys::Function::new_no_args(
+        "window.__dl = 0; window.__orig = [URL.createObjectURL, HTMLAnchorElement.prototype.click];\
+         URL.createObjectURL = function (b) { window.__dl += 1; return window.__orig[0].call(URL, b); };\
+         HTMLAnchorElement.prototype.click = function () {};",
+    );
+    let restore = js_sys::Function::new_no_args(
+        "URL.createObjectURL = window.__orig[0]; HTMLAnchorElement.prototype.click = window.__orig[1];",
+    );
+    install.call0(&wasm_bindgen::JsValue::NULL).unwrap();
+    let count = || {
+        js_sys::Reflect::get(&web_sys::window().unwrap(), &"__dl".into())
+            .unwrap()
+            .as_f64()
+            .unwrap_or(0.0)
+    };
+    open_report(&app);
+    tick(20).await;
+    let before = count();
+    chip(&app.el, "IP Infos").click();
+    chip(&app.el, "Browser Information").click();
+    tick(10).await;
+    assert!(text(&app.el).contains("0 of 2 completed tests selected"));
+    button(&app.el, "Download JSON").click();
+    tick(10).await;
+    assert_eq!(count(), before, "nothing selected: no file");
+    chip(&app.el, "IP Infos").click();
+    tick(10).await;
+    button(&app.el, "Download JSON").click();
+    tick(10).await;
+    assert_eq!(
+        count(),
+        before + 1.0,
+        "control: one file once something is selected"
+    );
+    restore.call0(&wasm_bindgen::JsValue::NULL).unwrap();
+    drop(h);
+    app.el.remove();
+}

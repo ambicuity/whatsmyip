@@ -1,0 +1,74 @@
+/* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+   Version: 0.1.0 · Updated: 2026-12-08
+   Copyright © 2026 Ritesh Rana. All rights reserved.
+   SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Service Status & Browser Information, "Page Status Browser.dc.html". Values are the design's inline styles. */
+.br{display:flex;flex-direction:column;gap:18px}
+.br-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.br-intro{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1 1 420px}
+.br-h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-0.01em;color:var(--text)}
+.br-lead{margin:0;font-size:15px;color:var(--text-2)}
+.br-top-right{display:flex;align-items:center;gap:12px}
+.br-themes{display:flex;gap:2px;padding:3px;border-radius:8px;border:1px solid var(--border);background:var(--card)}
+.br-themes button{width:30px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--text);cursor:pointer;padding:0}
+.br-themes button.on{background:var(--active)}
+.br-ipchip{height:38px;display:flex;align-items:center;padding:0 14px;border-radius:8px;border:1px solid var(--border);background:var(--card);font-size:15px;color:var(--text-label);white-space:nowrap}
+.br-ipchip-v{color:var(--text);font-weight:500;filter:var(--ip-filter,none)}
+.br-ipchip-f{color:var(--green-text)}
+.br-chips{display:flex;flex-wrap:wrap;gap:8px}
+.br-chip{display:flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:var(--card);font-size:13.5px;color:var(--text-label)}
+.br-chip-v{color:var(--green-text);font-weight:500}
+.br-chip-v.na,.br-gw-v.na{color:var(--text-2)}
+.br-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+.br-card{background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;min-width:0}
+.br-card.active{border-color:var(--blue)}
+.br-card-head{display:flex;align-items:center;gap:9px;padding:14px 18px;border-bottom:1px solid var(--border-soft)}
+.br-card-head.spread{justify-content:space-between;gap:10px;flex-wrap:wrap}
+.br-title{font-size:16px;font-weight:600;color:var(--text)}
+.br-title svg,.br-card-head > svg{color:var(--text-2)}
+.br-title{display:flex;align-items:center;gap:9px}
+.br-badge{display:flex;align-items:center;gap:6px;padding:3px 9px;border-radius:5px;border:1px solid var(--border);background:var(--inset);color:var(--text-label);font-size:12px;font-weight:600}
+.br-badge.green{border-color:var(--green-border);background:var(--green-bg);color:var(--green-text)}
+.br-badge.red{border-color:var(--red);background:var(--red-bg);color:var(--red)}
+.br-badge-row{display:flex;align-items:center;gap:8px}
+.br-retry{height:26px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text);font:600 12px Inter,sans-serif;cursor:pointer}
+.br-body{padding:16px 18px;display:flex;flex-direction:column;gap:14px}
+.br-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}
+.br-metric,.br-fact{display:flex;flex-direction:column;gap:3px}
+.br-k{font-size:13px;color:var(--text-2)}
+.br-big{font-size:19px;font-weight:600;color:var(--text)}
+.br-v{font-size:15.5px;font-weight:600;color:var(--text)}
+.br-v.sm{font-size:15px}
+.br-v.md{font-size:14.5px}
+.br-v.wrap{overflow-wrap:anywhere}
+.br-mono{font:400 13.5px 'JetBrains Mono',monospace;color:var(--text);overflow-wrap:anywhere}
+.br-timeline{display:flex;flex-direction:column;gap:5px}
+.br-bars{display:flex;gap:2px;height:24px}
+.br-bar{flex:1;border-radius:2px;background:var(--track)}
+.br-bars-legend{display:flex;justify-content:space-between;font-size:12px;color:var(--text-2)}
+.br-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;align-items:center}
+.br-db{display:flex;align-items:center;gap:12px;padding:12px;border-radius:8px;border:1px solid var(--border);background:var(--inset)}
+.br-db-mark{width:36px;height:36px;flex-shrink:0;border-radius:50%;border:2px solid var(--text-2);display:grid;place-items:center;font-size:15px;font-weight:800;color:var(--text-label)}
+.br-db-text{display:flex;flex-direction:column}
+.br-db-name{font-size:15px;font-weight:600;color:var(--text)}
+.br-gws{display:flex;flex-direction:column;gap:4px;font-size:13.5px}
+.br-gw{display:flex;justify-content:space-between;gap:8px}
+.br-gw-k{display:flex;align-items:center;gap:6px;color:var(--text-label)}
+.br-gw-v{color:var(--green-text)}
+.br-facts{display:grid;gap:14px}
+.br-facts.w150{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.br-facts.w130{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.br-facts.w120{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.br-facts.gap16{display:grid;gap:16px}
+.br-facts.gl{flex:1;min-width:240px}
+.br-ua-wrap{display:flex;flex-direction:column;gap:6px}
+.br-ua{padding:10px 14px;border-radius:7px;border:1px solid var(--border);background:var(--inset);font:400 13px/1.6 'JetBrains Mono',monospace;color:var(--text);overflow-wrap:anywhere}
+.br-gl{flex-direction:row;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.br-gl-art{width:88px;height:88px;flex-shrink:0;border-radius:8px;border:1px solid var(--border);background-color:var(--inset);background-image:linear-gradient(var(--grid-fine) 1px,transparent 1px),linear-gradient(90deg,var(--grid-fine) 1px,transparent 1px);background-size:11px 11px;display:grid;place-items:center;color:var(--text-label)}
+.br-headers{padding:16px 18px;font:400 13.5px/1.75 'JetBrains Mono',monospace;overflow-x:auto}
+.br-hline{white-space:nowrap}
+.br-hk{color:#0EA5E9}
+.br-hv{color:var(--text)}
+.br-hfail{display:flex;align-items:center;gap:10px;font-family:Inter,sans-serif;font-size:14px;color:var(--text-2)}
+.br-hshimmer{height:160px}

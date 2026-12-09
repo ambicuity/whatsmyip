@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -33,7 +33,7 @@ fn tag(ip: &str, secure: bool) -> String {
     }
 }
 
-fn ip_row(ctx: VisitorCtx) -> impl IntoView {
+fn ip_row(ctx: VisitorCtx, copy_label: &'static str) -> impl IntoView {
     let info = ctx.info;
     let copied = RwSignal::new(None::<&'static str>);
     let ready_ip = move || {
@@ -59,13 +59,15 @@ fn ip_row(ctx: VisitorCtx) -> impl IntoView {
                 }
             >
                 <Icon id="i-copy" size=14 />
-                {move || if done() { "COPIED" } else { "COPY" }}
+                {move || if done() { "COPIED" } else { copy_label }}
             </button>
         </div>
     }
 }
 
-fn identity(ctx: VisitorCtx) -> impl IntoView {
+/// The "YOUR PUBLIC IDENTIFIER" block; also heads the tracker page, whose button reads
+/// "COPY IP".
+pub(crate) fn identity(ctx: VisitorCtx, copy_label: &'static str) -> impl IntoView {
     let info = ctx.info;
     let v6 = move || {
         info.with(|l| {
@@ -82,7 +84,7 @@ fn identity(ctx: VisitorCtx) -> impl IntoView {
             }>
                 "YOUR PUBLIC IDENTIFIER " <Icon id="i-arrow" size=14 />
             </a>
-            {ip_row(ctx)}
+            {ip_row(ctx, copy_label)}
             <span class="ii-v6">{v6} " [IPv6]"</span>
             {move || ctx.info.with(|l| match l {
                 Load::Failed(msg) => Some(view! {
@@ -98,7 +100,7 @@ fn identity(ctx: VisitorCtx) -> impl IntoView {
 }
 
 /// The summary bar: ASN • place • latency • WebRTC • DNS.
-fn summary(ctx: VisitorCtx) -> impl IntoView {
+pub(crate) fn summary(ctx: VisitorCtx) -> impl IntoView {
     let info = ctx.info;
     let leak = use_results().leak;
     let latency = move || {
@@ -145,7 +147,7 @@ pub fn IpInfoView() -> impl IntoView {
         }
         view! {
             <div class="ii">
-                {identity(ctx)}
+                {identity(ctx, "COPY")}
                 {summary(ctx)}
                 {panel::globe_panel(ctx.info)}
                 <div class="ii-cards">

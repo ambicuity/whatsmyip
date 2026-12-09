@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -42,6 +42,11 @@ pub fn provide_router() {
 /// The current route. Must be called under `provide_router`.
 pub fn use_route() -> ReadSignal<Route> {
     expect_context::<RouteCtx>().0.read_only()
+}
+
+/// The current route, or `None` outside `provide_router` (tests).
+pub fn use_route_opt() -> Option<ReadSignal<Route>> {
+    use_context::<RouteCtx>().map(|c| c.0.read_only())
 }
 
 /// Moves to `route` by setting `location.hash`; the `hashchange` listener updates the signal.

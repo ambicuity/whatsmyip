@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-08
+// Version: 0.1.7 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -9,10 +9,14 @@ use crate::components::fit;
 use crate::components::offline::Online;
 use crate::components::search::PendingInput;
 use crate::components::sidebar::Sidebar;
+use crate::pages::browser::{self, BrowserPage};
 use crate::pages::calc::{self, CalcPage};
 use crate::pages::ip_info::IpInfoView;
 use crate::pages::research::{self, ResearchPage};
+use crate::pages::security::{self, SecurityPage};
+use crate::pages::snapshots::{self, SnapshotsPage};
 use crate::pages::status::{StatusKind, StatusPage};
+use crate::pages::trackers::{self, TrackersPage};
 use crate::router::navigate;
 use crate::storage;
 use crate::visitor::{use_results, use_visitor};
@@ -45,6 +49,10 @@ enum Page {
     IpInfo,
     Calc,
     Research,
+    Browser,
+    Trackers,
+    Security,
+    Snapshots,
     Other,
 }
 
@@ -53,6 +61,10 @@ fn page_of(tool: &str) -> Page {
         DEFAULT_TOOL => Page::IpInfo,
         calc::CALC | calc::BULK => Page::Calc,
         research::WHOIS | research::ASN | research::MAC => Page::Research,
+        browser::SERVICE | browser::BROWSER => Page::Browser,
+        trackers::TRACKERS => Page::Trackers,
+        t if security::TOOLS.contains(&t) => Page::Security,
+        snapshots::SNAPSHOTS => Page::Snapshots,
         _ => Page::Other,
     }
 }
@@ -64,6 +76,10 @@ fn tool_view(current: Signal<Option<String>>) -> AnyView {
         Page::IpInfo => view! { <IpInfoView /> }.into_any(),
         Page::Calc => view! { <CalcPage tool=name /> }.into_any(),
         Page::Research => view! { <ResearchPage tool=name /> }.into_any(),
+        Page::Browser => view! { <BrowserPage tool=name /> }.into_any(),
+        Page::Trackers => view! { <TrackersPage tool=name /> }.into_any(),
+        Page::Security => view! { <SecurityPage tool=name /> }.into_any(),
+        Page::Snapshots => view! { <SnapshotsPage /> }.into_any(),
         Page::Other => view! { <NotAvailable title=name /> }.into_any(),
     })
     .into_any()
@@ -99,6 +115,8 @@ pub fn Dashboard(
         results.leak.track();
         results.latency.track();
         results.security.track();
+        results.trackers.track();
+        results.fingerprint.track();
     });
     view! {
         <div class="dash">
