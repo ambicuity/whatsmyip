@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -36,7 +36,8 @@ pub const CHOICES: [(&str, &[&str]); 14] = [
     ("expire", &["24 hours", "7 days", "30 days"]),
     ("proto", &["IPv4", "IPv6", "Dual-stack"]),
     ("duration", &["10 seconds", "15 seconds", "30 seconds"]),
-    ("packets", &["10", "100"]),
+    // MTR rounds: one per second, so 50 is the most that fits the 60 s trace limit.
+    ("packets", &["10", "50"]),
     (
         "resolver",
         &[
@@ -216,6 +217,9 @@ mod tests {
     fn value_outside_the_options_falls_back() {
         assert_eq!(from_json(r#"{"expire":"Never"}"#).expire, "30 days");
         assert_eq!(from_json(r#"{"packets":"500"}"#).packets, "10");
+        // 100 rounds cannot finish within the server's 60 s trace limit.
+        assert_eq!(from_json(r#"{"packets":"100"}"#).packets, "10");
+        assert_eq!(from_json(r#"{"packets":"50"}"#).packets, "50");
         assert_eq!(from_json(r#"{"theme":"purple"}"#).theme, ThemePref::System);
     }
 
@@ -245,7 +249,7 @@ mod tests {
             theme: ThemePref::Dark,
             units: "Imperial".into(),
             motion: true,
-            packets: "100".into(),
+            packets: "50".into(),
             ..Settings::default()
         };
         assert_eq!(from_json(&to_json(&s)), s);

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -38,6 +38,9 @@ struct Pos {
 }
 
 fn apply(at: &mut BTreeMap<usize, Pos>, kind: &str, pos: usize, arg: &str) {
+    if !matches!(kind, "h" | "d" | "x" | "p") {
+        return;
+    }
     let p = at.entry(pos).or_default();
     match kind {
         "h" if p.ip.is_none() => p.ip = arg.parse().ok(),
@@ -143,11 +146,21 @@ pub fn as_path(route: &[MtrHop]) -> Vec<String> {
     out
 }
 
+/// One text cell. A value a spreadsheet would read as a formula (`= + - @`, tab, CR at the
+/// start, e.g. from a hostile reverse-DNS name) gets a leading `'`, so it stays text.
 fn cell(v: Option<&str>) -> String {
-    match v {
-        Some(s) if s.contains([',', '"', '\n']) => format!("\"{}\"", s.replace('"', "\"\"")),
-        Some(s) => s.to_string(),
-        None => String::new(),
+    let Some(s) = v else {
+        return String::new();
+    };
+    let s = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{s}")
+    } else {
+        s.to_string()
+    };
+    if s.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s
     }
 }
 
@@ -363,5 +376,36 @@ mod tests {
         let hops = parse_raw("x 0 1\nx 1 2\nx 2 3\n", 10, None);
         assert_eq!(hops.len(), 1);
         assert_eq!(hops[0].ip, None);
+    }
+
+    #[test]
+    fn csv_cells_cannot_start_a_formula() {
+        let hop = MtrHop {
+            n: 1,
+            host: Some("=HYPERLINK(\"http://x\")".into()),
+            asn: Some("+1".into()),
+            city: Some("@SUM(A1)".into()),
+            ip: Some("-2".into()),
+            ..MtrHop::default()
+        };
+        let report = MtrReport {
+            route: vec![hop],
+            ..MtrReport::default()
+        };
+        let row = csv(&report).lines().nth(1).unwrap_or_default().to_string();
+        for bad in [",=", ",+", ",@", ",-"] {
+            assert!(!row.contains(bad), "formula cell in {row}");
+        }
+        assert!(row.contains("'=HYPERLINK"), "{row}");
+    }
+
+    #[test]
+    fn unknown_line_kinds_add_no_hops() {
+        let hops = parse_raw(
+            "h 0 192.0.2.1\nx 0 1\np 0 1000 1\nz 40 junk\nq 9 junk\n",
+            1,
+            None,
+        );
+        assert_eq!(hops.len(), 1, "{hops:?}");
     }
 }

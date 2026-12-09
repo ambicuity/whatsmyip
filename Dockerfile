@@ -1,5 +1,5 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.2 · Updated: 2026-12-09
+# Version: 0.1.3 · Updated: 2026-12-09
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -23,6 +23,7 @@ FROM debian:12-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates mtr-tiny libcap2-bin \
  && setcap cap_net_raw+ep /usr/bin/mtr-packet \
+ && chmod u-s /usr/bin/mtr-packet \
  && apt-get purge -y libcap2-bin \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 65532 --no-create-home --shell /usr/sbin/nologin nonroot

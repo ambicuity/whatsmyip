@@ -147,12 +147,14 @@ async fn refuses_non_public_and_option_like_targets() {
         let t = Arc::new(FakeTracer::default());
         let (status, _, body) =
             get(with(t.clone(), names()), &format!("/api/mtr/{target}"), &[]).await;
-        assert!(
-            status == StatusCode::BAD_REQUEST || status == StatusCode::NOT_FOUND,
-            "{target}: {status} {body}"
-        );
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{target}: {body}");
         assert!(t.calls.lock().unwrap().is_empty(), "{target} reached mtr");
     }
+    // An empty target is not a route at all.
+    let t = Arc::new(FakeTracer::default());
+    let (status, _, _) = get(with(t.clone(), names()), "/api/mtr/", &[]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(t.calls.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -178,16 +180,24 @@ async fn third_concurrent_trace_is_busy() {
         ..FakeTracer::default()
     });
     let st = with(t.clone(), names());
-    let held: Vec<_> = (0..2)
-        .map(|_| {
+    let held: Vec<_> = ["203.0.113.1", "203.0.113.2"]
+        .into_iter()
+        .map(|ip| {
             let st = st.clone();
-            tokio::spawn(async move { get(st, "/api/mtr/1.1.1.1", &[]).await })
+            tokio::spawn(
+                async move { get(st, "/api/mtr/1.1.1.1", &[("x-forwarded-for", ip)]).await },
+            )
         })
         .collect();
     while t.calls.lock().unwrap().len() < 2 {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
-    let (status, headers, body) = get(st.clone(), "/api/mtr/1.1.1.1", &[]).await;
+    let (status, headers, body) = get(
+        st.clone(),
+        "/api/mtr/1.1.1.1",
+        &[("x-forwarded-for", "203.0.113.3")],
+    )
+    .await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(headers["retry-after"], "15");
     assert_eq!(json(&body)["error"]["code"], "busy");
@@ -276,4 +286,63 @@ async fn timed_out_child_is_killed_and_slots_return() {
         .unwrap()
         .success();
     assert!(!alive, "mtr child {pid} still running after the timeout");
+}
+
+#[tokio::test]
+async fn one_trace_at_a_time_per_visitor() {
+    let gate = Arc::new(Notify::new());
+    let t = Arc::new(FakeTracer {
+        hold: Some(gate.clone()),
+        ..FakeTracer::default()
+    });
+    let st = with(t.clone(), names());
+    let me = [("x-forwarded-for", "2001:db8:5:6::1")];
+    let first = {
+        let st = st.clone();
+        tokio::spawn(async move { get(st, "/api/mtr/1.1.1.1", &me).await })
+    };
+    while t.calls.lock().unwrap().is_empty() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    // Same /64, other address: the same visitor.
+    let again = [("x-forwarded-for", "2001:db8:5:6::99")];
+    let (status, headers, body) = get(st.clone(), "/api/mtr/1.1.1.1", &again).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert_eq!(json(&body)["error"]["code"], "rate_limited");
+    assert!(body.contains("already running"), "{body}");
+    assert_eq!(headers["retry-after"], "15");
+    assert_eq!(t.calls.lock().unwrap().len(), 1);
+    gate.notify_waiters();
+    assert_eq!(first.await.unwrap().0, StatusCode::OK);
+    let done = Arc::new(FakeTracer::default());
+    let st = api::State { tracer: done, ..st };
+    let (status, _, body) = get(st, "/api/mtr/1.1.1.1", &me).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "slot for this visitor came back: {body}"
+    );
+}
+
+#[tokio::test]
+async fn non_utf8_output_still_parses() {
+    let out = MtrCommand::new("tests/data/latin1-mtr.sh")
+        .trace("1.1.1.1".parse().unwrap(), 10)
+        .await
+        .unwrap();
+    assert!(out.contains("h 0 192.0.2.1"), "{out}");
+    assert!(out.contains("r\u{FFFD}uter.example"), "{out}");
+}
+
+#[tokio::test]
+async fn endless_output_stops_at_the_limit() {
+    let start = Instant::now();
+    let got = MtrCommand::new("tests/data/flood-mtr.sh")
+        .trace("1.1.1.1".parse().unwrap(), 10)
+        .await;
+    let Err(TraceError::Failed(why)) = got else {
+        panic!("expected Failed, got {:?}", got.map(|o| o.len()));
+    };
+    assert!(why.contains("1 MiB"), "{why}");
+    assert!(start.elapsed() < Duration::from_secs(5));
 }

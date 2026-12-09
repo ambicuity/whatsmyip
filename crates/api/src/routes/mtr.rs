@@ -1,11 +1,12 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! `GET /api/mtr/{host}?packets=N`: a trace from the server to a public IPv4 target.
 
 use super::to_value;
+use crate::client_ip::ClientIp;
 use crate::dns::{DnsError, RecordType, Resolver};
 use crate::format::Out;
 use crate::mtr::TraceError;
@@ -121,12 +122,17 @@ fn report(st: &State, name: String, ip: IpAddr, cycles: u16, raw: &str) -> MtrRe
 
 pub async fn trace(
     S(st): S<State>,
+    ClientIp(visitor): ClientIp,
     Path(raw): Path<String>,
     Query(q): Query<HashMap<String, String>>,
     out: Out,
 ) -> Result<Response, ApiError> {
     let cycles = packets(&q)?;
     let (name, ip) = target(&st, &raw).await?;
+    let _mine = st
+        .mtr_visitors
+        .claim(crate::rate_limit::bucket(visitor))
+        .ok_or(ApiError::TraceRunning)?;
     let _slot = st
         .mtr_slots
         .clone()

@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.4 · **Updated:** 2026-12-09\
+**Version:** 0.1.5 · **Updated:** 2026-12-09\
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -23,7 +23,7 @@ curl whatsmyip.riteshrana.engineer
 
 ## API
 
-Base URL `https://whatsmyip.riteshrana.engineer/api`. No key needed, 60 requests per minute per IP, formats `json · text · yaml · csv`. The speed endpoints have their own budget of 200 MB per IP per minute. The server runs at most two traces at a time; a third gets `503` with `Retry-After: 15`.
+Base URL `https://whatsmyip.riteshrana.engineer/api`. No key needed, 60 requests per minute per IP, formats `json · text · yaml · csv`. The speed endpoints have their own budget of 200 MB per IP per minute. Traces: at most two run at a time (a third gets `503` `busy`) and one per visitor (a second gets `429` `rate_limited`), both with `Retry-After: 15`; a trace past 60 s answers `504` `timeout`.
 
 ```bash
 curl -H 'Accept: application/json' https://whatsmyip.riteshrana.engineer/api/ip
