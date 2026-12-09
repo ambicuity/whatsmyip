@@ -244,3 +244,116 @@ async fn health_polling_stops_on_unmount() {
     assert_eq!(active_polls(), before);
     el.remove();
 }
+
+// ---- Ad & Tracker Blocking ----
+
+use shared::trackers::{CATALOGUE, Kind, Outcome};
+use web::pages::trackers::{TRACKERS, TrackerState, TrackersPage, set_base_override};
+
+fn resource_hosts() -> Vec<String> {
+    let perf = web_sys::window().unwrap().performance().unwrap();
+    perf.get_entries_by_type("resource")
+        .iter()
+        .filter_map(|e| js_sys::Reflect::get(&e, &"name".into()).ok()?.as_string())
+        .collect()
+}
+
+fn catalogue_hosts() -> Vec<&'static str> {
+    CATALOGUE
+        .iter()
+        .filter(|t| matches!(t.kind, Kind::Network { .. }))
+        .map(|t| t.domain)
+        .collect()
+}
+
+#[wasm_bindgen_test]
+async fn trackers_send_nothing_until_run() {
+    let (el, handle) =
+        mount_with(|| view! { <TrackersPage tool=TRACKERS.to_string() /> }.into_any());
+    tick(200).await;
+    let sent = resource_hosts();
+    for h in catalogue_hosts() {
+        assert!(!sent.iter().any(|u| u.contains(h)), "{h} requested on open");
+    }
+    let t = text(&el);
+    assert!(
+        t.contains("Run blocking test") && t.contains("Not run yet"),
+        "{t}"
+    );
+    assert!(t.contains("AD, TRACKER & TELEMETRY BLOCKING TEST"));
+    assert!(!t.contains("112") && !t.contains("/ 120"));
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn trackers_unreachable_hosts_count_blocked() {
+    set_base_override(Some("http://127.0.0.1:9".into()));
+    let state = TrackerState::new();
+    let (el, handle) = mount_with(move || {
+        view! { <TrackersPage tool=TRACKERS.to_string() state=state /> }.into_any()
+    });
+    state.run();
+    for _ in 0..60 {
+        if !state.running.get_untracked() {
+            break;
+        }
+        tick(100).await;
+    }
+    let outcomes = state.outcomes.get_untracked();
+    let net: Vec<Outcome> = CATALOGUE
+        .iter()
+        .zip(&outcomes)
+        .filter(|(t, _)| matches!(t.kind, Kind::Network { .. }))
+        .map(|(_, o)| *o)
+        .collect();
+    assert!(net.iter().all(|o| *o == Outcome::Blocked), "{net:?}");
+    let t = text(&el);
+    assert!(t.contains("8 / 8 BLOCKED"), "{t}");
+    assert!(t.contains("100.0% Protection · SECURE"));
+    assert!(t.contains("Re-run blocking test"));
+    set_base_override(None);
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn trackers_rerun_supersedes_old_run() {
+    set_base_override(Some("http://127.0.0.1:9".into()));
+    let state = TrackerState::new();
+    let (el, handle) = mount_with(move || {
+        view! { <TrackersPage tool=TRACKERS.to_string() state=state /> }.into_any()
+    });
+    state.run();
+    state.run();
+    for _ in 0..60 {
+        if !state.running.get_untracked() {
+            break;
+        }
+        tick(100).await;
+    }
+    assert_eq!(state.shown.get_untracked(), CATALOGUE.len());
+    assert!(
+        !state
+            .outcomes
+            .get_untracked()
+            .contains(&Outcome::Unmeasured)
+    );
+    set_base_override(None);
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn trackers_header_bar_uses_visitor() {
+    let (el, handle) =
+        mount_with(|| view! { <TrackersPage tool=TRACKERS.to_string() /> }.into_any());
+    tick(20).await;
+    let t = text(&el);
+    assert!(t.contains("81.2.69.142") && t.contains("COPY IP"), "{t}");
+    assert!(t.contains("WebRTC: not available"));
+    assert!(t.contains("curl whatsmyip.riteshrana.engineer"));
+    assert_no_samples(&t);
+    drop(handle);
+    el.remove();
+}
