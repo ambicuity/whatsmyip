@@ -1,19 +1,38 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.0 · Updated: 2026-12-08
+# Version: 0.1.1 · Updated: 2026-12-09
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+# Outside the workspace (see the root Cargo.toml): test with
+# `cargo test --manifest-path crates/worker/Cargo.toml`.
+
 [package]
 name = "wmi-worker"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-license.workspace = true
-authors.workspace = true
-repository.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "AGPL-3.0-or-later"
+authors = ["Ritesh Rana <contact@riteshrana.engineer>"]
+repository = "https://github.com/ambicuity/whatsmyip"
 publish = false
 
-[lints]
-workspace = true
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
 
 [dependencies]
+shared = { path = "../shared" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "z"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+worker = "0.9"

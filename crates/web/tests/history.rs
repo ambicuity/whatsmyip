@@ -527,7 +527,11 @@ async fn share_link_posts_the_masked_report_and_shows_the_link() {
         .unchecked_into::<web_sys::HtmlSelectElement>()
         .value();
     let sent: serde_json::Value = serde_json::from_str(&posted().expect("posted")).unwrap();
-    assert_eq!(sent["ttl_s"].as_u64(), shared::report::ttl_of(&chosen).map(u64::from), "{chosen}");
+    assert_eq!(
+        sent["ttl_s"].as_u64(),
+        shared::report::ttl_of(&chosen).map(u64::from),
+        "{chosen}"
+    );
     assert_eq!(sent["report"]["tool"], "whatsmyip.riteshrana.engineer");
     let raw = sent.to_string();
     assert!(
@@ -835,8 +839,14 @@ fn privacy_text_says_what_share_links_and_status_keep() {
         .find(|(h, _)| *h == "What we store")
         .unwrap()
         .1;
-    assert!(store.contains("share link") && store.contains("until its link expires"), "{store}");
+    assert!(
+        store.contains("share link") && store.contains("until its link expires"),
+        "{store}"
+    );
     assert!(store.contains("Mask IP tails"), "{store}");
     assert!(store.contains("which hours the API was running"), "{store}");
-    assert!(!store.contains("error rates"), "nothing counts errors: {store}");
+    assert!(
+        !store.contains("error rates"),
+        "nothing counts errors: {store}"
+    );
 }
