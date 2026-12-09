@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -11,17 +11,19 @@ mod common;
 use api::State;
 use api::dns::{BoxFut, DnsError, DnsLookup, RecordType, Resolver};
 use api::reach::Reach;
-use api::resolvers::{Outcome, ResolverProbe, Sample, Target};
+use api::resolvers::{Outcome, Proto, ResolverProbe, Sample, Target};
 use axum::http::StatusCode;
 use common::{get, json};
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::Notify;
+use tokio::time::Instant;
 
-/// Every DoH resolver answers `answer`; records who was asked.
+/// Every DoH resolver answers `answer`, plain UDP answers `udp`; records who was asked.
 struct FakeProbe {
     answer: &'static str,
+    udp: Mutex<Option<Sample>>,
     asked: Mutex<Vec<Target>>,
     hold: Option<Arc<Notify>>,
 }
@@ -30,6 +32,7 @@ impl FakeProbe {
     fn new(answer: &'static str) -> Arc<Self> {
         Arc::new(Self {
             answer,
+            udp: Mutex::new(None),
             asked: Mutex::new(Vec::new()),
             hold: None,
         })
@@ -37,11 +40,21 @@ impl FakeProbe {
 }
 
 impl ResolverProbe for FakeProbe {
-    fn samples<'a>(&'a self, t: Target, _: &'a str, n: usize) -> BoxFut<'a, Vec<Sample>> {
+    fn samples<'a>(
+        &'a self,
+        t: Target,
+        _: &'a str,
+        n: usize,
+        _: Instant,
+    ) -> BoxFut<'a, Vec<Sample>> {
         Box::pin(async move {
             self.asked.lock().unwrap().push(t);
             if let Some(h) = &self.hold {
                 h.notified().await;
+            }
+            if t.proto == Proto::Udp {
+                let udp = self.udp.lock().unwrap().clone();
+                return vec![udp.unwrap_or((Outcome::Failed, None)); n];
             }
             vec![(Outcome::Answers(vec![self.answer.into()]), Some(12.0)); n]
         })
@@ -52,10 +65,9 @@ impl ResolverProbe for FakeProbe {
     }
 }
 
-/// Plain DNS: the DoH host names, and `udp` for anything else.
-struct FakeDns {
-    udp: Result<Vec<String>, DnsError>,
-}
+/// Plain DNS through the server's shared (cached) resolver: only the DoH host names.
+/// Anything else fails, so a vantage must not come from here.
+struct FakeDns;
 
 impl DnsLookup for FakeDns {
     fn lookup<'a>(
@@ -68,19 +80,22 @@ impl DnsLookup for FakeDns {
             match name {
                 "dns.nextdns.io" => Ok(vec!["45.90.28.1".into()]),
                 "doh.opendns.com" => Ok(vec!["146.112.41.2".into()]),
-                _ => self.udp.clone(),
+                _ => Err(DnsError::Upstream),
             }
         })
     }
 }
 
 #[derive(Default)]
-struct FakeReach(Mutex<Vec<(String, IpAddr)>>);
+struct FakeReach(Mutex<Vec<(String, IpAddr)>>, bool);
 
 impl Reach for FakeReach {
     fn https<'a>(&'a self, domain: &'a str, ip: IpAddr) -> BoxFut<'a, shared::api::Reach> {
         Box::pin(async move {
             self.0.lock().unwrap().push((domain.to_string(), ip));
+            if self.1 {
+                std::future::pending::<()>().await;
+            }
             shared::api::Reach {
                 ok: true,
                 status: Some(200),
@@ -91,11 +106,22 @@ impl Reach for FakeReach {
     }
 }
 
+/// What Cloudflare over plain UDP answers, as the probe reports it.
+fn udp_sample(udp: Result<Vec<String>, DnsError>) -> Sample {
+    match udp {
+        Ok(a) => (Outcome::Answers(a), Some(12.0)),
+        Err(DnsError::NoRecords) => (Outcome::Answers(Vec::new()), Some(12.0)),
+        Err(DnsError::NxDomain) => (Outcome::NxDomain, Some(12.0)),
+        Err(DnsError::Upstream) => (Outcome::Failed, None),
+    }
+}
+
 fn with(probe: Arc<FakeProbe>, udp: Result<Vec<String>, DnsError>) -> (State, Arc<FakeReach>) {
+    *probe.udp.lock().unwrap() = Some(udp_sample(udp));
     let reach = Arc::new(FakeReach::default());
     let st = State {
         probe,
-        dns: Arc::new(FakeDns { udp }),
+        dns: Arc::new(FakeDns),
         reach: reach.clone(),
         ..common::state()
     };
@@ -188,6 +214,7 @@ async fn censorship_one_in_flight_per_visitor() {
     let gate = Arc::new(Notify::new());
     let probe = Arc::new(FakeProbe {
         answer: "1.128.0.1",
+        udp: Mutex::new(None),
         asked: Mutex::new(Vec::new()),
         hold: Some(gate.clone()),
     });
@@ -207,4 +234,60 @@ async fn censorship_one_in_flight_per_visitor() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     assert_eq!(first.await.unwrap().0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn censorship_udp_leg_is_an_uncached_query_to_cloudflare() {
+    let probe = FakeProbe::new("1.128.0.1");
+    let (st, _) = with(probe.clone(), Ok(vec!["1.128.0.1".into()]));
+    let (_, _, body) = get(st, "/api/censorship/example.com", &[]).await;
+    let v = json(&body);
+    assert_eq!(v["server"][5]["name"], "Cloudflare UDP");
+    assert_eq!(v["server"][5]["outcome"], "answers", "{v}");
+    let asked = probe.asked.lock().unwrap();
+    let udp: Vec<_> = asked.iter().filter(|t| t.proto == Proto::Udp).collect();
+    assert_eq!(udp.len(), 1);
+    assert_eq!(udp[0].ip, "1.1.1.1".parse::<IpAddr>().unwrap());
+}
+
+#[tokio::test]
+async fn censorship_mixed_answers_reach_only_the_public_address() {
+    let (st, reach) = with(
+        FakeProbe::new("10.0.0.6"),
+        Ok(vec!["10.0.0.5".into(), "1.128.0.1".into()]),
+    );
+    let (status, _, body) = get(st, "/api/censorship/example.com", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        *reach.0.lock().unwrap(),
+        vec![("example.com".to_string(), "1.128.0.1".parse().unwrap())]
+    );
+}
+
+#[tokio::test]
+async fn censorship_refuses_overlong_domain() {
+    let probe = FakeProbe::new("1.128.0.1");
+    let (st, reach) = with(probe.clone(), Ok(vec![]));
+    let long = format!("{}.com", "a".repeat(300));
+    let (status, _, _) = get(st, &format!("/api/censorship/{long}"), &[]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(probe.asked.lock().unwrap().is_empty());
+    assert!(reach.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn censorship_slow_site_keeps_the_vantages() {
+    let probe = FakeProbe::new("1.128.0.1");
+    let (st, _) = with(probe, Ok(vec!["1.128.0.1".into()]));
+    let st = State {
+        reach: Arc::new(FakeReach(Mutex::new(Vec::new()), true)),
+        probe_timeout: Duration::from_millis(400),
+        ..st
+    };
+    let (status, _, body) = get(st, "/api/censorship/example.com", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v = json(&body);
+    assert_eq!(v["server"].as_array().unwrap().len(), 6);
+    assert_eq!(v["reach"]["ok"], false);
+    assert_eq!(v["reach"]["detail"], "timed out");
 }

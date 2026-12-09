@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -46,6 +46,8 @@ pub fn verdict(v: &Vantage, consensus: &[String], any_answers: bool) -> Verdict 
     match v.outcome.as_str() {
         "nxdomain" if any_answers => Verdict::InjectedNx,
         "nxdomain" => Verdict::Match,
+        // An empty answer where others got addresses is how some censors hide a site.
+        "answers" if v.answers.is_empty() && any_answers => Verdict::Differs,
         "answers" => {
             let bogus = v
                 .answers
@@ -121,6 +123,22 @@ mod tests {
         let nx = v("browser", "nxdomain", &[], &[]);
         assert_eq!(verdict(&nx, &["AS1".into()], true), Verdict::InjectedNx);
         assert_eq!(verdict(&nx, &[], false), Verdict::Match);
+    }
+
+    #[test]
+    fn censorship_empty_answer_when_others_have_addresses_differs() {
+        let empty = v("browser", "answers", &[], &[]);
+        assert_eq!(verdict(&empty, &["AS1".into()], true), Verdict::Differs);
+        assert_eq!(verdict(&empty, &[], false), Verdict::Match);
+    }
+
+    #[test]
+    fn censorship_unchecked_network_is_not_a_match() {
+        let unknown = v("browser", "unchecked", &["104.16.1.1"], &[]);
+        assert_eq!(
+            verdict(&unknown, &["AS13335".into()], true),
+            Verdict::NoAnswer
+        );
     }
 
     #[test]

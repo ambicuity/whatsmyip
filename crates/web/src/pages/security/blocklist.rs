@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -57,6 +57,8 @@ impl BlocklistState {
         };
         self.busy.set(true);
         self.error.set(None);
+        // A failed re-check must not leave the last result on screen as if current.
+        self.report.set(None);
         self.request.set_value(Some(controller.clone()));
         leptos::task::spawn_local(async move {
             let path = format!("/api/blocklist/{}", js_sys::encode_uri_component(&ip));

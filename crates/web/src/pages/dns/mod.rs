@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -117,15 +117,41 @@ impl DnsState {
         });
     }
 
-    /// GETs `path` (cancelled when the page closes); `None` once the page is gone.
-    async fn fetch<T: DeserializeOwned>(self, path: String) -> Option<Result<T, String>> {
+    /// Whether the page is still open.
+    pub fn live(self) -> bool {
+        self.alive.get_value().load(Ordering::Relaxed)
+    }
+
+    /// A controller aborted when the page closes; `None` once it is gone. Hand it back
+    /// with [`Self::release`] when its request ends.
+    pub fn track(self) -> Option<web_sys::AbortController> {
+        if !self.live() {
+            return None;
+        }
         let controller = web_sys::AbortController::new().ok()?;
         self.requests.update_value(|r| r.push(controller.clone()));
+        Some(controller)
+    }
+
+    pub fn release(self, controller: &web_sys::AbortController) {
+        self.requests
+            .update_value(|r| r.retain(|c| c != controller));
+    }
+
+    /// An input that is not a domain: say so and contact nobody.
+    fn refuse(self, why: String) {
+        self.report.set(Some(Err(why)));
+        self.resolvers.set(None);
+        self.geo.set(Vec::new());
+        self.censor.forget();
+    }
+
+    /// GETs `path` (cancelled when the page closes); `None` once the page is gone.
+    async fn fetch<T: DeserializeOwned>(self, path: String) -> Option<Result<T, String>> {
+        let controller = self.track()?;
         let got = get_json_cancellable::<T>(&path, DEADLINE, &controller).await;
-        self.alive
-            .get_value()
-            .load(Ordering::Relaxed)
-            .then(|| got.map_err(|e| e.user_text()))
+        self.release(&controller);
+        self.live().then(|| got.map_err(|e| e.user_text()))
     }
 
     /// Records, then the location of the first A and AAAA address.
@@ -179,7 +205,10 @@ impl DnsState {
         if self.busy() {
             return;
         }
-        let domain = self.target();
+        let domain = match shared::validate::parse_domain(&self.target()) {
+            Ok(d) => d,
+            Err(e) => return self.refuse(e.to_string()),
+        };
         let same = self
             .report
             .with_untracked(|r| matches!(r, Some(Ok(r)) if r.domain == domain));

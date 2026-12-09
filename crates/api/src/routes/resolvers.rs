@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -9,6 +9,7 @@ use super::to_value;
 use crate::client_ip::ClientIp;
 use crate::format::Out;
 use crate::rate_limit::bucket;
+use crate::resolvers::WORK_SHARE;
 use crate::{ApiError, State};
 use axum::extract::{Path, State as S};
 use axum::response::Response;
@@ -30,7 +31,9 @@ pub async fn compare(
         .clone()
         .try_acquire_owned()
         .map_err(|_| ApiError::ChecksBusy)?;
-    let work = crate::resolvers::compare(st.probe.clone(), st.dns.clone(), name);
+    // Rows finish (slow ones as failed) well before the route's own limit.
+    let until = tokio::time::Instant::now() + st.probe_timeout.mul_f64(WORK_SHARE);
+    let work = crate::resolvers::compare(st.probe.clone(), st.dns.clone(), name, until);
     let rows = tokio::time::timeout(st.probe_timeout, work)
         .await
         .map_err(|_| ApiError::Timeout("The resolvers took too long to answer".into()))?;

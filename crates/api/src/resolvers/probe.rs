@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,7 +7,7 @@
 //! a query the resolver actually answered. DoH and DoT verify the resolver's certificate
 //! against the platform's roots (the same verifier reqwest uses).
 
-use super::{Outcome, Proto, ResolverProbe, Sample, Target};
+use super::{Outcome, Proto, ResolverProbe, Sample, Target, left};
 use crate::dns::{BoxFut, DnsError, classify};
 use hickory_resolver::TokioResolver;
 use hickory_resolver::config::{NameServerConfig, ResolveHosts, ResolverConfig, ResolverOpts};
@@ -71,7 +71,13 @@ fn is_servfail(e: &NetError) -> bool {
 }
 
 impl ResolverProbe for HickoryProbe {
-    fn samples<'a>(&'a self, t: Target, name: &'a str, n: usize) -> BoxFut<'a, Vec<Sample>> {
+    fn samples<'a>(
+        &'a self,
+        t: Target,
+        name: &'a str,
+        n: usize,
+        until: tokio::time::Instant,
+    ) -> BoxFut<'a, Vec<Sample>> {
         Box::pin(async move {
             let Some(r) = resolver(t) else {
                 return vec![(Outcome::Failed, None); n];
@@ -79,7 +85,13 @@ impl ResolverProbe for HickoryProbe {
             let fqdn = format!("{name}.");
             let mut out = Vec::with_capacity(n);
             for _ in 0..n {
-                out.push(one(&r, &fqdn).await);
+                let wait = left(until);
+                let sample = if wait.is_zero() {
+                    None
+                } else {
+                    tokio::time::timeout(wait, one(&r, &fqdn)).await.ok()
+                };
+                out.push(sample.unwrap_or((Outcome::Failed, None)));
             }
             out
         })
@@ -120,7 +132,8 @@ mod tests {
             target("8.8.8.8", "dns.google", Proto::Doh),
             target("208.67.222.222", "doh.opendns.com", Proto::Udp),
         ] {
-            let s = HickoryProbe.samples(t, "example.com", 3).await;
+            let until = tokio::time::Instant::now() + Duration::from_secs(10);
+            let s = HickoryProbe.samples(t, "example.com", 3, until).await;
             println!(
                 "{t:?} {s:?} validates={:?}",
                 HickoryProbe.validates(t).await

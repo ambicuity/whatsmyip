@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -92,6 +92,7 @@ async fn blocklist_refuses_private_or_bad_targets() {
         "example.com",
         "1.2.3",
         "fe80::1",
+        &"1".repeat(300),
     ] {
         let lists = Arc::new(FakeLists::default());
         let (status, _, body) =

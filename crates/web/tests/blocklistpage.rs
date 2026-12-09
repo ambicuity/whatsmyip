@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -259,4 +259,44 @@ async fn blocklist_shows_no_design_samples() {
         el.remove();
     }
     restore("fetch", fetch);
+}
+
+#[wasm_bindgen_test]
+async fn failed_recheck_does_not_keep_old_lists() {
+    let fetch = replace("fetch", &api(&report(true), 5));
+    let (el, handle, results) = mount(BLOCKLIST);
+    settle(&el).await;
+    assert!(part(&el, "blocklist").contains("SpamCop"));
+    restore("fetch", fetch);
+    let busy = r#"{"error":{"code":"busy","message":"Checks are busy, try again shortly"}}"#;
+    let fetch = replace(
+        "fetch",
+        &format!(
+            r#"(input) => {{
+                const url = typeof input === 'string' ? input : input.url;
+                return new Promise(ok => setTimeout(() => ok(new Response({busy:?}, {{ status: 503 }})), 5));
+            }}"#
+        ),
+    );
+    let b: web_sys::HtmlElement = el
+        .query_selector(".sc-recheck")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    b.click();
+    tick(200).await;
+    restore("fetch", fetch);
+    let card = part(&el, "blocklist");
+    assert!(card.contains("busy"), "{card}");
+    assert!(!card.contains("SpamCop"), "stale rows: {card}");
+    assert!(!card.contains("1 / 9"), "stale gauge: {card}");
+    assert!(text(&el).contains("Blocklist Status: not available"));
+    assert_eq!(
+        results
+            .security
+            .with_untracked(|s| s.as_ref().and_then(|s| s.blocklists)),
+        None
+    );
+    drop(handle);
+    el.remove();
 }

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -43,9 +43,8 @@ struct DohRecord {
     data: String,
 }
 
-/// Starts `url` with a deadline; `None` when it fails or times out.
-async fn send(url: &str, init: &RequestInit) -> Option<Response> {
-    let controller = AbortController::new().ok()?;
+/// Starts `url` with a deadline; `None` when it fails, times out or `controller` aborts.
+async fn send(url: &str, init: &RequestInit, controller: &AbortController) -> Option<Response> {
     init.set_signal(Some(&controller.signal()));
     init.set_cache(RequestCache::NoStore);
     init.set_credentials(RequestCredentials::Omit);
@@ -62,7 +61,7 @@ async fn send(url: &str, init: &RequestInit) -> Option<Response> {
     answer.dyn_into::<Response>().ok()
 }
 
-async fn read(endpoint: &str, name: &str) -> Option<DohJson> {
+async fn read(endpoint: &str, name: &str, controller: &AbortController) -> Option<DohJson> {
     let url = format!(
         "{endpoint}?name={}&type=A",
         js_sys::encode_uri_component(name)
@@ -72,7 +71,7 @@ async fn read(endpoint: &str, name: &str) -> Option<DohJson> {
     let request_headers = web_sys::Headers::new().ok()?;
     request_headers.set("Accept", "application/dns-json").ok()?;
     init.set_headers(&request_headers);
-    let response = send(&url, &init).await.filter(Response::ok)?;
+    let response = send(&url, &init, controller).await.filter(Response::ok)?;
     let text = JsFuture::from(response.text().ok()?)
         .await
         .ok()?
@@ -81,9 +80,14 @@ async fn read(endpoint: &str, name: &str) -> Option<DohJson> {
 }
 
 /// One A query from the browser through `endpoint`, as a vantage point.
-pub async fn query(label: &str, endpoint: &str, name: &str) -> Vantage {
+pub async fn query(
+    label: &str,
+    endpoint: &str,
+    name: &str,
+    controller: &AbortController,
+) -> Vantage {
     let start = now_ms();
-    let got = read(endpoint, name).await;
+    let got = read(endpoint, name, controller).await;
     let ms = now_ms().zip(start).map(|(b, a)| b - a);
     let (outcome, answers) = match got {
         Some(j) if j.status == 0 => (
@@ -109,12 +113,14 @@ pub async fn query(label: &str, endpoint: &str, name: &str) -> Vantage {
 
 /// Whether `https://{domain}/` answers from this browser (any response, even opaque),
 /// and how long it took.
-pub async fn reach(domain: &str) -> (bool, Option<f64>) {
+pub async fn reach(domain: &str, controller: &AbortController) -> (bool, Option<f64>) {
     let init = RequestInit::new();
     init.set_method("GET");
     init.set_mode(RequestMode::NoCors);
     let start = now_ms();
-    let ok = send(&format!("https://{domain}/"), &init).await.is_some();
+    let ok = send(&format!("https://{domain}/"), &init, controller)
+        .await
+        .is_some();
     let ms = now_ms().zip(start).map(|(b, a)| b - a);
     (ok, ms.filter(|_| ok))
 }

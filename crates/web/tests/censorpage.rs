@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -138,6 +138,9 @@ fn api(google: &str, reach_ok: bool) -> String {
             const url = typeof input === 'string' ? input : input.url;
             window.__calls = (window.__calls || []).concat([url]);
             const later = (b, s) => new Promise(ok => setTimeout(() => ok(new Response(b, {{ status: s }})), 5));
+            if (window.__bulkfail && url.includes('/api/bulk')) return later('{{}}', 503);
+            if (window.__slowcf && url.startsWith('https://cloudflare-dns.com/'))
+                return new Promise(ok => setTimeout(() => ok(new Response({cf:?}, {{ status: 200 }})), 400));
             if (url.includes('/api/censorship/')) return later({cen:?}, 200);
             if (url.startsWith('https://cloudflare-dns.com/')) return later({cf:?}, 200);
             if (url.startsWith('https://dns.google/')) return later({gg:?}, 200);
@@ -355,4 +358,79 @@ fn docs_describe_what_is_measured() {
     for k in ["samples_ms", "validates", "protocols"] {
         assert!(found.iter().any(|f| f == k));
     }
+}
+
+fn flag(name: &str, on: bool) {
+    js_sys::Reflect::set(&window(), &name.into(), &on.into()).unwrap();
+}
+
+fn enter(el: &web_sys::HtmlElement, value: &str) {
+    let input: web_sys::HtmlInputElement = el
+        .query_selector(".dn-target")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    input.set_value(value);
+    input
+        .dispatch_event(&web_sys::Event::new("input").unwrap())
+        .unwrap();
+    let init = web_sys::KeyboardEventInit::new();
+    init.set_key("Enter");
+    let key = web_sys::KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).unwrap();
+    input.dispatch_event(&key).unwrap();
+}
+
+#[wasm_bindgen_test]
+async fn invalid_domain_sends_nothing_anywhere() {
+    let fetch = replace("fetch", &api("104.16.1.1", true));
+    let (el, handle) = mount(CENSORSHIP, None);
+    settle(&el).await;
+    for bad in ["10.0.0.1", "localhost:3000/x", "a..b"] {
+        reset_calls();
+        enter(&el, bad);
+        tick(150).await;
+        assert!(calls().is_empty(), "{bad}: {:?}", calls());
+        assert!(
+            text(&el).contains("not a valid domain") || text(&el).contains("domain"),
+            "{bad}"
+        );
+    }
+    restore("fetch", fetch);
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn leaving_mid_check_sends_no_more_requests() {
+    reset_calls();
+    flag("__slowcf", true);
+    let fetch = replace("fetch", &api("104.16.1.1", true));
+    let (el, handle) = mount(CENSORSHIP, None);
+    tick(100).await;
+    drop(handle);
+    el.remove();
+    tick(900).await;
+    restore("fetch", fetch);
+    flag("__slowcf", false);
+    let c = calls();
+    assert!(!c.iter().any(|u| u.contains("dns.google")), "{c:?}");
+    assert!(!c.iter().any(|u| u.contains("/api/bulk")), "{c:?}");
+}
+
+#[wasm_bindgen_test]
+async fn unknown_networks_are_not_shown_as_match() {
+    flag("__bulkfail", true);
+    let fetch = replace("fetch", &api("104.16.1.1", true));
+    let (el, handle) = mount(CENSORSHIP, None);
+    settle(&el).await;
+    restore("fetch", fetch);
+    flag("__bulkfail", false);
+    let tiles = all(&el, ".dn-node");
+    for t in &tiles[6..] {
+        let t = text(t);
+        assert!(!t.contains("Match"), "{t}");
+        assert!(t.contains("not available"), "{t}");
+    }
+    drop(handle);
+    el.remove();
 }

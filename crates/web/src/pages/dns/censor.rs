@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -89,31 +89,46 @@ impl CensorState {
         });
         let name = domain.clone();
         leptos::task::spawn_local(async move {
-            let found = browser_vantages(&name).await;
-            let _ = self.browser.try_set(found);
+            if let Some(found) = browser_vantages(page, &name).await {
+                let _ = self.browser.try_set(found);
+            }
             self.done();
         });
         leptos::task::spawn_local(async move {
-            let got = doh::reach(&domain).await;
-            let _ = self.reach.try_set(Some(got));
+            if let Some(controller) = page.track() {
+                let got = doh::reach(&domain, &controller).await;
+                page.release(&controller);
+                if page.live() {
+                    let _ = self.reach.try_set(Some(got));
+                }
+            }
             self.done();
         });
     }
 }
 
-/// Both browser queries, each answer tagged with its network via `/api/bulk`.
-async fn browser_vantages(name: &str) -> Vec<Vantage> {
+/// Both browser queries, each answer tagged with its network via `/api/bulk`; `None`
+/// once the page has closed (nothing more is sent). When the networks cannot be looked
+/// up, answers are marked unchecked rather than judged.
+async fn browser_vantages(page: DnsState, name: &str) -> Option<Vec<Vantage>> {
     let mut found = Vec::new();
     for (label, endpoint) in doh::RESOLVERS {
-        found.push(doh::query(label, endpoint, name).await);
+        let controller = page.track()?;
+        found.push(doh::query(label, endpoint, name, &controller).await);
+        page.release(&controller);
     }
     let ips: Vec<String> = found.iter().flat_map(|v| v.answers.clone()).collect();
-    if ips.is_empty() {
-        return found;
+    if ips.is_empty() || !page.live() {
+        return page.live().then_some(found);
     }
     let known = crate::net::post_json::<Vec<BulkItem>>("/api/bulk", &ips.join("\n")).await;
-    let known = known.unwrap_or_default();
-    found
+    if !page.live() {
+        return None;
+    }
+    let Ok(known) = known else {
+        return Some(found.into_iter().map(unchecked).collect());
+    };
+    let tagged = found
         .into_iter()
         .map(|mut v| {
             let mut asns: Vec<String> = v
@@ -127,7 +142,8 @@ async fn browser_vantages(name: &str) -> Vec<Vantage> {
             v.asns = asns;
             v
         })
-        .collect()
+        .collect();
+    Some(tagged)
 }
 
 /// Every vantage point with its verdict, server first.
@@ -139,7 +155,9 @@ fn judged(state: CensorState) -> Option<Vec<(Vantage, Verdict)>> {
     })?;
     let all: Vec<Vantage> = server.iter().cloned().chain(state.browser.get()).collect();
     let agreed = consensus(&server);
-    let any = all.iter().any(|v| v.outcome == "answers");
+    let any = all
+        .iter()
+        .any(|v| v.outcome == "answers" && !v.answers.is_empty());
     Some(
         all.into_iter()
             .map(|v| {
@@ -148,6 +166,18 @@ fn judged(state: CensorState) -> Option<Vec<(Vantage, Verdict)>> {
             })
             .collect(),
     )
+}
+
+/// Answers whose networks could not be looked up: shown, but not judged.
+fn unchecked(v: Vantage) -> Vantage {
+    if v.outcome == "answers" && !v.answers.is_empty() {
+        Vantage {
+            outcome: "unchecked".into(),
+            ..v
+        }
+    } else {
+        v
+    }
 }
 
 fn label(v: Verdict) -> &'static str {
@@ -166,6 +196,7 @@ fn answer_line(v: &Vantage) -> String {
         ("answers", Some(ip)) if v.asns.is_empty() => ip.clone(),
         ("answers", Some(ip)) => format!("{ip} · {}", v.asns.join(", ")),
         ("answers", None) => "No records".into(),
+        ("unchecked", Some(ip)) => format!("{ip} · {NA}"),
         _ => "No reply".into(),
     }
 }
@@ -184,7 +215,12 @@ fn tile(
                 Verdict::NoAnswer => "var(--track)",
                 _ => "var(--red)",
             };
-            (format!("{} · {ms}", label(*verdict)), answer_line(v), color)
+            let word = if v.outcome == "unchecked" {
+                NA
+            } else {
+                label(*verdict)
+            };
+            (format!("{word} · {ms}"), answer_line(v), color)
         }
         None if busy => ("Checking…".to_string(), String::new(), "var(--track)"),
         None => ("Not run".to_string(), String::new(), "var(--track)"),

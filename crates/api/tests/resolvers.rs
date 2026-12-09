@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -17,18 +17,30 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::Notify;
+use tokio::time::Instant;
 
 #[derive(Default)]
 struct FakeProbe {
     targets: Mutex<Vec<(String, Target)>>,
     hold: Option<Arc<Notify>>,
     slow: bool,
+    /// Never answers for this host (a filtered port or a dead resolver).
+    hang: Option<&'static str>,
 }
 
 impl ResolverProbe for FakeProbe {
-    fn samples<'a>(&'a self, t: Target, name: &'a str, n: usize) -> BoxFut<'a, Vec<Sample>> {
+    fn samples<'a>(
+        &'a self,
+        t: Target,
+        name: &'a str,
+        n: usize,
+        _: Instant,
+    ) -> BoxFut<'a, Vec<Sample>> {
         Box::pin(async move {
             self.targets.lock().unwrap().push((name.to_string(), t));
+            if self.hang == Some(t.host) {
+                std::future::pending::<()>().await;
+            }
             if let Some(h) = &self.hold {
                 h.notified().await;
             }
@@ -197,18 +209,55 @@ async fn resolvers_one_in_flight_per_visitor() {
 }
 
 #[tokio::test]
-async fn resolvers_deadline_is_504() {
+async fn slow_resolvers_read_failed_instead_of_losing_the_table() {
     let probe = Arc::new(FakeProbe {
         slow: true,
         ..FakeProbe::default()
     });
     let st = State {
-        probe_timeout: Duration::from_millis(200),
+        probe_timeout: Duration::from_millis(300),
         ..with(probe)
     };
     let (status, _, body) = get(st, "/api/resolvers/example.com", &[]).await;
-    assert_eq!(status, StatusCode::GATEWAY_TIMEOUT, "{body}");
-    assert_eq!(json(&body)["error"]["code"], "timeout");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for row in json(&body).as_array().unwrap() {
+        assert_eq!(row["answered"], false, "{row}");
+        assert!(row["ms"].is_null());
+        assert!(row["validates"].is_null() || row["validates"].is_boolean());
+        let samples = row["samples_ms"].as_array().unwrap();
+        assert_eq!(samples.len(), 10);
+        assert!(samples.iter().all(serde_json::Value::is_null), "{row}");
+    }
+}
+
+#[tokio::test]
+async fn one_hung_resolver_keeps_the_other_rows() {
+    let probe = Arc::new(FakeProbe {
+        hang: Some("dns.google"),
+        ..FakeProbe::default()
+    });
+    let st = State {
+        probe_timeout: Duration::from_millis(400),
+        ..with(probe)
+    };
+    let (status, _, body) = get(st, "/api/resolvers/example.com", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rows = json(&body);
+    let google = &rows[1];
+    assert_eq!(google["name"], "Google");
+    assert_eq!(google["answered"], false);
+    assert!(google["ms"].is_null());
+    assert_eq!(rows[0]["answered"], true, "Cloudflare kept: {rows}");
+    assert_eq!(rows[0]["ms"], 15.0);
+}
+
+#[tokio::test]
+async fn resolvers_refuses_overlong_domain() {
+    let probe = Arc::new(FakeProbe::default());
+    let long = format!("{}.com", "a".repeat(300));
+    let (status, _, _) = get(with(probe.clone()), &format!("/api/resolvers/{long}"), &[]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(probe.targets.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
