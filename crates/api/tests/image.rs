@@ -29,3 +29,15 @@ fn runtime_image_installs_mtr_with_raw_socket_capability() {
         "{stage}"
     );
 }
+
+#[test]
+fn mtr_packet_keeps_only_its_capability_not_setuid_root() {
+    // mtr-tiny's install script may set u+s when setcap is not there yet.
+    let stage = runtime_stage();
+    let setcap = stage.find("setcap cap_net_raw+ep /usr/bin/mtr-packet");
+    let clear = stage.find("chmod u-s /usr/bin/mtr-packet");
+    assert!(
+        matches!((setcap, clear), (Some(a), Some(b)) if b > a),
+        "{stage}"
+    );
+}

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -35,6 +35,35 @@ pub enum TraceError {
 pub trait Tracer: Send + Sync {
     /// `mtr --raw` output for `cycles` rounds of probes to `ip`.
     fn trace<'a>(&'a self, ip: IpAddr, cycles: u16) -> BoxFut<'a, Result<String, TraceError>>;
+}
+
+/// Visitors (IPv6 by /64) with a trace running: one each, so nobody holds both slots.
+#[derive(Default)]
+pub struct Visitors(std::sync::Mutex<std::collections::HashSet<IpAddr>>);
+
+/// A visitor's running trace; dropping it (finish, error, timeout, disconnect) frees it.
+pub struct VisitorTrace {
+    set: std::sync::Arc<Visitors>,
+    key: IpAddr,
+}
+
+impl Visitors {
+    /// Claims `key` for one trace; `None` when that visitor already has one running.
+    pub fn claim(self: &std::sync::Arc<Self>, key: IpAddr) -> Option<VisitorTrace> {
+        let mut set = self.0.lock().ok()?;
+        set.insert(key).then(|| VisitorTrace {
+            set: self.clone(),
+            key,
+        })
+    }
+}
+
+impl Drop for VisitorTrace {
+    fn drop(&mut self) {
+        if let Ok(mut set) = self.set.0.lock() {
+            set.remove(&self.key);
+        }
+    }
 }
 
 /// Used when no tracer is configured: every trace fails as unavailable.
@@ -86,6 +115,10 @@ impl MtrCommand {
             read_capped(child.stderr.take(), MAX_STDERR)
         );
         let out = out.map_err(|e| TraceError::Failed(format!("reading mtr output: {e}")))?;
+        if out.len() as u64 > MAX_OUTPUT {
+            let _ = child.start_kill();
+            return Err(TraceError::Failed("mtr output passed 1 MiB".into()));
+        }
         let status = child
             .wait()
             .await
@@ -99,16 +132,17 @@ impl MtrCommand {
     }
 }
 
-/// Reads at most `cap` bytes of a child's pipe as text.
+/// Reads up to `cap` + 1 bytes of a child's pipe as text (one byte over says the cap was
+/// passed). Bytes that are not UTF-8, e.g. a Latin-1 reverse-DNS name, become U+FFFD.
 async fn read_capped(
     pipe: Option<impl tokio::io::AsyncRead + Unpin>,
     cap: u64,
 ) -> std::io::Result<String> {
-    let mut text = String::new();
+    let mut bytes = Vec::new();
     if let Some(pipe) = pipe {
-        pipe.take(cap).read_to_string(&mut text).await?;
+        pipe.take(cap + 1).read_to_end(&mut bytes).await?;
     }
-    Ok(text)
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 impl Tracer for MtrCommand {

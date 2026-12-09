@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -15,6 +15,7 @@ use crate::net::get_json_cancellable;
 use crate::pages::values::{NA, copy_flash};
 use crate::probe::routing::RoutingRun;
 use crate::probe::sleep;
+use crate::theme::ThemeCtx;
 use leptos::prelude::*;
 use shared::api::MtrReport;
 use std::sync::Arc;
@@ -24,7 +25,7 @@ use std::time::Duration;
 pub const MTR: &str = "MTR Test (Traceroute)";
 pub const ROUTING: &str = "Rule / Routing Test";
 
-/// Probe rounds the API runs by default (UI-UX.md: the real count, not "100").
+/// Probe rounds when Settings › MTR packets is not available (UI-UX.md: the real count).
 const DEFAULT_PACKETS: u16 = 10;
 /// Longer than the server's 60 s limit, so its own timeout message arrives first.
 const DEADLINE: Duration = Duration::from_secs(75);
@@ -37,8 +38,11 @@ pub struct MtrState {
     pub running: RwSignal<bool>,
     /// Whole seconds since the running trace started.
     pub elapsed_s: RwSignal<u32>,
-    /// The last finished trace; kept when a later one fails.
+    /// The last finished trace. A new trace of another target clears it; a failed retrace
+    /// of the same target keeps it beside the error.
     pub report: RwSignal<Option<MtrReport>>,
+    /// Probe rounds from Settings › MTR packets.
+    pub packets: Signal<u16>,
     pub error: RwSignal<Option<String>>,
     /// The last Rule / Routing check, and whether one is running.
     pub routing: RwSignal<Option<RoutingRun>>,
@@ -46,6 +50,18 @@ pub struct MtrState {
     alive: StoredValue<Arc<AtomicBool>>,
     /// The running trace's request, aborted when the page closes so its server slot frees.
     request: StoredValue<Option<web_sys::AbortController>, LocalStorage>,
+    /// Counts runs, so a finished run's seconds counter stops even if another starts at once.
+    run_id: StoredValue<u32>,
+}
+
+/// Settings › MTR packets, when the app provides settings.
+fn chosen_packets() -> Signal<u16> {
+    let theme = use_context::<ThemeCtx>();
+    Signal::derive(move || {
+        theme
+            .and_then(|t| t.settings.with(|s| s.packets.parse().ok()))
+            .unwrap_or(DEFAULT_PACKETS)
+    })
 }
 
 impl MtrState {
@@ -55,11 +71,13 @@ impl MtrState {
             running: RwSignal::new(false),
             elapsed_s: RwSignal::new(0),
             report: RwSignal::new(None),
+            packets: chosen_packets(),
             error: RwSignal::new(None),
             routing: RwSignal::new(None),
             checking: RwSignal::new(false),
             alive: StoredValue::new(Arc::new(AtomicBool::new(true))),
             request: StoredValue::new_local(None),
+            run_id: StoredValue::new(0),
         }
     }
 
@@ -74,13 +92,31 @@ impl MtrState {
         }
     }
 
-    fn count_seconds(self, alive: Arc<AtomicBool>) {
+    fn count_seconds(self, alive: Arc<AtomicBool>, run: u32) {
+        let current = move || {
+            alive.load(Ordering::Relaxed)
+                && self.run_id.try_get_value() == Some(run)
+                && self.running.try_get_untracked() == Some(true)
+        };
         leptos::task::spawn_local(async move {
-            while alive.load(Ordering::Relaxed) && self.running.try_get_untracked() == Some(true) {
+            while current() {
                 sleep(1000).await;
-                let _ = self.elapsed_s.try_update(|s| *s += 1);
+                if current() {
+                    let _ = self.elapsed_s.try_update(|s| *s += 1);
+                }
             }
         });
+    }
+
+    /// Clears the shown route when it belongs to another target.
+    fn forget_other_target(self, target: &str) {
+        let other = self.report.with_untracked(|r| {
+            r.as_ref()
+                .is_some_and(|r| !r.target.eq_ignore_ascii_case(target))
+        });
+        if other {
+            self.report.set(None);
+        }
     }
 
     /// Marks the page closed and cancels a running trace.
@@ -96,11 +132,14 @@ impl MtrState {
             return;
         }
         let target = self.shown_target();
+        self.forget_other_target(&target);
         self.running.set(true);
         self.error.set(None);
         self.elapsed_s.set(0);
         let alive = self.alive.get_value();
-        self.count_seconds(alive.clone());
+        let run = self.run_id.get_value().wrapping_add(1);
+        self.run_id.set_value(run);
+        self.count_seconds(alive.clone(), run);
         let Ok(controller) = web_sys::AbortController::new() else {
             self.error.set(Some(NA.into()));
             self.running.set(false);
@@ -108,7 +147,11 @@ impl MtrState {
         };
         self.request.set_value(Some(controller.clone()));
         leptos::task::spawn_local(async move {
-            let path = format!("/api/mtr/{}", js_sys::encode_uri_component(&target));
+            let path = format!(
+                "/api/mtr/{}?packets={}",
+                js_sys::encode_uri_component(&target),
+                self.packets.get_untracked()
+            );
             let got = get_json_cancellable::<MtrReport>(&path, DEADLINE, &controller).await;
             if !alive.load(Ordering::Relaxed) {
                 return;
@@ -157,7 +200,8 @@ fn header(state: MtrState) -> impl IntoView {
     let packets = move || {
         state
             .report
-            .with(|r| r.as_ref().map_or(DEFAULT_PACKETS, |r| r.packets))
+            .with(|r| r.as_ref().map(|r| r.packets))
+            .unwrap_or_else(|| state.packets.get())
     };
     let status = move || state.status();
     view! {

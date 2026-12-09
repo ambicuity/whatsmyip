@@ -14,6 +14,7 @@ use shared::api::IpInfo;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_test::*;
 use web::pages::mtr::{MTR, MtrPage, ROUTING};
+use web::theme::{Theme, ThemeCtx};
 use web::visitor::{Load, VisitorCtx, provide_results};
 
 wasm_bindgen_test_configure!(run_in_browser);
@@ -67,6 +68,14 @@ fn visitor() -> VisitorCtx {
 }
 
 fn mount(tool: &'static str) -> (web_sys::HtmlElement, impl Drop) {
+    mount_with(tool, None)
+}
+
+/// `mount` with Settings › MTR packets set to `packets`.
+fn mount_with(
+    tool: &'static str,
+    packets: Option<&'static str>,
+) -> (web_sys::HtmlElement, impl Drop) {
     let _ = any_spawner::Executor::init_wasm_bindgen();
     let doc = web_sys::window().unwrap().document().unwrap();
     let el: web_sys::HtmlElement = doc.create_element("div").unwrap().unchecked_into();
@@ -76,6 +85,15 @@ fn mount(tool: &'static str) -> (web_sys::HtmlElement, impl Drop) {
     let handle = leptos::mount::mount_to(el.clone(), move || {
         provide_context(visitor());
         provide_results();
+        if let Some(p) = packets {
+            provide_context(ThemeCtx {
+                settings: RwSignal::new(shared::settings::Settings {
+                    packets: p.into(),
+                    ..Default::default()
+                }),
+                effective: Memo::new(|_| Theme::Dark),
+            });
+        }
         view! { <MtrPage tool=tool.to_string() /> }
     });
     (el, handle)
@@ -181,7 +199,7 @@ async fn mtr_run_fills_table_overlay_and_status() {
     assert!(
         calls()
             .iter()
-            .any(|c| c.ends_with("/api/mtr/riteshrana.engineer")),
+            .any(|c| c.ends_with("/api/mtr/riteshrana.engineer?packets=10")),
         "{:?}",
         calls()
     );
@@ -443,4 +461,138 @@ fn api_reference_states_the_real_packet_range() {
         .find(|e| e.path == "/api/mtr/{host}")
         .expect("mtr endpoint");
     assert_eq!(mtr.params[0].2, "10 – 50, default 10");
+}
+
+fn set_target(el: &web_sys::HtmlElement, value: &str) {
+    let input: web_sys::HtmlInputElement = el
+        .query_selector(".mt-target")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    input.set_value(value);
+    input
+        .dispatch_event(&web_sys::Event::new("input").unwrap())
+        .unwrap();
+}
+
+fn rows(el: &web_sys::HtmlElement) -> u32 {
+    el.query_selector_all(".mt-row").unwrap().length()
+}
+
+/// First `/api/mtr` call answers REPORT after 100 ms; later calls answer `then` after `ms`.
+fn api_then(then: &str, status: u16, ms: u32) -> String {
+    format!(
+        r#"(input) => {{
+            const url = typeof input === 'string' ? input : input.url;
+            window.__calls = (window.__calls || []).concat([url]);
+            const n = window.__calls.filter(c => c.includes('/api/mtr/')).length;
+            const later = (r, t) => new Promise(ok => setTimeout(() => ok(r), t));
+            if (n === 1) return later(new Response({REPORT:?}), 100);
+            return later(new Response({then:?}, {{ status: {status} }}), {ms});
+        }}"#
+    )
+}
+
+#[wasm_bindgen_test]
+async fn mtr_sends_the_packet_count_chosen_in_settings() {
+    reset_calls();
+    let fetch = replace("fetch", &api(REPORT, 200, 5));
+    let (el, handle) = mount_with(MTR, Some("50"));
+    tick(30).await;
+    assert!(text(&el).contains("50 Packets"), "{}", text(&el));
+    run_to_end(&el).await;
+    restore("fetch", fetch);
+    let call = calls()
+        .into_iter()
+        .find(|c| c.contains("/api/mtr/"))
+        .unwrap_or_default();
+    assert!(call.ends_with("?packets=50"), "{call}");
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn mtr_sends_ten_packets_without_settings() {
+    reset_calls();
+    let fetch = replace("fetch", &api(REPORT, 200, 5));
+    let (el, handle) = mount(MTR);
+    tick(30).await;
+    run_to_end(&el).await;
+    restore("fetch", fetch);
+    let call = calls()
+        .into_iter()
+        .find(|c| c.contains("/api/mtr/"))
+        .unwrap_or_default();
+    assert!(call.ends_with("?packets=10"), "{call}");
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn quick_rerun_counts_seconds_once() {
+    reset_calls();
+    let fetch = replace("fetch", &api_then(REPORT, 200, 5000));
+    let (el, handle) = mount(MTR);
+    tick(30).await;
+    click(&el, ".mt-run");
+    tick(250).await;
+    assert!(text(&el).contains("Completed"), "{}", text(&el));
+    click(&el, ".mt-run");
+    tick(1200).await;
+    let t = text(&el);
+    restore("fetch", fetch);
+    assert!(t.contains("Running… 1s"), "{t}");
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn new_target_hides_the_old_route() {
+    reset_calls();
+    let busy = r#"{"error":{"code":"busy","message":"Two traces are already running. Try again in 15 seconds."}}"#;
+    let fetch = replace("fetch", &api_then(busy, 503, 200));
+    let (el, handle) = mount(MTR);
+    tick(30).await;
+    click(&el, ".mt-run");
+    tick(250).await;
+    assert!(rows(&el) > 0);
+    set_target(&el, "example.org");
+    click(&el, ".mt-run");
+    tick(50).await;
+    assert_eq!(rows(&el), 0, "old route shown while tracing a new target");
+    tick(300).await;
+    let t = text(&el);
+    restore("fetch", fetch);
+    assert!(t.contains("Two traces"), "{t}");
+    assert_eq!(
+        rows(&el),
+        0,
+        "old target's route shown after the new one failed"
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn failed_rerun_of_same_target_keeps_its_route() {
+    reset_calls();
+    let busy = r#"{"error":{"code":"busy","message":"Two traces are already running. Try again in 15 seconds."}}"#;
+    let fetch = replace("fetch", &api_then(busy, 503, 200));
+    let (el, handle) = mount(MTR);
+    tick(30).await;
+    click(&el, ".mt-run");
+    tick(250).await;
+    let before = rows(&el);
+    click(&el, ".mt-run");
+    tick(400).await;
+    let t = text(&el);
+    restore("fetch", fetch);
+    assert!(t.contains("Two traces"), "{t}");
+    assert_eq!(
+        rows(&el),
+        before,
+        "same target keeps its last route beside the error"
+    );
+    drop(handle);
+    el.remove();
 }
