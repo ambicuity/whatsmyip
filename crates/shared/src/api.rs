@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-09
+// Version: 0.1.6 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -226,6 +226,43 @@ pub struct BlocklistReport {
     pub lists: Vec<ListResult>,
     pub listed: u32,
     pub answered: u32,
+}
+
+/// `POST /api/leak`: the names the browser looks up; valid for two minutes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LeakStart {
+    pub token: String,
+    pub zone: String,
+    pub names: Vec<String>,
+}
+
+/// One resolver that looked up the run's names.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LeakResolver {
+    pub ip: String,
+    pub asn: Option<String>,
+    pub org: Option<String>,
+    pub country_code: Option<String>,
+    pub city: Option<String>,
+    /// `same_network`, `public`, `other` or `unknown` (see `shared::leak::Kind`).
+    pub kind: String,
+    /// The public resolver's name when `kind` is `public`.
+    pub name: Option<String>,
+    /// Queries this resolver sent for the run.
+    pub queries: u32,
+}
+
+/// `GET /api/leak/{token}`: who asked, classified against the caller's own network.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LeakReport {
+    pub token: String,
+    /// Queries our DNS listener received for the run.
+    pub queries: u32,
+    pub resolvers: Vec<LeakResolver>,
+    /// Resolvers in another network; `None` when none could be classified.
+    pub leaks: Option<u32>,
+    /// 0–100, share of classified resolvers in another network.
+    pub score: Option<u8>,
 }
 
 #[cfg(test)]
