@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,6 +7,7 @@
 //! administered address is sent to our API for its vendor.
 
 use super::query::{Query, Timings, timed};
+use crate::components::fit;
 use crate::components::icon::Icon;
 use crate::pages::values::{NA, copy_flash};
 use leptos::prelude::*;
@@ -240,6 +241,7 @@ fn result_view(v: MacView) -> impl IntoView {
 
 #[component]
 pub fn MacCard(state: MacState, #[prop(into)] active: Signal<bool>) -> impl IntoView {
+    fit::refit_on(move || state.result.track());
     let body = move || {
         match state.result.with(mac_view) {
         Some(v) => result_view(v).into_any(),

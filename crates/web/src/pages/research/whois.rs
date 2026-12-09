@@ -1,11 +1,12 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Whois & RDAP card. Nothing is sent until the visitor queries (RDAP is a third party).
 
 use super::query::{Query, Timings, timed};
+use crate::components::fit;
 use crate::components::icon::Icon;
 use crate::pages::values::NA;
 use leptos::prelude::*;
@@ -190,6 +191,7 @@ fn bar(state: WhoisState) -> impl IntoView {
 
 #[component]
 pub fn WhoisCard(state: WhoisState, #[prop(into)] active: Signal<bool>) -> impl IntoView {
+    fit::refit_on(move || state.query.track());
     let busy = move || state.query.with(Query::is_busy);
     view! {
         <div class="rs-card" class:active=active data-part="whois">

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -22,6 +22,38 @@ const MIN_TOOL_ZOOM: f64 = 0.55;
 const MIN_HOME_ZOOM: f64 = 0.45;
 /// Later re-fits, for fonts and data that arrive after the first frame.
 const LATER_MS: [u64; 2] = [600, 1500];
+
+/// Asks the open page to fit again when a tool's own content changes size (results,
+/// answers, toggles), as the design re-fits after every render.
+#[derive(Clone, Copy)]
+pub struct Refit(Trigger);
+
+impl Refit {
+    pub fn new() -> Self {
+        Self(Trigger::new())
+    }
+
+    pub fn track(&self) {
+        self.0.track();
+    }
+}
+
+impl Default for Refit {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Re-fits the page whenever what `watch` reads changes; nothing outside a dashboard.
+pub fn refit_on(watch: impl Fn() + 'static) {
+    let Some(Refit(trigger)) = use_context::<Refit>() else {
+        return;
+    };
+    Effect::new(move |_| {
+        watch();
+        trigger.notify();
+    });
+}
 
 fn window_size() -> Option<(f64, f64)> {
     let win = web_sys::window()?;

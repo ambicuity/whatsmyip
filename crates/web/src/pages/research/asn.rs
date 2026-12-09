@@ -1,11 +1,12 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! ASN profile card. Our own API (GeoLite2 ASN) only; what it cannot know reads "not available".
 
 use super::query::{Query, Timings, timed};
+use crate::components::fit;
 use crate::components::icon::Icon;
 use crate::pages::values::{NA, thousands};
 use leptos::prelude::*;
@@ -145,6 +146,7 @@ fn peers(code: Signal<String>) -> impl IntoView {
 
 #[component]
 pub fn AsnCard(state: AsnState, #[prop(into)] active: Signal<bool>) -> impl IntoView {
+    fit::refit_on(move || state.query.track());
     let busy = move || state.query.with(Query::is_busy);
     let head = move || state.query.with(|q| title(q, state.asked.get()));
     let code = Signal::derive(move || match state.query.get() {

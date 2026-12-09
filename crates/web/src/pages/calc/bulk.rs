@@ -1,10 +1,11 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Bulk IP Lookup card: one POST to `/api/bulk`, rows from the API only.
 
+use crate::components::fit;
 use crate::components::icon::Icon;
 use crate::net::post_json;
 use crate::pages::values::NA;
@@ -195,6 +196,10 @@ fn actions(state: BulkState) -> impl IntoView {
 #[component]
 pub fn BulkCard(state: BulkState, #[prop(into)] active: Signal<bool>) -> impl IntoView {
     let (text, busy) = (state.batch, state.busy);
+    fit::refit_on(move || {
+        state.rows.track();
+        state.error.track();
+    });
     let label = move || {
         if busy.get() {
             "Analyzing…".to_string()

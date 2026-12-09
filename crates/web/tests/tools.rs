@@ -13,6 +13,7 @@ use shared::api::{AsnProfile, BulkItem, IpInfo, Whois};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::*;
 use web::components::charts::{Spark, SparkVariant};
+use web::components::fit::Refit;
 use web::components::search::PendingInput;
 use web::net::{self, NetError};
 use web::pages::calc::{BulkCard, BulkState, CalcPage, rows as calc_rows};
@@ -470,5 +471,34 @@ async fn mac_unregistered_text() {
     ] {
         assert!(t.contains(want), "{want} in {t}");
     }
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn bulk_results_ask_the_page_to_refit() {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host("width:1280px;position:relative");
+    let fired = RwSignal::new(0u32);
+    let state = BulkState::default();
+    let _h = leptos::mount::mount_to(el.clone(), move || {
+        let refit = Refit::new();
+        provide_context(refit);
+        Effect::new(move |_| {
+            refit.track();
+            fired.update(|n| *n += 1);
+        });
+        view! { <BulkCard state=state active=false /> }
+    });
+    tick(20).await;
+    let before = fired.get_untracked();
+    state.rows.set(calc_rows(vec![BulkItem::failed(
+        "x".into(),
+        "Not a valid IP address".into(),
+    )]));
+    tick(20).await;
+    assert!(
+        fired.get_untracked() > before,
+        "rows changed but no refit was asked for"
+    );
     el.remove();
 }

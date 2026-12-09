@@ -1,10 +1,11 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! CIDR subnet calculator card. All maths is local (`shared::subnet`).
 
+use crate::components::fit;
 use crate::components::icon::Icon;
 use crate::pages::values::thousands;
 use crate::visitor::{Load, VisitorCtx};
@@ -199,6 +200,11 @@ fn default_to_visitor(state: CalcState) {
 #[component]
 pub fn CalcCard(state: CalcState, #[prop(into)] active: Signal<bool>) -> impl IntoView {
     default_to_visitor(state);
+    // The invalid tile and the binary toggle change the card's height.
+    fit::refit_on(move || {
+        state.open.track();
+        state.ip.track();
+    });
     let ip = state.ip;
     let valid = move || ip.with(|i| parse_ipv4_strict(i).is_some());
     view! {

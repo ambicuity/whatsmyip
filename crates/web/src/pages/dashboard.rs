@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-08
+// Version: 0.1.5 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -87,9 +87,12 @@ pub fn Dashboard(
         navigate(&Route::Tool(name));
     });
     let fit_node = NodeRef::<leptos::html::Div>::new();
+    let refit = fit::Refit::new();
+    provide_context(refit);
     let (visitor, results) = (use_visitor(), use_results());
     fit::install(fit_node, fit::fit_tool, move || {
         current.track();
+        refit.track();
         online.track();
         visitor.info.track();
         results.speed.track();
