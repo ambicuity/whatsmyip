@@ -1,0 +1,58 @@
+/* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+   Version: 0.1.0 · Updated: 2026-12-08
+   Copyright © 2026 Ritesh Rana. All rights reserved.
+   SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Connectivity Test, "Page Connectivity.dc.html". Values are the design's inline styles. */
+.cn-page{display:flex;flex-direction:column;gap:16px}
+.cn-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.cn-title{font-size:15px;font-weight:500;letter-spacing:.02em;color:var(--text-2)}
+.cn-stack{height:28px;display:flex;align-items:center;padding:0 10px;border-radius:6px;border:1px solid var(--green-border);background:var(--green-bg);color:var(--green-text);font-size:12.5px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
+.cn-ids{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.cn-card{background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-sm);padding:16px 18px;display:flex;flex-direction:column;min-width:0}
+.cn-id{gap:8px}
+.cn-id-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.cn-ip{font-size:24px;font-weight:600;letter-spacing:-0.02em;color:var(--text);filter:var(--ip-filter,none)}
+.cn-ip.wrap{overflow-wrap:anywhere}
+.cn-id-top .cn-copy{width:30px;height:30px;flex-shrink:0;border:1px solid var(--border);border-radius:6px;background:var(--card)}
+.cn-copy{display:grid;place-items:center;cursor:pointer;padding:0}
+.cn-copy:disabled{cursor:default;opacity:.5}
+.cn-badges{display:flex;gap:6px}
+.cn-badge{padding:1px 7px;border-radius:4px;border:1px solid var(--green-border);background:var(--green-bg);color:var(--green-text);font:500 12px 'JetBrains Mono',monospace}
+.cn-badge.blue{border-color:rgba(37,99,235,.35);background:rgba(37,99,235,.08);color:var(--blue)}
+.cn-line{font-size:13.5px;color:var(--text-2)}
+.cn-line .v{color:var(--text)}
+.cn-asn{font-size:17px;font-weight:600;color:var(--text)}
+.cn-stage{position:relative;height:520px;border:1px solid var(--border);border-radius:10px;overflow:hidden;background-color:var(--panel);background-image:linear-gradient(var(--grid-fine) 1px,transparent 1px),linear-gradient(90deg,var(--grid-fine) 1px,transparent 1px);background-size:22px 22px}
+.cn-stage-canvas{position:absolute;inset:0}
+.cn-chips{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;pointer-events:none}
+.cn-chip-group{display:flex;gap:8px;pointer-events:auto}
+.cn-chip{display:flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12.5px;font-weight:500;letter-spacing:.02em;cursor:pointer;white-space:nowrap;font-family:inherit}
+.cn-chip-group:first-child .cn-chip:first-child{gap:8px}
+.cn-switch{position:relative;width:28px;height:16px;border-radius:8px;background:var(--track);transition:background .2s}
+.cn-switch.on{background:var(--cyan)}
+.cn-knob{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:transform .2s}
+.cn-switch.on .cn-knob{transform:translateX(12px)}
+.cn-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.cn-tile{gap:6px}
+.cn-tile-title{font-size:14px;font-weight:600;letter-spacing:.02em;color:var(--text);margin-bottom:2px}
+.cn-tile-title.with-icon{display:flex;align-items:center;gap:8px;margin-bottom:0}
+.cn-tile-title.with-icon svg{color:var(--text-2)}
+.cn-tile-body{display:flex;align-items:flex-end;gap:10px}
+.cn-rows{flex:1;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--text-label);min-width:0}
+.cn-status{display:flex;align-items:center;gap:6px;font-weight:600}
+.cn-v{color:var(--text-2)}
+.cn-v.good{color:var(--green-text)}
+.cn-spark{width:96px;height:40px;position:relative;flex-shrink:0}
+.cn-tele{gap:8px}
+.cn-tele .cn-tile-title{margin-bottom:0}
+.cn-tele-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:var(--text-label)}
+.cn-bars{display:flex;align-items:flex-end;gap:2px;height:16px}
+.cn-bars span,.cn-meter span{width:3px;background:var(--track);border-radius:1px}
+.cn-bars span.on,.cn-meter span.on{background:var(--green)}
+.cn-meter{display:flex;align-items:flex-end;gap:2px;height:18px}
+.cn-meter span{height:18px}
+.cn-cli{gap:12px}
+.cn-cli-box{display:flex;align-items:center;gap:8px;height:36px;padding:0 6px 0 10px;border-radius:6px;border:1px solid var(--border);background:var(--inset)}
+.cn-cli-cmd{flex:1;min-width:0;font:400 12px 'JetBrains Mono',monospace;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cn-cli-box .cn-copy{width:24px;height:24px;border:0;background:transparent}

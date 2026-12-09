@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-08
+// Version: 0.1.4 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -60,6 +60,8 @@ pub struct Props {
     pub arcs: Signal<bool>,
     pub origin: Signal<Option<(f64, f64)>>,
     pub targets: Signal<Vec<(f64, f64)>>,
+    /// The design's light `glass` skin (Speed Test panel).
+    pub glass: bool,
 }
 
 /// Where a drag started.
@@ -169,6 +171,7 @@ impl Scene {
             cyan,
             t,
             cam,
+            glass: p.glass,
         };
         ctx.clear_rect(0.0, 0.0, w, h);
         let rings = p.variant.rings();

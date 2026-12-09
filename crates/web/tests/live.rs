@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -588,4 +588,92 @@ async fn slow_api_times_out_with_clear_text() {
         NetError::Timeout.user_text(),
         "The server is taking too long to answer. Try again."
     );
+}
+
+/// Mean brightness (0–255) of a 15×15 patch at the panel globe's centre.
+async fn panel_centre_brightness(glass: bool) -> f64 {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host("width:400px;height:400px;position:relative");
+    let handle = leptos::mount::mount_to(el.clone(), move || {
+        view! {
+            <Globe variant=GlobeVariant::Panel glass=glass rotate=false satellite=false ping=false
+                arcs=false origin={None::<(f64, f64)>} targets={Vec::<(f64, f64)>::new()} />
+        }
+    });
+    let canvas: web_sys::HtmlCanvasElement = el
+        .query_selector("canvas")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    first_frame(&canvas, 400).await;
+    tick(100).await;
+    let ctx: web_sys::CanvasRenderingContext2d =
+        canvas.get_context("2d").unwrap().unwrap().unchecked_into();
+    let (w, h) = (f64::from(canvas.width()), f64::from(canvas.height()));
+    let data = ctx
+        .get_image_data(w / 2.0 - 7.0, h * 0.52 - 7.0, 15.0, 15.0)
+        .unwrap()
+        .data();
+    let px: Vec<f64> = data
+        .chunks(4)
+        .map(|c| (f64::from(c[0]) + f64::from(c[1]) + f64::from(c[2])) / 3.0)
+        .collect();
+    drop(handle);
+    el.remove();
+    px.iter().sum::<f64>() / px.len() as f64
+}
+
+#[wasm_bindgen_test]
+async fn glass_globe_draws_a_light_sphere() {
+    let glass = panel_centre_brightness(true).await;
+    let plain = panel_centre_brightness(false).await;
+    assert!(glass > 180.0, "glass sphere is light: {glass}");
+    assert!(plain < 130.0, "default sphere is dark: {plain}");
+}
+
+/// Counts strongly blue pixels in columns `from..to` (fractions of the width).
+fn blue_pixels(
+    ctx: &web_sys::CanvasRenderingContext2d,
+    w: f64,
+    h: f64,
+    from: f64,
+    to: f64,
+) -> usize {
+    let data = ctx
+        .get_image_data(w * from, 0.0, w * (to - from), h)
+        .unwrap()
+        .data();
+    data.chunks(4)
+        .filter(|c| c[3] > 200 && i32::from(c[2]) - i32::from(c[0]) > 80)
+        .count()
+}
+
+#[wasm_bindgen_test]
+async fn download_spark_draws_only_up_to_progress() {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host("width:320px;height:120px;position:relative");
+    let handle = leptos::mount::mount_to(el.clone(), || {
+        view! { <Spark variant=SparkVariant::Download samples=vec![0.4, 0.8, 1.0, 0.9] progress=0.5 /> }
+    });
+    let canvas: web_sys::HtmlCanvasElement = el
+        .query_selector("canvas")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    first_frame(&canvas, 320).await;
+    tick(100).await;
+    let ctx: web_sys::CanvasRenderingContext2d =
+        canvas.get_context("2d").unwrap().unwrap().unchecked_into();
+    let (w, h) = (f64::from(canvas.width()), f64::from(canvas.height()));
+    assert!(
+        blue_pixels(&ctx, w, h, 0.05, 0.45) > 20,
+        "series drawn before progress"
+    );
+    assert_eq!(
+        blue_pixels(&ctx, w, h, 0.6, 1.0),
+        0,
+        "nothing after progress"
+    );
+    drop(handle);
+    el.remove();
 }

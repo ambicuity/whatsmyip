@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -10,6 +10,7 @@ use crate::storage;
 use crate::theme::ThemeCtx;
 use crate::visitor::{Load, ResultsCtx, VisitorCtx};
 use leptos::prelude::*;
+use shared::connectivity::{conn_rows, webrtc_rows};
 use shared::results::SpeedResult;
 use shared::snapshot::{self, KEY, SnapData, Snapshot};
 
@@ -43,10 +44,26 @@ fn current_from(visitor: VisitorCtx, results: Option<ResultsCtx>) -> Option<Snap
         Load::Ready(i) => Some(snapshot::ip_group(i)),
         _ => None,
     })?;
-    let speed = results.and_then(|r| r.speed.with(|s| s.as_ref().map(speed_rows)));
+    let Some(r) = results else {
+        return Some(SnapData {
+            ip,
+            ..SnapData::default()
+        });
+    };
     Some(SnapData {
         ip,
-        speed,
+        conn: r
+            .connectivity
+            .with(|c| c.as_ref().map(conn_rows))
+            .unwrap_or_default(),
+        webrtc: r
+            .webrtc
+            .with(|w| {
+                w.as_ref()
+                    .map(|w| webrtc_rows(&w.candidates, w.stun_rtt_ms))
+            })
+            .unwrap_or_default(),
+        speed: r.speed.with(|s| s.as_ref().map(speed_rows)),
         ..SnapData::default()
     })
 }

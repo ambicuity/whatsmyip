@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -21,6 +21,8 @@ pub struct Frame<'a> {
     /// Seconds since the page started.
     pub t: f64,
     pub cam: Camera,
+    /// Light glass skin: pale sphere, slate graticule and dots, no city glints.
+    pub glass: bool,
 }
 
 impl Frame<'_> {
@@ -87,7 +89,13 @@ pub fn glow(f: &Frame) {
 
 /// The sphere, its inner rim light and its outline.
 pub fn sphere(f: &Frame) {
-    let body: [(f32, &str); 3] = if f.dark {
+    let body: [(f32, &str); 3] = if f.glass {
+        [
+            (0.0, "rgba(255,255,255,.97)"),
+            (0.6, "rgba(236,246,250,.93)"),
+            (1.0, "rgba(200,228,238,.9)"),
+        ]
+    } else if f.dark {
         [(0.0, "#1d5068"), (0.5, "#0d2b3d"), (1.0, "#05131d")]
     } else {
         [(0.0, "#2f6a82"), (0.55, "#173f53"), (1.0, "#0b2232")]
@@ -179,7 +187,11 @@ fn polyline(
 
 /// Meridians every 20° and parallels every 20° from 60°S to 60°N.
 pub fn graticule(f: &Frame) {
-    f.ctx.set_stroke_style_str(&f.rgba(0.14));
+    if f.glass {
+        f.ctx.set_stroke_style_str("rgba(90,140,165,.13)");
+    } else {
+        f.ctx.set_stroke_style_str(&f.rgba(0.14));
+    }
     f.ctx.set_line_width(0.8);
     f.ctx.begin_path();
     for lo in (-180..180).step_by(20) {
@@ -217,14 +229,16 @@ pub fn dots(f: &Frame, dots: &[Dot], satellite: bool) {
         if let Some(band) = bands.get(((depth * 5.0) as usize).min(4)) {
             band.rect(px - s / 2.0, py - s / 2.0, s, s);
         }
-        if d.city && !satellite {
+        if d.city && !satellite && !f.glass {
             halo.move_to(px + 2.4, py);
             let _ = halo.arc(px, py, 2.4, 0.0, TAU);
             core.move_to(px + 0.9, py);
             let _ = core.arc(px, py, 0.9, 0.0, TAU);
         }
     }
-    let col = if satellite {
+    let col = if f.glass {
+        "100,116,139"
+    } else if satellite {
         "80,190,215"
     } else if f.dark {
         "110,222,248"
@@ -232,7 +246,9 @@ pub fn dots(f: &Frame, dots: &[Dot], satellite: bool) {
         "160,230,245"
     };
     for (b, band) in bands.iter().enumerate() {
-        let a = if satellite {
+        let a = if f.glass {
+            0.14 + b as f64 * 0.11
+        } else if satellite {
             0.25 + b as f64 * 0.12
         } else {
             0.2 + b as f64 * 0.17

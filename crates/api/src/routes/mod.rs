@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.6 · Updated: 2026-12-08
+// Version: 0.1.7 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -12,6 +12,7 @@ mod headers;
 mod health;
 mod ip;
 mod mac;
+mod speed;
 mod whois;
 
 use crate::{ApiError, State};
@@ -42,4 +43,9 @@ pub fn router() -> Router<State> {
         .route("/api/mac/{mac}", get(mac::vendor))
         .route("/api/headers", get(headers::headers))
         .route("/api/health", get(health::health))
+        .route("/api/speed/down", get(speed::down))
+        .route(
+            "/api/speed/up",
+            post(speed::up).layer(DefaultBodyLimit::disable()),
+        )
 }

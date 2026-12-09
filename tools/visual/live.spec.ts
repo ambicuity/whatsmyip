@@ -1,10 +1,10 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-08
+// Version: 0.1.4 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Home, Your IP Info, IP Calculator, Whois, Browser Information, Security, Trackers,
-// Snapshot History and the Diagnostic Report at 1440, 1024 and 390 px in dark and light: the design against our
+// Snapshot History, Connectivity, WebRTC Leak, Speed and the Diagnostic Report at 1440, 1024 and 390 px in dark and light: the design against our
 // build. Our build gets test-only API answers (the design's own sample values, so the
 // text lines up) and is driven to the design's sample inputs; none of this is shipped. Canvases animate and are hidden on both sides;
 // values that differ on purpose (measured here, "not available" until a tool runs) are
@@ -70,7 +70,7 @@ interface Screen {
   seed?: (page: Page, ours: boolean) => Promise<void>;
   /// Puts the design's sample text into ours where honest values ("not available", real
   /// counts) are a different length and would move the layout; each spot is covered too.
-  equalise?: (page: Page) => Promise<void>;
+  equalise?: (page: Page, design: Page) => Promise<void>;
   /// Extra covers below 900 px, where ours stacks columns the design squeezes (approved).
   narrow?: string[];
 }
@@ -108,6 +108,36 @@ async function seedSnapshots(page: Page, ours: boolean) {
     // Our build would record this visit as a third snapshot; the design has no visit.
     if (ours) localStorage.setItem('wmi-settings-v1', JSON.stringify({ history: false }));
   }, [designSnapshots(Date.now()), ours] as const);
+}
+
+/// Our build: a WebRTC stand-in that "gathers" fixed candidates, so the pages render a finished run without reaching stun.cloudflare.com.
+async function stubStun(page: Page, ours: boolean) {
+  if (!ours) return;
+  await page.addInitScript(() => {
+    class FakePC {
+      onicecandidate: ((e: { candidate: unknown }) => void) | null = null;
+      iceGatheringState = 'new';
+      createDataChannel() { return {}; }
+      async createOffer() { return { type: 'offer', sdp: '' }; }
+      async setLocalDescription() {
+        // One row per type the design lists (host/udp, srflx, relay, host/tcp), so the
+        // table is the design's height.
+        const lines = [
+          'candidate:1 1 udp 2122260223 7f3a-host.local 54321 typ host',
+          'candidate:2 1 udp 1686052607 203.0.113.142 61000 typ srflx raddr 0.0.0.0 rport 0',
+          'candidate:3 1 udp 41885439 198.51.100.20 443 typ relay raddr 203.0.113.142 rport 61000',
+          'candidate:4 1 tcp 1518280447 9b2c-host.local 9 typ host tcptype active',
+        ];
+        setTimeout(() => {
+          for (const c of lines) this.onicecandidate?.({ candidate: { candidate: c } });
+          this.iceGatheringState = 'complete';
+          this.onicecandidate?.({ candidate: null });
+        }, 30);
+      }
+      close() {}
+    }
+    (window as any).RTCPeerConnection = FakePC;
+  });
 }
 
 async function lookUp(page: Page, part: string, value: string, button: string) {
@@ -205,6 +235,45 @@ const SCREENS: Screen[] = [
     matchZoom: true,
   },
   {
+    name: 'connectivity', hash: '#/tool/Connectivity%20Test', nav: 'ALL TOOLS', tool: 'Connectivity Test', ready: '.cn-page',
+    seed: stubStun,
+    // Addresses, latencies and reachability are measured here; the stack badge follows them.
+    cover: ['.cn-head', 'all:.cn-ip', 'all:.cn-asn', 'all:.cn-v', 'all:.cn-tele-row', 'all:.cn-status', 'all:.cn-line', '.cn-cli-cmd'],
+    matchZoom: true,
+  },
+  {
+    name: 'webrtc', hash: '#/tool/WebRTC%20Leak%20Test', nav: 'ALL TOOLS', tool: 'WebRTC Leak Test', ready: '.lk-page',
+    seed: stubStun,
+    // Candidates come from the stubbed STUN gathering; the design lists its own sample rows.
+    // The DNS card is NOT RUN (Phase 4) where the design lists resolvers: give it the design
+    // card's height so the atlas beside it lines up, and cover it.
+    equalise: async (page, design) => {
+      const h = await design.getByText('DNS RESOLVER LIST & LEAK SCORE', { exact: true }).first().evaluate(el => {
+        let e: HTMLElement | null = el as HTMLElement;
+        const isCard = (x: HTMLElement) => parseFloat(getComputedStyle(x).borderTopWidth) > 0 && parseFloat(getComputedStyle(x).borderTopLeftRadius) > 0;
+        while (e && !isCard(e)) e = e.parentElement;
+        return e ? e.getBoundingClientRect().height : null;
+      });
+      await page.evaluate(h => {
+        const card = document.querySelector<HTMLElement>('[data-part=dns]');
+        if (card && h) card.style.minHeight = `${h / ((card.getBoundingClientRect().height / card.offsetHeight) || 1)}px`;
+        document.querySelectorAll<HTMLElement>('.lk-tile-text').forEach(t => { t.style.flex = '1'; });
+      }, h);
+    },
+    cover: ['.lk-head', 'all:.lk-status-v', 'all:.lk-tile-text', '.lk-table', '.lk-legend', '[data-part=dns]'],
+    matchZoom: true,
+  },
+  {
+    name: 'speed', hash: '#/tool/Speed%20Test', nav: 'ALL TOOLS', tool: 'Speed Test', ready: '.sp-page',
+    prepare: async page => {
+      await page.locator('.sp-run').click(STEP);
+      await page.waitForSelector('.sp-run:has-text("RETEST NOW")', { timeout: 60_000 });
+    },
+    // Throughput, latency and the tested host are this run's; the design shows its sample.
+    cover: ['.sp-ident', '.sp-proto', '.sp-run', 'all:.sp-big', 'all:.sp-sub', 'all:.sp-stat-v', 'all:.sp-meter', '.sp-edges'],
+    matchZoom: true,
+  },
+  {
     name: 'report', hash: '#/', nav: null, ready: '.home-identity',
     prepare: async page => {
       await page.locator('button[title="Share diagnostic report"]').click(STEP);
@@ -246,6 +315,11 @@ async function stubApi(page: Page) {
   await page.route('**/api/asn/*', r => r.fulfill({ json: ASN }));
   await page.route('**/api/mac/*', r => r.fulfill({ json: MAC }));
   await page.route('**/api/headers', r => r.fulfill({ json: { headers: [['user-agent', 'fixture']] } }));
+  await page.route('**/api/speed/down*', r => {
+    const n = Number(new URL(r.request().url()).searchParams.get('bytes') ?? 0);
+    return r.fulfill({ body: Buffer.alloc(Math.min(n, 2_000_000)), contentType: 'application/octet-stream' });
+  });
+  await page.route('**/api/speed/up', r => r.fulfill({ json: { received: r.request().postDataBuffer()?.length ?? 0 } }));
   // Tracker rows and anything else off this host fail, as a blocker would make them.
   await page.route(url => !['127.0.0.1', 'localhost'].includes(url.hostname), r => r.abort());
 }
@@ -371,7 +445,7 @@ for (const width of WIDTHS) {
         await settle(design, 1600);
         if (s.matchZoom) await useZoom(ours, await zoomOf(design));
 
-        if (s.equalise) await s.equalise(ours);
+        if (s.equalise) await s.equalise(ours, design);
         const rects = await coverRects(ours, s, width);
         await cover(ours, rects);
         const mine = await ours.screenshot({ animations: 'disabled' });

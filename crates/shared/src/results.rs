@@ -1,11 +1,12 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Results of tools the visitor ran, as the home page and Your IP Info summarise them.
 //! Filled by the tool pages; absent until a tool has run in this visit.
 
+use crate::netstats::LatencyStats;
 use serde::{Deserialize, Serialize};
 
 /// Speed Test result.
@@ -16,6 +17,34 @@ pub struct SpeedResult {
     pub ping_ms: f64,
     /// Throughput samples scaled to 0..1, oldest first, for the sparkline.
     pub samples: Vec<f64>,
+    #[serde(default)]
+    pub jitter_ms: Option<f64>,
+    /// Share of latency probes that got no answer, 0–100.
+    #[serde(default)]
+    pub loss_pct: Option<f64>,
+    /// Bufferbloat grade (`A+` … `F`).
+    #[serde(default)]
+    pub bufferbloat: Option<String>,
+    /// Host name of the server the test ran against.
+    #[serde(default)]
+    pub server: Option<String>,
+}
+
+/// Connectivity Test result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConnResult {
+    pub v4: Option<String>,
+    pub v6: Option<String>,
+    /// Round trips to the API.
+    pub rtt: LatencyStats,
+    pub handshake_ms: Option<f64>,
+    pub dns_ms: Option<f64>,
+    /// Resource Timing `nextHopProtocol` (`h2`, `h3`, `http/1.1`).
+    pub protocol: Option<String>,
+    /// Whether STUN over UDP answered; `None` when it could not be tried.
+    pub udp: Option<bool>,
+    /// (answered, tried) endpoints: main host, IPv4 host, STUN.
+    pub reachable: (u8, u8),
 }
 
 /// WebRTC and DNS leak results.
