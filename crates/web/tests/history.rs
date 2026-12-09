@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -18,7 +18,7 @@ use wasm_bindgen_test::*;
 use web::pages::snapshots::SnapshotsPage;
 use web::snapshots::{SnapshotCtx, provide_snapshots};
 use web::theme::{Theme, ThemeCtx};
-use web::visitor::{Load, VisitorCtx, provide_results};
+use web::visitor::{Load, ResultsCtx, VisitorCtx, WebrtcRun, provide_results};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
@@ -84,6 +84,7 @@ struct World {
     visitor: VisitorCtx,
     snaps: SnapshotCtx,
     settings: RwSignal<Settings>,
+    results: ResultsCtx,
 }
 
 /// Mounts the page with a fresh visitor (Loading) and `history` as given.
@@ -110,17 +111,18 @@ fn mount(stored: Option<&str>, history: bool) -> (World, impl Drop + use<>) {
             latency_ms: RwSignal::new(None),
         };
         provide_context(visitor);
-        provide_results();
+        let results = provide_results();
         let snaps = provide_snapshots();
-        out.set(Some((visitor, snaps, settings)));
+        out.set(Some((visitor, snaps, settings, results)));
         view! { <SnapshotsPage /> }
     });
-    let (visitor, snaps, settings) = slot.take().unwrap();
+    let (visitor, snaps, settings, results) = slot.take().unwrap();
     let world = World {
         el,
         visitor,
         snaps,
         settings,
+        results,
     };
     (world, handle)
 }
@@ -271,6 +273,7 @@ struct App {
     el: web_sys::HtmlElement,
     settings: RwSignal<Settings>,
     report: ReportCtx,
+    results: ResultsCtx,
 }
 
 fn mount_app(ready: bool) -> (App, impl Drop + use<>) {
@@ -295,18 +298,19 @@ fn mount_app(ready: bool) -> (App, impl Drop + use<>) {
             info: RwSignal::new(load),
             latency_ms: RwSignal::new(None),
         });
-        provide_results();
+        let results = provide_results();
         let report = provide_report();
         web::shortcuts::install(theme);
-        out.set(Some((settings, report)));
+        out.set(Some((settings, report, results)));
         view! { <Fabs /> <ReportPanel /> }
     });
-    let (settings, report) = slot.take().unwrap();
+    let (settings, report, results) = slot.take().unwrap();
     (
         App {
             el,
             settings,
             report,
+            results,
         },
         handle,
     )
@@ -516,6 +520,145 @@ async fn download_noop_when_none_selected() {
         "control: one file once something is selected"
     );
     restore.call0(&wasm_bindgen::JsValue::NULL).unwrap();
+    drop(h);
+    app.el.remove();
+}
+
+// ---- Phase 3d: connectivity, WebRTC and speed results ----
+
+fn conn_result() -> shared::results::ConnResult {
+    shared::results::ConnResult {
+        v4: Some("81.2.69.142".into()),
+        v6: None,
+        rtt: shared::netstats::LatencyStats {
+            median: Some(12.0),
+            min: Some(10.0),
+            jitter: Some(1.5),
+            loss_pct: Some(0.0),
+        },
+        handshake_ms: Some(30.0),
+        dns_ms: None,
+        protocol: Some("h2".into()),
+        udp: Some(true),
+        reachable: (3, 3),
+    }
+}
+
+fn webrtc_run() -> WebrtcRun {
+    let parse = |s: &str| shared::webrtc::parse(s).unwrap();
+    WebrtcRun {
+        candidates: vec![
+            parse("candidate:1 1 udp 2122260223 2d1c-uuid.local 54321 typ host"),
+            parse("candidate:2 1 udp 1686052607 81.2.69.160 61000 typ srflx raddr 0.0.0.0 rport 0"),
+        ],
+        stun_rtt_ms: Some(24.0),
+    }
+}
+
+fn speed_result() -> shared::results::SpeedResult {
+    shared::results::SpeedResult {
+        down_mbps: 88.4,
+        up_mbps: 21.7,
+        ping_ms: 14.0,
+        samples: vec![0.5, 1.0],
+        jitter_ms: Some(2.0),
+        loss_pct: Some(0.0),
+        bufferbloat: Some("A".into()),
+        server: Some("ipv4.whatsmyip.riteshrana.engineer".into()),
+    }
+}
+
+#[wasm_bindgen_test]
+async fn snapshot_records_connectivity_webrtc_speed() {
+    let (w, h) = mount(None, true);
+    w.visitor.info.set(Load::Ready(info("81.2.69.142")));
+    tick(30).await;
+    w.results.connectivity.set(Some(conn_result()));
+    w.results.webrtc.set(Some(webrtc_run()));
+    w.results.speed.set(Some(speed_result()));
+    tick(30).await;
+    let list = w.snaps.list.get_untracked();
+    assert_eq!(list.len(), 1, "same visit, one snapshot");
+    let d = &list[0].data;
+    let rows = |g: &[snapshot::Group]| format!("{g:?}");
+    assert!(
+        rows(&d.conn).contains("Reachable") && rows(&d.conn).contains("3/3 endpoints"),
+        "{:?}",
+        d.conn
+    );
+    assert!(
+        rows(&d.webrtc).contains("81.2.69.160") && rows(&d.webrtc).contains("24 ms"),
+        "{:?}",
+        d.webrtc
+    );
+    assert!(
+        rows(&d.webrtc).contains("2d1c-uuid.local"),
+        "{:?}",
+        d.webrtc
+    );
+    assert!(
+        format!("{:?}", d.speed).contains("88.4 Mbps"),
+        "{:?}",
+        d.speed
+    );
+    let stored = snapshot::from_json(&storage().get_item(KEY).unwrap().unwrap());
+    assert_eq!(stored[0].data, *d, "persisted");
+    done(w, h);
+}
+
+async fn preview(app: &App) -> String {
+    button(&app.el, "Preview shared content").click();
+    tick(10).await;
+    app.el
+        .query_selector(".rp-json")
+        .unwrap()
+        .unwrap()
+        .text_content()
+        .unwrap()
+}
+
+#[wasm_bindgen_test]
+async fn report_offers_network_connectivity() {
+    let (app, h) = mount_app(true);
+    app.results.connectivity.set(Some(conn_result()));
+    open_report(&app);
+    tick(20).await;
+    let c = chip(&app.el, "Network Connectivity");
+    assert!(!c.disabled(), "offered once Connectivity ran");
+    tick(10).await;
+    let pre = preview(&app).await;
+    assert!(pre.contains("\"Network Connectivity\""), "{pre}");
+    assert!(pre.contains("\"udp_stun\": \"Reachable\""), "{pre}");
+    drop(h);
+    app.el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn report_masks_candidate_ips() {
+    let (app, h) = mount_app(true);
+    app.results.webrtc.set(Some(webrtc_run()));
+    app.results.leak.set(Some(shared::webrtc::verdict(
+        &webrtc_run().candidates,
+        &["81.2.69.142".parse().unwrap()],
+    )));
+    open_report(&app);
+    tick(20).await;
+    let pre = preview(&app).await;
+    tick(10).await;
+    assert!(pre.contains("81.2.69.160"), "candidate listed: {pre}");
+    button(&app.el, "Mask IP tails").click();
+    tick(10).await;
+    let masked = app
+        .el
+        .query_selector(".rp-json")
+        .unwrap()
+        .unwrap()
+        .text_content()
+        .unwrap();
+    assert!(
+        masked.contains("81.2.69.xxx") && !masked.contains("81.2.69.160"),
+        "{masked}"
+    );
     drop(h);
     app.el.remove();
 }

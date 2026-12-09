@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -617,6 +617,46 @@ async fn edge_matrix_not_run_and_highlighted_for_its_tool() {
         el.query_selector("[data-part=speed].active")
             .unwrap()
             .is_none()
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn home_speed_updates_after_run() {
+    reset_calls();
+    let orig = replace("fetch", FAKE_API);
+    speed_probe::set_limits_for_tests(Some(quick_limits(300.0)));
+    let (el, handle, results) = mount_with(|| {
+        web::router::provide_router();
+        web::theme::provide_theme();
+        provide_context(web::components::search::PendingInput(RwSignal::new(None)));
+        view! { <SpeedPage tool=SPEED.to_string() /> <web::pages::home::Home /> }.into_any()
+    });
+    tick(30).await;
+    let home = || {
+        text(
+            &el.query_selector(".home-speed")
+                .unwrap()
+                .unwrap()
+                .unchecked_into(),
+        )
+    };
+    assert!(home().contains("Down: not available"), "{}", home());
+    click(&el, ".sp-run");
+    for _ in 0..40 {
+        if results.speed.get_untracked().is_some() {
+            break;
+        }
+        tick(100).await;
+    }
+    tick(50).await;
+    speed_probe::set_limits_for_tests(None);
+    restore("fetch", orig);
+    assert!(
+        !home().contains("not available") && home().contains("Mbps"),
+        "{}",
+        home()
     );
     drop(handle);
     el.remove();

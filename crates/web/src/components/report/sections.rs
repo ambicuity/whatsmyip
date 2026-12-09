@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,11 +8,13 @@
 
 use crate::pages::security::signals_now;
 use crate::probe::navigator::{self, NavFacts};
-use crate::visitor::{Load, ResultsCtx, VisitorCtx};
+use crate::visitor::{Load, ResultsCtx, VisitorCtx, WebrtcRun};
 use leptos::prelude::*;
 use serde_json::{Value, json};
 use shared::api::IpInfo;
+use shared::connectivity::conn_rows;
 use shared::privacy::{self, Reading, SIGNALS};
+use shared::results::{ConnResult, SpeedResult};
 use shared::trackers::{CATALOGUE, Outcome, tally};
 use shared::{browser, labels};
 
@@ -89,18 +91,63 @@ fn privacy_sections(
     ]
 }
 
+/// Snapshot-style rows as a JSON object (`"Latency": "12.0 ms"`), keys snake-cased.
+fn rows_json(rows: &[(String, String)]) -> Value {
+    let map: serde_json::Map<String, Value> = rows
+        .iter()
+        .map(|(k, v)| {
+            (
+                k.to_lowercase()
+                    .replace([' ', '(', ')'], "_")
+                    .trim_matches('_')
+                    .replace("__", "_"),
+                json!(v),
+            )
+        })
+        .collect();
+    Value::Object(map)
+}
+
+fn connectivity(c: &ConnResult) -> Value {
+    conn_rows(c)
+        .first()
+        .map_or(Value::Null, |(_, rows)| rows_json(rows))
+}
+
+fn candidates(w: &WebrtcRun) -> Value {
+    let rows: Vec<Value> = w
+        .candidates
+        .iter()
+        .map(|c| json!({ "type": c.kind.label(), "protocol": c.proto, "address": c.addr, "port": c.port }))
+        .collect();
+    Value::Array(rows)
+}
+
+fn speed(s: &SpeedResult) -> Value {
+    json!({
+        "download_mbps": s.down_mbps, "upload_mbps": s.up_mbps, "ping_ms": s.ping_ms,
+        "jitter_ms": s.jitter_ms, "request_loss_pct": s.loss_pct,
+        "bufferbloat": s.bufferbloat, "server": s.server,
+    })
+}
+
 fn result_sections(r: ResultsCtx) -> Vec<(&'static str, Value)> {
     let mut out = Vec::new();
+    if let Some(c) = r.connectivity.get() {
+        out.push(("Network Connectivity", connectivity(&c)));
+    }
     if let Some(s) = r.speed.get() {
-        out.push((
-            "Speed Test",
-            json!({ "download_mbps": s.down_mbps, "upload_mbps": s.up_mbps, "ping_ms": s.ping_ms }),
-        ));
+        out.push(("Speed Test", speed(&s)));
     }
     if let Some(l) = r.leak.get() {
+        let w = r.webrtc.get();
         out.push((
             "WebRTC Leak Test",
-            json!({ "leak": l.webrtc_leak, "local_ip": l.local_ip }),
+            json!({
+                "leak": l.webrtc_leak, "local_ip": l.local_ip,
+                "candidates": w.as_ref().map(candidates),
+                "stun_rtt_ms": w.and_then(|w| w.stun_rtt_ms),
+            }),
         ));
         if let Some(n) = l.dns_leaks {
             let resolvers = l

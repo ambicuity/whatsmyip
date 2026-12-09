@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -12,7 +12,7 @@ mod parts;
 use crate::net::get_json;
 use crate::pages::values::NA;
 use crate::probe::stun::{self, Gathered};
-use crate::visitor::{Load, VisitorCtx, use_results, use_visitor};
+use crate::visitor::{Load, VisitorCtx, WebrtcRun, use_results, use_visitor};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shared::api::IpInfo;
@@ -220,6 +220,10 @@ pub fn LeakPage(
                     (found.dns_servers, found.dns_leaks) = (old.dns_servers, old.dns_leaks);
                 }
                 results.leak.set(Some(found));
+                results.webrtc.set(Some(WebrtcRun {
+                    candidates: f.cands.clone(),
+                    stun_rtt_ms: f.stun_rtt_ms,
+                }));
             }
         })
     });
