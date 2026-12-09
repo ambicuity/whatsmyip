@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -18,6 +18,7 @@ pub use mac::{MacCard, MacResult, MacState, MacView, Tone, mac_view};
 pub use query::{Query, Timings};
 pub use whois::{WhoisCard, WhoisState, excerpt, whois_view};
 
+use crate::components::search::PendingInput;
 use crate::pages::values::pending_for;
 use crate::visitor::{Load, VisitorCtx};
 use leptos::prelude::*;
@@ -68,7 +69,12 @@ pub fn ResearchPage(#[prop(into)] tool: Signal<String>) -> impl IntoView {
         AsnState::default(),
         MacState::default(),
     );
+    // A search made while this tool is already open changes no route; watch the input too.
+    let pending = use_context::<PendingInput>().map(|p| p.0);
     Effect::new(move |_| {
+        if let Some(p) = pending {
+            p.track();
+        }
         let t = tool.get();
         match (pending_for(&t), t.as_str()) {
             (Some(i), WHOIS) => whois.apply(i),

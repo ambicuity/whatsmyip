@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -34,6 +34,15 @@ pub fn average(samples: &[f64]) -> String {
     format!("Avg: {}ms", mean.round())
 }
 
+/// Timings scaled to 0..1 for the chart (the slowest query at the top).
+pub fn scaled(samples: &[f64]) -> Vec<f64> {
+    let max = samples.iter().copied().fold(0.0_f64, f64::max);
+    if max <= 0.0 {
+        return samples.iter().map(|_| 0.0).collect();
+    }
+    samples.iter().map(|v| v / max).collect()
+}
+
 fn row(icon: &'static str, k: &'static str, v: impl IntoView + 'static) -> impl IntoView {
     view! { <div class="rs-link"><span class="rs-link-k"><Icon id=icon size=15 />{k}</span><span class="rs-link-v">{v}</span></div> }
 }
@@ -54,7 +63,7 @@ fn load_build(built: RwSignal<String>) {
 pub fn LinksCard(timings: Timings) -> impl IntoView {
     let built = RwSignal::new(NA.to_string());
     load_build(built);
-    let samples = Signal::derive(move || timings.0.get());
+    let samples = Signal::derive(move || timings.0.with(|s| scaled(s)));
     view! {
         <div class="rs-card rs-body rs-links" data-part="links">
             <span class="rs-head"><Icon id="i-link" size=16 />"QUICK LINKS & UTILITY STATUS"</span>
@@ -72,7 +81,14 @@ pub fn LinksCard(timings: Timings) -> impl IntoView {
 
 #[cfg(test)]
 mod tests {
-    use super::average;
+    use super::{average, scaled};
+
+    #[test]
+    fn scaled_fits_the_chart() {
+        assert_eq!(scaled(&[120.0, 240.0]), [0.5, 1.0]);
+        assert_eq!(scaled(&[0.0]), [0.0]);
+        assert!(scaled(&[]).is_empty());
+    }
 
     #[test]
     fn average_rounds_or_reads_na() {

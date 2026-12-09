@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -9,6 +9,7 @@
 use super::query::{Query, Timings, timed};
 use crate::components::fit;
 use crate::components::icon::Icon;
+use crate::pages::values::Latest;
 use crate::pages::values::{NA, copy_flash};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -24,6 +25,7 @@ pub enum Tone {
     Green,
     Amber,
     Red,
+    Neutral,
 }
 
 /// One looked-up address: its local facts and, for a global one, the registry's answer.
@@ -32,6 +34,7 @@ pub enum MacResult {
     Idle,
     Invalid,
     Local(MacFacts),
+    Multicast(MacFacts),
     Global(MacFacts, Query<MacVendor>),
 }
 
@@ -40,6 +43,7 @@ pub struct MacState {
     pub input: RwSignal<String>,
     pub result: RwSignal<MacResult>,
     timings: Option<Timings>,
+    latest: Latest,
 }
 
 impl Default for MacState {
@@ -48,6 +52,7 @@ impl Default for MacState {
             input: RwSignal::new(String::new()),
             result: RwSignal::new(MacResult::Idle),
             timings: use_context::<Timings>(),
+            latest: Latest::new(),
         }
     }
 }
@@ -59,10 +64,16 @@ impl MacState {
     }
 
     pub fn run(&self) {
+        let id = self.latest.next();
         let Some(f) = facts(&self.input.get_untracked()) else {
             self.result.set(MacResult::Invalid);
             return;
         };
+        // Group addresses name no device and have no registry entry: nothing to ask.
+        if f.multicast {
+            self.result.set(MacResult::Multicast(f));
+            return;
+        }
         if f.local {
             self.result.set(MacResult::Local(f));
             return;
@@ -72,6 +83,9 @@ impl MacState {
         s.result.set(MacResult::Global(f.clone(), Query::Busy));
         spawn_local(async move {
             let got = timed::<MacVendor>(&path, s.timings).await;
+            if !s.latest.is(id) {
+                return;
+            }
             let q = match got {
                 Ok(v) => Query::Done(v),
                 Err(e) => Query::from_error(&e),
@@ -122,6 +136,25 @@ fn with_facts(
         range: f.range.clone(),
         hardware: hardware(f),
         cli: Some(format!("{CLI_BASE}{}", f.canonical())),
+    }
+}
+
+fn group(f: &MacFacts) -> MacView {
+    let head = if f.bytes == [0xFF; 6] {
+        "Broadcast Address"
+    } else {
+        "Multicast / Group Address"
+    };
+    MacView {
+        cli: None,
+        ..with_facts(
+            f,
+            head,
+            "GROUP ADDRESS",
+            Tone::Neutral,
+            "Group address (not a device)".into(),
+            NA.to_string(),
+        )
     }
 }
 
@@ -182,6 +215,7 @@ pub fn mac_view(r: &MacResult) -> Option<MacView> {
             hardware: na(),
             cli: None,
         }),
+        MacResult::Multicast(f) => Some(group(f)),
         MacResult::Local(f) => Some(with_facts(
             f,
             "Locally Administered (Randomized)",
@@ -199,6 +233,7 @@ fn tone_class(t: Tone) -> &'static str {
         Tone::Green => "rs-badge green",
         Tone::Amber => "rs-badge amber",
         Tone::Red => "rs-badge red",
+        Tone::Neutral => "rs-badge",
     }
 }
 

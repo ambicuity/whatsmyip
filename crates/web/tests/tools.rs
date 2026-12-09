@@ -18,7 +18,8 @@ use web::components::search::PendingInput;
 use web::net::{self, NetError};
 use web::pages::calc::{BulkCard, BulkState, CalcPage, rows as calc_rows};
 use web::pages::research::{
-    AsnCard, AsnState, MacCard, MacResult, MacState, Query, ResearchPage, WhoisCard, WhoisState,
+    AsnCard, AsnState, LinksCard, MacCard, MacResult, MacState, Query, ResearchPage, Timings,
+    WhoisCard, WhoisState,
 };
 use web::pages::values::pending_for;
 use web::visitor::{Load, VisitorCtx};
@@ -500,5 +501,172 @@ async fn bulk_results_ask_the_page_to_refit() {
         fired.get_untracked() > before,
         "rows changed but no refit was asked for"
     );
+    el.remove();
+}
+
+/// Canvas ink inside `el` (sum of alpha), once the canvas has its size.
+async fn canvas_ink(el: &web_sys::HtmlElement) -> u64 {
+    let canvas: web_sys::HtmlCanvasElement = el
+        .query_selector("canvas")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    for _ in 0..20 {
+        if canvas.width() >= 100 {
+            break;
+        }
+        tick(50).await;
+    }
+    tick(80).await;
+    let ctx: web_sys::CanvasRenderingContext2d =
+        canvas.get_context("2d").unwrap().unwrap().unchecked_into();
+    let (w, h) = (f64::from(canvas.width()), f64::from(canvas.height()));
+    let data = ctx.get_image_data(0.0, 0.0, w, h).unwrap().data();
+    data.iter().skip(3).step_by(4).map(|a| u64::from(*a)).sum()
+}
+
+#[wasm_bindgen_test]
+async fn latency_chart_draws_millisecond_timings() {
+    // Tests load no stylesheet; give the chart box its design height.
+    let style = doc().create_element("style").unwrap();
+    style.set_text_content(Some(".rs-spark{height:46px;position:relative}"));
+    doc().head().unwrap().append_child(&style).unwrap();
+    let (el, _h) = mount_card(|| {
+        let timings = Timings(RwSignal::new(vec![120.0, 340.0, 80.0]));
+        view! { <LinksCard timings=timings /> }.into_any()
+    });
+    assert!(
+        canvas_ink(&el).await > 0,
+        "query timings in ms must show on the chart"
+    );
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn bulk_clear_drops_the_answer_in_flight() {
+    let (el, _h) = mount_card(|| {
+        let state = BulkState::default();
+        state.batch.set("1.1.1.1".into());
+        state.run();
+        // Clear while the request is out.
+        state.batch.set(String::new());
+        state.rows.set(Vec::new());
+        state.cancel();
+        view! { <BulkCard state=state active=false /> }.into_any()
+    });
+    tick(300).await;
+    let t = text(&el);
+    assert!(
+        t.contains("No results yet. Paste IPs and analyze the batch."),
+        "{t}"
+    );
+    assert!(
+        el.query_selector("[data-action=retry]").unwrap().is_none(),
+        "old answer shown: {t}"
+    );
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn whois_newer_query_wins() {
+    let (el, _h) = mount_card(|| {
+        let state = WhoisState::default();
+        state.input.set("example.com".into());
+        state.run();
+        state.input.set("not a domain".into());
+        state.run();
+        view! { <WhoisCard state=state active=true /> }.into_any()
+    });
+    tick(300).await;
+    let t = text(&el);
+    assert!(
+        t.contains("Enter a domain such as example.com."),
+        "older answer replaced the newer: {t}"
+    );
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn asn_newer_query_wins() {
+    let (el, _h) = mount_card(|| {
+        let state = AsnState::default();
+        state.input.set("AS3333".into());
+        state.run();
+        state.input.set("nope".into());
+        state.run();
+        view! { <AsnCard state=state active=true /> }.into_any()
+    });
+    tick(300).await;
+    let t = text(&el);
+    assert!(
+        t.contains("Enter a public AS number, such as AS3333."),
+        "{t}"
+    );
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn mac_newer_query_wins() {
+    let (el, _h) = mount_card(|| {
+        let state = MacState::default();
+        state.input.set("00:00:0c:12:34:56".into());
+        state.run();
+        state.input.set("zz".into());
+        state.run();
+        view! { <MacCard state=state active=true /> }.into_any()
+    });
+    tick(300).await;
+    let t = text(&el);
+    assert!(t.contains("Invalid Address"), "{t}");
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn mac_multicast_and_broadcast_stay_local() {
+    for (mac, head) in [
+        ("01:00:5e:00:00:fb", "Multicast / Group Address"),
+        ("33:33:00:00:00:01", "Multicast / Group Address"),
+        ("ff:ff:ff:ff:ff:ff", "Broadcast Address"),
+    ] {
+        let (el, _h) = mount_card(move || {
+            let state = MacState::default();
+            state.input.set(mac.into());
+            state.run();
+            assert!(
+                matches!(state.result.get_untracked(), MacResult::Multicast(_)),
+                "{mac} must not be sent to the API"
+            );
+            view! { <MacCard state=state active=true /> }.into_any()
+        });
+        tick(20).await;
+        let t = text(&el);
+        assert!(t.contains(head), "{mac}: {t}");
+        assert!(
+            !t.contains("Randomized") && !t.contains("Unregistered OUI"),
+            "{mac}: {t}"
+        );
+        el.remove();
+    }
+}
+
+#[wasm_bindgen_test]
+async fn search_while_on_the_tool_applies_at_once() {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host("width:1280px;position:relative");
+    let pending = RwSignal::new(None::<(String, String)>);
+    let _h = leptos::mount::mount_to(el.clone(), move || {
+        provide_context(PendingInput(pending));
+        provide_context(london_visitor());
+        view! { <ResearchPage tool="MAC Lookup".to_string() /> }
+    });
+    tick(30).await;
+    pending.set(Some(("MAC Lookup".into(), "02:00:5e:10:00:01".into())));
+    tick(30).await;
+    assert_eq!(
+        input_value(&el, "[data-part=mac] input"),
+        "02:00:5e:10:00:01"
+    );
+    assert!(text(&el).contains("Locally Administered (Randomized)"));
+    assert_eq!(pending.get_untracked(), None, "taken once");
     el.remove();
 }

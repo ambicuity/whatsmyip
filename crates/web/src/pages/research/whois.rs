@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,6 +8,7 @@
 use super::query::{Query, Timings, timed};
 use crate::components::fit;
 use crate::components::icon::Icon;
+use crate::pages::values::Latest;
 use crate::pages::values::NA;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -23,6 +24,7 @@ pub struct WhoisState {
     pub query: RwSignal<Query<Whois>>,
     pub excerpt_open: RwSignal<bool>,
     timings: Option<Timings>,
+    latest: Latest,
 }
 
 impl Default for WhoisState {
@@ -32,6 +34,7 @@ impl Default for WhoisState {
             query: RwSignal::new(Query::Idle),
             excerpt_open: RwSignal::new(true),
             timings: use_context::<Timings>(),
+            latest: Latest::new(),
         }
     }
 }
@@ -43,6 +46,7 @@ impl WhoisState {
     }
 
     pub fn run(&self) {
+        let id = self.latest.next();
         let Ok(domain) = parse_domain(&self.input.get_untracked()) else {
             self.query.set(Query::invalid(BAD_DOMAIN));
             return;
@@ -51,6 +55,9 @@ impl WhoisState {
         s.query.set(Query::Busy);
         spawn_local(async move {
             let got = timed::<Whois>(&format!("/api/whois/{domain}"), s.timings).await;
+            if !s.latest.is(id) {
+                return;
+            }
             s.query.set(match got {
                 Ok(w) => Query::Done(w),
                 Err(e) => Query::from_error(&e),

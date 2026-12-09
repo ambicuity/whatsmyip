@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,6 +8,7 @@
 use super::query::{Query, Timings, timed};
 use crate::components::fit;
 use crate::components::icon::Icon;
+use crate::pages::values::Latest;
 use crate::pages::values::{NA, thousands};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -26,6 +27,7 @@ pub struct AsnState {
     /// The number last asked for, for the title while busy or failed.
     asked: RwSignal<Option<u32>>,
     timings: Option<Timings>,
+    latest: Latest,
 }
 
 impl Default for AsnState {
@@ -35,6 +37,7 @@ impl Default for AsnState {
             query: RwSignal::new(Query::Idle),
             asked: RwSignal::new(None),
             timings: use_context::<Timings>(),
+            latest: Latest::new(),
         }
     }
 }
@@ -46,6 +49,7 @@ impl AsnState {
     }
 
     pub fn run(&self) {
+        let id = self.latest.next();
         let Ok(n) = parse_asn(&self.input.get_untracked()) else {
             self.asked.set(None);
             self.query.set(Query::invalid(BAD_ASN));
@@ -56,6 +60,9 @@ impl AsnState {
         s.query.set(Query::Busy);
         spawn_local(async move {
             let got = timed::<AsnProfile>(&format!("/api/asn/{n}"), s.timings).await;
+            if !s.latest.is(id) {
+                return;
+            }
             // The page may be gone by now.
             let _ = s.query.try_set(match got {
                 Ok(p) => Query::Done(p),

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-08
+// Version: 0.1.4 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -70,6 +70,35 @@ pub fn open_tool(name: &str, input: Option<String>) {
     }
     storage::set_last_tool(name);
     navigate(&Route::Tool(name.to_string()));
+}
+
+/// Numbers a tool's requests so only the newest answer is shown: an older, slower answer
+/// arriving later is dropped.
+#[derive(Clone, Copy)]
+pub struct Latest(RwSignal<u64>);
+
+impl Latest {
+    pub fn new() -> Self {
+        Self(RwSignal::new(0))
+    }
+
+    /// Starts a new request (or a local result) and returns its number.
+    pub fn next(&self) -> u64 {
+        let n = self.0.get_untracked() + 1;
+        self.0.set(n);
+        n
+    }
+
+    /// Whether `n` is still the newest; false once the page is gone.
+    pub fn is(&self, n: u64) -> bool {
+        self.0.try_get_untracked() == Some(n)
+    }
+}
+
+impl Default for Latest {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// `16777214` → `16,777,214`.

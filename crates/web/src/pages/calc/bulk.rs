@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,7 +8,7 @@
 use crate::components::fit;
 use crate::components::icon::Icon;
 use crate::net::post_json;
-use crate::pages::values::NA;
+use crate::pages::values::{Latest, NA};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shared::api::BulkItem;
@@ -25,6 +25,7 @@ pub struct BulkState {
     pub rows: RwSignal<Vec<BulkRow>>,
     pub busy: RwSignal<bool>,
     pub error: RwSignal<Option<String>>,
+    latest: Latest,
 }
 
 impl Default for BulkState {
@@ -34,6 +35,7 @@ impl Default for BulkState {
             rows: RwSignal::new(Vec::new()),
             busy: RwSignal::new(false),
             error: RwSignal::new(None),
+            latest: Latest::new(),
         }
     }
 }
@@ -45,8 +47,15 @@ impl BulkState {
         self.run();
     }
 
+    /// Drops any answer still on its way (Clear).
+    pub fn cancel(&self) {
+        self.latest.next();
+        self.busy.set(false);
+    }
+
     pub fn run(&self) {
         let ips = batch::parse(&self.batch.get_untracked());
+        let id = self.latest.next();
         self.error.set(None);
         if ips.is_empty() {
             self.rows.set(Vec::new());
@@ -56,6 +65,9 @@ impl BulkState {
         s.busy.set(true);
         spawn_local(async move {
             let got = post_json::<Vec<BulkItem>>("/api/bulk", &ips.join("\n")).await;
+            if !s.latest.is(id) {
+                return;
+            }
             s.busy.set(false);
             match got {
                 Ok(items) => s.rows.set(rows(items)),
@@ -181,6 +193,7 @@ fn actions(state: BulkState) -> impl IntoView {
     };
     let clear = move |_| {
         state.batch.set(String::new());
+        state.cancel();
         state.error.set(None);
         rows.set(Vec::new());
     };
