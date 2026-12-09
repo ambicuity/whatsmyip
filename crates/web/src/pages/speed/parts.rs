@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -15,7 +15,7 @@ use crate::probe::timing;
 use crate::visitor::{Load, use_visitor};
 use leptos::prelude::*;
 use shared::connectivity::protocol_name;
-use shared::netstats::{bufferbloat, scaled};
+use shared::netstats::{bufferbloat_of, scaled};
 
 const LATER: &str = "Runs with the server-side tools (coming soon).";
 const NOT_RUN: &str = "Not run yet";
@@ -72,7 +72,7 @@ fn finished<T>(state: SpeedState, f: impl Fn(&SpeedRun) -> T) -> Option<T> {
 }
 
 fn grade(r: &SpeedRun) -> Option<&'static str> {
-    bufferbloat(r.idle.median, r.loaded.median).map(|g| g.label())
+    bufferbloat_of(&r.idle, &r.loaded).map(|g| g.label())
 }
 
 fn stat(
@@ -113,7 +113,7 @@ pub(crate) fn throughput(state: SpeedState, active: Signal<bool>) -> impl IntoVi
             .flatten()
             .map_or_else(|| NA.to_string(), |g| format!("Grade {g}"))
     };
-    let error = move || finished(state, |r| r.error.clone()).flatten();
+    let error = move || state.error.get().filter(|_| !state.running.get());
     view! {
         <div class="sp-card" class:active=move || active.get() data-part="speed">
             <span class="sp-card-title"><Icon id="icon-speed" size=16 />"SPEED TEST THROUGHPUT"</span>

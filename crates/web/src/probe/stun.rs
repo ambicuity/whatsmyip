@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -72,9 +72,11 @@ struct Found {
     lines: RefCell<Vec<String>>,
     done: Cell<bool>,
     first_srflx: Cell<Option<f64>>,
+    /// When `setLocalDescription` was called: STUN requests start there, not at the offer.
+    sent_at: Cell<Option<f64>>,
 }
 
-fn listener(found: Rc<Found>, start: f64) -> Closure<dyn FnMut(JsValue)> {
+fn listener(found: Rc<Found>) -> Closure<dyn FnMut(JsValue)> {
     Closure::new(move |event: JsValue| match prop(&event, "candidate") {
         None => found.done.set(true),
         Some(c) => {
@@ -85,7 +87,10 @@ fn listener(found: Rc<Found>, start: f64) -> Closure<dyn FnMut(JsValue)> {
                 return;
             }
             if line.contains(" typ srflx") && found.first_srflx.get().is_none() {
-                found.first_srflx.set(now_ms().map(|t| t - start));
+                let sent = found.sent_at.get();
+                found
+                    .first_srflx
+                    .set(now_ms().zip(sent).map(|(t, s)| t - s));
             }
             found.lines.borrow_mut().push(line);
         }
@@ -99,10 +104,11 @@ pub async fn gather(deadline_ms: f64, alive: &AtomicBool) -> Gathered {
     };
     let found = Rc::new(Found::default());
     let start = now_ms().unwrap_or(0.0);
-    let on_candidate = listener(found.clone(), start);
+    let on_candidate = listener(found.clone());
     let _ = js_sys::Reflect::set(&pc, &"onicecandidate".into(), on_candidate.as_ref());
     let _ = invoke(&pc, "createDataChannel", &["probe".into()]);
     if let Some(offer) = settle(invoke(&pc, "createOffer", &[])).await {
+        found.sent_at.set(now_ms());
         let _ = settle(invoke(&pc, "setLocalDescription", &[offer])).await;
     }
     while !found.done.get() && alive.load(Ordering::Relaxed) {

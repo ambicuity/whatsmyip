@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -50,17 +50,21 @@ pub fn page_load() -> Timing {
     }
 }
 
-/// `nextHopProtocol` of the latest resource whose URL contains `part`.
+/// `nextHopProtocol` of the latest resource whose URL contains `part` and that shows it
+/// (a cross-origin answer without `Timing-Allow-Origin` reports an empty one).
 pub fn protocol_of(part: &str) -> Option<String> {
     let perf = prop(web_sys::window()?.as_ref(), "performance")?;
     let list = js_sys::Array::from(&invoke(&perf, "getEntriesByType", &["resource".into()])?);
     list.iter()
         .rev()
-        .find(|e| {
+        .filter(|e| {
             prop(e, "name")
                 .and_then(|n| n.as_string())
                 .is_some_and(|n| n.contains(part))
         })
-        .and_then(|e| prop(&e, "nextHopProtocol")?.as_string())
-        .filter(|p| !p.is_empty())
+        .find_map(|e| {
+            prop(&e, "nextHopProtocol")?
+                .as_string()
+                .filter(|p| !p.is_empty())
+        })
 }

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -106,6 +106,20 @@ async fn ping_series_counts_answers_and_failures() {
 }
 
 #[wasm_bindgen_test]
+fn protocol_skips_entries_that_hide_it() {
+    let orig = replace(
+        "performance",
+        r#"({ getEntriesByType: () => [
+            { name: 'https://h/api/speed/down?bytes=1', nextHopProtocol: 'h2' },
+            { name: 'https://h/api/speed/up', nextHopProtocol: '' },
+        ] })"#,
+    );
+    let got = timing::protocol_of("/api/speed/");
+    restore("performance", orig);
+    assert_eq!(got.as_deref(), Some("h2"));
+}
+
+#[wasm_bindgen_test]
 fn page_load_timing_never_panics() {
     let t = timing::page_load();
     for v in [t.handshake_ms, t.dns_ms].into_iter().flatten() {
@@ -120,6 +134,32 @@ const COUNT_CLOSE: &str = r#"class extends orig {
     constructor(cfg) { super(cfg); window.__iceServers = JSON.stringify(cfg.iceServers); }
     close() { window.__closed = (window.__closed || 0) + 1; super.close(); }
 }"#;
+
+/// A peer whose offer takes 300 ms to make, and whose STUN answer comes 20 ms after
+/// `setLocalDescription`.
+const SLOW_OFFER: &str = r#"class {
+    createDataChannel() {}
+    createOffer() { return new Promise(ok => setTimeout(() => ok({ type: 'offer', sdp: '' }), 300)); }
+    setLocalDescription() {
+        setTimeout(() => {
+            this.onicecandidate && this.onicecandidate({ candidate: {
+                candidate: 'candidate:1 1 udp 1 203.0.113.9 5000 typ srflx raddr 0.0.0.0 rport 0' } });
+            this.onicecandidate && this.onicecandidate({ candidate: null });
+        }, 20);
+        return Promise.resolve();
+    }
+    close() {}
+}"#;
+
+#[wasm_bindgen_test]
+async fn stun_rtt_counts_from_set_local_description() {
+    let orig = replace("RTCPeerConnection", SLOW_OFFER);
+    let alive = Arc::new(AtomicBool::new(true));
+    let got = stun::gather(3000.0, &alive).await;
+    restore("RTCPeerConnection", orig);
+    let rtt = got.stun_rtt_ms.expect("srflx seen");
+    assert!(rtt < 200.0, "offer time must not count as STUN time: {rtt}");
+}
 
 #[wasm_bindgen_test]
 async fn stun_without_servers_returns_host_candidates_and_closes() {
