@@ -254,3 +254,113 @@ async fn mtr_csv_disabled_until_report() {
     drop(handle);
     el.remove();
 }
+
+// ---- Rule / Routing ----
+
+/// `/api/ip` answers `ip`, `/cdn-cgi/trace` names AMS; everything else is 404.
+fn paths_api(ip: &str) -> String {
+    format!(
+        r#"(input) => {{
+            const url = typeof input === 'string' ? input : input.url;
+            window.__calls = (window.__calls || []).concat([url]);
+            if (url.includes('/cdn-cgi/trace')) return Promise.resolve(new Response('fl=1\ncolo=AMS\n'));
+            if (url.includes('/api/ip')) return Promise.resolve(new Response('{{"ip":"{ip}"}}'));
+            return Promise.resolve(new Response('{{}}', {{ status: 404 }}));
+        }}"#
+    )
+}
+
+/// A peer that counts constructions and reports one server-reflexive address.
+fn stun_peer(ip: &str) -> String {
+    format!(
+        r#"class {{
+    constructor() {{ window.__peers = (window.__peers || 0) + 1; }}
+    createDataChannel() {{}}
+    createOffer() {{ return Promise.resolve({{ type: 'offer', sdp: '' }}); }}
+    setLocalDescription() {{
+        setTimeout(() => {{
+            this.onicecandidate && this.onicecandidate({{ candidate: {{
+                candidate: 'candidate:1 1 udp 1 {ip} 5000 typ srflx raddr 0.0.0.0 rport 0' }} }});
+            this.onicecandidate && this.onicecandidate({{ candidate: null }});
+        }}, 10);
+        return Promise.resolve();
+    }}
+    close() {{}}
+}}"#
+    )
+}
+
+async fn wait_for(el: &web_sys::HtmlElement, needle: &str) {
+    for _ in 0..60 {
+        if text(el).contains(needle) {
+            return;
+        }
+        tick(50).await;
+    }
+}
+
+#[wasm_bindgen_test]
+async fn routing_opens_and_matches() {
+    let fetch = replace("fetch", &paths_api("81.2.69.142"));
+    let rtc = replace("RTCPeerConnection", &stun_peer("81.2.69.142"));
+    let (el, handle) = mount(ROUTING);
+    wait_for(&el, "EVALUATION: PASS").await;
+    restore("RTCPeerConnection", rtc);
+    restore("fetch", fetch);
+    let t = text(&el);
+    assert!(t.contains("EVALUATION: PASS (MATCHED)"), "{t}");
+    assert!(t.contains("ALL PATHS SAME EXIT"), "{t}");
+    assert!(t.contains("AMS") && t.contains("81.2.69.142"), "{t}");
+    assert!(
+        t.contains("Exit via Cloudflare") && t.contains("Exit via STUN (UDP)"),
+        "{t}"
+    );
+    assert!(t.contains("HTTPS") && t.contains("MTR Path"), "{t}");
+    for s in [
+        "RULE_ID",
+        "LocalPref",
+        "MSS 1460",
+        "SFO",
+        "BGP Anycast",
+        "Direct WAN",
+        "BGP Best Path",
+    ] {
+        assert!(!t.contains(s), "design sample {s} shown: {t}");
+    }
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn routing_split_names_the_path() {
+    let fetch = replace("fetch", &paths_api("81.2.69.142"));
+    let rtc = replace("RTCPeerConnection", &stun_peer("81.2.69.160"));
+    let (el, handle) = mount(ROUTING);
+    wait_for(&el, "SPLIT ROUTE").await;
+    restore("RTCPeerConnection", rtc);
+    restore("fetch", fetch);
+    let t = text(&el);
+    assert!(t.contains("EVALUATION: SPLIT ROUTE"), "{t}");
+    assert!(t.contains("SPLIT: STUN DIFFERS"), "{t}");
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn mtr_tool_sends_nothing_to_stun() {
+    reset_calls();
+    js_sys::Reflect::set(&window(), &"__peers".into(), &0.into()).unwrap();
+    let fetch = replace("fetch", &paths_api("81.2.69.142"));
+    let rtc = replace("RTCPeerConnection", &stun_peer("81.2.69.142"));
+    let (el, handle) = mount(MTR);
+    tick(400).await;
+    let t = text(&el);
+    restore("RTCPeerConnection", rtc);
+    restore("fetch", fetch);
+    let peers = js_sys::Reflect::get(&window(), &"__peers".into()).unwrap();
+    assert_eq!(peers.as_f64(), Some(0.0), "no STUN on the MTR tool");
+    assert!(calls().is_empty(), "{:?}", calls());
+    assert!(t.contains("NOT RUN"), "{t}");
+    drop(handle);
+    el.remove();
+}

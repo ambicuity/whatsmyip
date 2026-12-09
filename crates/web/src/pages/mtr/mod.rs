@@ -13,6 +13,7 @@ mod table;
 use crate::components::icon::Icon;
 use crate::net::get_json_within;
 use crate::pages::values::{NA, copy_flash};
+use crate::probe::routing::RoutingRun;
 use crate::probe::sleep;
 use leptos::prelude::*;
 use shared::api::MtrReport;
@@ -39,6 +40,9 @@ pub struct MtrState {
     /// The last finished trace; kept when a later one fails.
     pub report: RwSignal<Option<MtrReport>>,
     pub error: RwSignal<Option<String>>,
+    /// The last Rule / Routing check, and whether one is running.
+    pub routing: RwSignal<Option<RoutingRun>>,
+    pub checking: RwSignal<bool>,
     alive: StoredValue<Arc<AtomicBool>>,
 }
 
@@ -50,6 +54,8 @@ impl MtrState {
             elapsed_s: RwSignal::new(0),
             report: RwSignal::new(None),
             error: RwSignal::new(None),
+            routing: RwSignal::new(None),
+            checking: RwSignal::new(false),
             alive: StoredValue::new(Arc::new(AtomicBool::new(true))),
         }
     }
@@ -156,7 +162,7 @@ fn header(state: MtrState) -> impl IntoView {
     }
 }
 
-fn actions(state: MtrState) -> impl IntoView {
+fn actions(state: MtrState, routing_tool: Signal<bool>) -> impl IntoView {
     let copied = RwSignal::new(None::<&'static str>);
     let shared = move || copied.get() == Some("share");
     let export = move |_| {
@@ -172,7 +178,12 @@ fn actions(state: MtrState) -> impl IntoView {
     };
     view! {
         <div class="mt-actions">
-            <button class="mt-btn mt-run" on:click=move |_| state.run()>
+            <button class="mt-btn mt-run" on:click=move |_| {
+                state.run();
+                if routing_tool.get_untracked() {
+                    state.check_routing();
+                }
+            }>
                 <Icon id="i-refresh" size=15 />{move || if state.running.get() { "Tracing…" } else { "Run New Test" }}
             </button>
             <button class="mt-btn mt-csv" disabled=move || state.report.with(Option::is_none) on:click=export>
@@ -192,11 +203,18 @@ pub fn MtrPage(#[prop(into)] tool: Signal<String>) -> impl IntoView {
     let alive = state.alive.get_value();
     on_cleanup(move || alive.store(false, Ordering::Relaxed));
     let active = move |t: &'static str| Signal::derive(move || tool.get() == t);
+    // Opening Rule / Routing runs its check (it uses STUN); the MTR tool never does.
+    Effect::new(move |_| {
+        let idle = state.routing.with(Option::is_none) && !state.checking.get();
+        if tool.get() == ROUTING && idle {
+            state.check_routing();
+        }
+    });
     view! {
         <div class="mt-page">
             <div class="mt-head">
                 {header(state)}
-                {actions(state)}
+                {actions(state, active(ROUTING))}
             </div>
             {stage::globe_stage(state)}
             <div class="mt-grid">
