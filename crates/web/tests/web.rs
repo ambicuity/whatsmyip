@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-08
+// Version: 0.1.4 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -136,7 +136,7 @@ async fn sidebar_click_opens_the_tool_and_remembers_it() {
     );
     assert_eq!(storage::last_tool().as_deref(), Some("Speed Test"));
     let main = root.query_selector("main h1").unwrap().unwrap();
-    assert_eq!(main.text_content().unwrap(), "Speed Test");
+    assert_eq!(main.text_content().unwrap(), "SPEED TEST & GLOBAL LATENCY");
     root.remove();
 }
 

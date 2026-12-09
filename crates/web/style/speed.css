@@ -1,0 +1,52 @@
+/* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+   Version: 0.1.0 · Updated: 2026-12-08
+   Copyright © 2026 Ritesh Rana. All rights reserved.
+   SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Speed Test & Global Latency, "Page Speed Latency.dc.html". Values are the design's inline styles. */
+.sp-page{display:flex;flex-direction:column;gap:18px}
+.sp-top{display:flex;flex-direction:column;gap:10px}
+.sp-crumb{font-size:15px;color:var(--text-2)}
+.sp-slash{opacity:.5}
+.sp-crumb-here{color:var(--text-label)}
+.sp-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.sp-head-text{display:flex;flex-direction:column;gap:8px;min-width:0}
+.sp-head-text h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-0.01em;color:var(--text)}
+.sp-ident{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:15px;color:var(--text-label)}
+.sp-ip{color:var(--text);filter:var(--ip-filter,none)}
+.sp-tag{padding:1px 6px;border-radius:4px;border:1px solid var(--green-border);background:var(--green-bg);color:var(--green-text);font:500 12px 'JetBrains Mono',monospace}
+.sp-dot{color:var(--text-2)}
+.sp-actions{display:flex;gap:10px}
+.sp-proto{height:38px;padding:0 14px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13.5px;cursor:default;white-space:nowrap;font-family:inherit}
+.sp-run{display:flex;align-items:center;gap:8px;height:38px;padding:0 16px;border-radius:7px;border:0;background:var(--blue);color:#fff;font-size:14px;font-weight:600;letter-spacing:.02em;cursor:pointer;white-space:nowrap;font-family:inherit}
+.sp-run.busy{opacity:.75;cursor:default}
+.sp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+.sp-card{background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;min-width:0}
+.sp-card.active{border-color:var(--blue)}
+.sp-card-title{display:flex;align-items:center;gap:9px;padding:15px 18px;border-bottom:1px solid var(--border-soft);font-size:14px;font-weight:600;letter-spacing:.01em;color:var(--text)}
+.sp-card-title svg{color:var(--text-2)}
+.sp-card-title.plain{padding:0;border-bottom:0}
+.sp-body{padding:16px 18px;display:flex;flex-direction:column;gap:6px}
+.sp-k{font-size:13px;font-weight:600;letter-spacing:.04em;color:var(--text-label)}
+.sp-big{font-size:34px;font-weight:700;letter-spacing:-0.02em;line-height:1.1;color:var(--text)}
+.sp-sub{font-size:13px;color:var(--text-2)}
+.sp-bar{opacity:.5}
+.sp-meter{height:120px;margin-top:8px;position:relative}
+.sp-rule{height:1px;background:var(--border-soft);margin:14px 0 10px}
+.sp-error{font-size:13px;color:var(--red)}
+.sp-stats{display:grid;grid-template-columns:repeat(5,minmax(0,auto));justify-content:space-between;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-soft)}
+.sp-stat{display:flex;flex-direction:column;gap:3px;padding-left:14px;border-left:1px solid var(--border-soft);min-width:0}
+.sp-stat.first{padding-left:0;border-left:0}
+.sp-stat-k{font-size:13px;color:var(--text-2);white-space:nowrap}
+.sp-stat-v{font-size:17px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-globe{overflow:hidden}
+.sp-globe-stage{position:relative;flex:1;min-height:520px;background-color:var(--panel);background-image:linear-gradient(var(--grid-fine) 1px,transparent 1px),linear-gradient(90deg,var(--grid-fine) 1px,transparent 1px);background-size:26px 26px}
+.sp-globe-canvas{position:absolute;inset:0}
+.sp-globe-left,.sp-globe-right{position:absolute;top:12px;display:flex;flex-direction:column;gap:8px}
+.sp-globe-left{left:12px;align-items:flex-start}
+.sp-globe-right{right:12px;align-items:flex-end}
+.sp-chip{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;cursor:pointer;white-space:nowrap;font-family:inherit}
+span.sp-chip{cursor:default}
+.sp-edges{padding:16px 18px;gap:14px}
+.sp-notrun{align-self:flex-start;display:flex;align-items:center;gap:6px;padding:2px 8px;border-radius:5px;border:1px solid var(--border);background:var(--bar);color:var(--text-2);font-size:12px;font-weight:600}
+.sp-note{font-size:13.5px;color:var(--text-2)}

@@ -16,6 +16,8 @@ use wasm_bindgen_test::*;
 use web::pages::connectivity::{CONNECTIVITY, ConnState, ConnectivityPage, active_beacons};
 use web::pages::leak::{DNS_LEAK, LeakPage, LeakState, WEBRTC};
 use web::pages::security::{INVISIBILITY, SecurityPage};
+use web::pages::speed::{LATENCY, SPEED, SpeedPage};
+use web::probe::speed::{self as speed_probe, Limits};
 use web::probe::stun::{self, Gathered};
 use web::probe::timing::Timing;
 use web::visitor::{Load, ResultsCtx, VisitorCtx, provide_results};
@@ -429,5 +431,193 @@ async fn webrtc_closes_on_unmount() {
         .as_f64();
     restore("RTCPeerConnection", orig);
     assert_eq!(closed, Some(1.0));
+    el.remove();
+}
+
+// ---- Speed Test ----
+
+/// Fake speed API (see netprobe.rs); every URL is logged in `window.__calls`.
+const FAKE_API: &str = r#"(input, init) => {
+    const url = typeof input === 'string' ? input : input.url;
+    window.__calls = (window.__calls || []).concat([url]);
+    const later = (r) => new Promise(ok => setTimeout(() => ok(r), 15));
+    if (url.includes('/api/speed/down')) {
+        const n = Number(new URL(url, location.href).searchParams.get('bytes'));
+        return later(new Response(new Uint8Array(n)));
+    }
+    if (url.includes('/api/speed/up')) {
+        return later(new Response(JSON.stringify({ received: init.body.byteLength })));
+    }
+    return later(new Response('{}'));
+}"#;
+
+fn calls() -> Vec<String> {
+    js_sys::Array::from(&js_sys::Reflect::get(&window(), &"__calls".into()).unwrap())
+        .iter()
+        .filter_map(|c| c.as_string())
+        .collect()
+}
+
+fn reset_calls() {
+    js_sys::Reflect::set(&window(), &"__calls".into(), &js_sys::Array::new()).unwrap();
+}
+
+fn quick_limits(direction_ms: f64) -> Limits {
+    Limits {
+        direction_ms,
+        max_request: 400_000,
+        budget: 1_000_000_000_000,
+        start_chunk: 100_000,
+        streams: 2,
+        idle_pings: 3,
+        loaded_ping_ms: 100,
+    }
+}
+
+fn speed_page(tool: &'static str) -> impl FnOnce() -> AnyView {
+    move || view! { <SpeedPage tool=tool.to_string() /> }.into_any()
+}
+
+fn click(el: &web_sys::HtmlElement, sel: &str) {
+    let b: web_sys::HtmlElement = el.query_selector(sel).unwrap().unwrap().unchecked_into();
+    b.click();
+}
+
+const SPEED_SAMPLES: [&str; 6] = [
+    "942.6",
+    "481.2",
+    "SFO-Edge-01",
+    "New York",
+    "112 ms",
+    "HTTP/3 / WS",
+];
+
+#[wasm_bindgen_test]
+async fn speed_idle_shows_not_run_and_sends_nothing() {
+    reset_calls();
+    let orig = replace("fetch", FAKE_API);
+    let (el, handle, _) = mount_with(speed_page(SPEED));
+    tick(200).await;
+    let t = text(&el);
+    restore("fetch", orig);
+    assert!(t.contains("SPEED TEST & GLOBAL LATENCY"), "{t}");
+    assert!(t.contains("Not run yet") && t.contains("RUN TEST"), "{t}");
+    assert!(
+        calls().iter().all(|c| !c.contains("/api/speed/")),
+        "{:?}",
+        calls()
+    );
+    for s in SPEED_SAMPLES {
+        assert!(!t.contains(s), "design sample {s:?}: {t}");
+    }
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn speed_run_fills_page_and_results() {
+    reset_calls();
+    let orig = replace("fetch", FAKE_API);
+    speed_probe::set_limits_for_tests(Some(quick_limits(300.0)));
+    let (el, handle, results) = mount_with(speed_page(SPEED));
+    tick(30).await;
+    click(&el, ".sp-run");
+    tick(50).await;
+    assert!(text(&el).contains("TESTING…"), "{}", text(&el));
+    for _ in 0..40 {
+        if results.speed.get_untracked().is_some() {
+            break;
+        }
+        tick(100).await;
+    }
+    tick(50).await;
+    speed_probe::set_limits_for_tests(None);
+    restore("fetch", orig);
+    let r = results.speed.get_untracked().expect("written");
+    assert!(r.down_mbps > 0.0 && r.up_mbps > 0.0);
+    assert!(!r.samples.is_empty() && r.samples.iter().all(|v| (0.0..=1.0).contains(v)));
+    assert!(r.bufferbloat.is_some() && r.jitter_ms.is_some());
+    let t = text(&el);
+    assert!(t.contains("RETEST NOW") && t.contains(" Mbps"), "{t}");
+    assert!(t.contains("Bufferbloat: Grade "), "{t}");
+    assert!(!t.contains("Not run yet"));
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn speed_429_shows_message() {
+    let orig = replace(
+        "fetch",
+        r#"(input) => String(input).includes('/api/speed/')
+            ? Promise.resolve(new Response(JSON.stringify({error:{code:'rate_limited',
+                message:'Too many requests. Try again in 30 seconds.'}}), {status: 429}))
+            : Promise.resolve(new Response('{}'))"#,
+    );
+    speed_probe::set_limits_for_tests(Some(quick_limits(300.0)));
+    let (el, handle, results) = mount_with(speed_page(SPEED));
+    tick(30).await;
+    click(&el, ".sp-run");
+    for _ in 0..30 {
+        if text(&el).contains("Too many requests") {
+            break;
+        }
+        tick(100).await;
+    }
+    speed_probe::set_limits_for_tests(None);
+    restore("fetch", orig);
+    let t = text(&el);
+    assert!(
+        t.contains("Too many requests. Try again in 30 seconds."),
+        "{t}"
+    );
+    assert!(results.speed.get_untracked().is_none());
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn speed_stops_on_unmount() {
+    reset_calls();
+    let orig = replace("fetch", FAKE_API);
+    speed_probe::set_limits_for_tests(Some(quick_limits(5000.0)));
+    let (el, handle, _) = mount_with(speed_page(SPEED));
+    tick(30).await;
+    click(&el, ".sp-run");
+    tick(300).await;
+    drop(handle);
+    el.remove();
+    tick(400).await;
+    let settled = calls().len();
+    tick(600).await;
+    speed_probe::set_limits_for_tests(None);
+    restore("fetch", orig);
+    assert_eq!(calls().len(), settled, "no requests after the page went");
+    assert!(
+        calls().iter().all(|c| !c.contains("/api/speed/up")),
+        "upload never started"
+    );
+}
+
+#[wasm_bindgen_test]
+async fn edge_matrix_not_run_and_highlighted_for_its_tool() {
+    let (el, handle, _) = mount_with(speed_page(LATENCY));
+    tick(30).await;
+    let t = text(&el);
+    assert!(
+        t.contains("GLOBAL EDGE LATENCY MATRIX (CF ANYCAST)") && t.contains("NOT RUN"),
+        "{t}"
+    );
+    assert!(
+        el.query_selector("[data-part=latency].active")
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        el.query_selector("[data-part=speed].active")
+            .unwrap()
+            .is_none()
+    );
+    drop(handle);
     el.remove();
 }

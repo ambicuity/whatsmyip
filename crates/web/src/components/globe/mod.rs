@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -34,6 +34,9 @@ pub fn Globe(
     /// Measured places to draw arcs to.
     #[prop(into)]
     targets: Signal<Vec<(f64, f64)>>,
+    /// The light `glass` skin of the design's Speed Test globe.
+    #[prop(optional)]
+    glass: bool,
 ) -> impl IntoView {
     let canvas = NodeRef::<leptos::html::Canvas>::new();
     let motion = Arc::new(Mutex::new(Motion::default()));
@@ -45,6 +48,7 @@ pub fn Globe(
         arcs,
         origin,
         targets,
+        glass,
     };
     let loop_motion = motion.clone();
     run_on(canvas, move || scene::draw_fn(props, loop_motion.clone()));

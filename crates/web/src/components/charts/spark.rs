@@ -1,9 +1,11 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Throughput sparkline (`ip-spark` line and area variants) over real samples in 0..1.
+//! Throughput sparkline (`ip-spark` line, area, mini, dl and ul variants) over real samples
+//! in 0..1. The dl/ul meters stretch the samples over the part of the width the test has
+//! reached (`progress`).
 
 use super::{cyan, is_dark};
 use crate::components::canvas_loop::{AnimatedCanvas, Draw};
@@ -21,6 +23,10 @@ pub enum SparkVariant {
     Mini,
     /// The same line in teal, the design's default `mini` colour (Connectivity).
     MiniTeal,
+    /// Speed Test download meter: blue area on a grid, up to `progress`.
+    Download,
+    /// Speed Test upload meter: teal area on a grid, up to `progress`.
+    Upload,
 }
 
 /// The sample curve at `x` in 0..1, eased between neighbours as globe.js does.
@@ -118,17 +124,88 @@ fn draw_mini(ctx: &CanvasRenderingContext2d, samples: &[f64], w: f64, h: f64, rg
     ctx.stroke();
 }
 
+/// The dl/ul grid: 14 columns and 4 rows.
+fn meter_grid(ctx: &CanvasRenderingContext2d, w: f64, h: f64, dark: bool) {
+    ctx.set_stroke_style_str(if dark {
+        "rgba(148,163,184,.12)"
+    } else {
+        "rgba(100,116,139,.13)"
+    });
+    ctx.set_line_width(1.0);
+    ctx.begin_path();
+    for i in 0..=14 {
+        let x = (f64::from(i) * w / 14.0).round() + 0.5;
+        ctx.move_to(x, 0.0);
+        ctx.line_to(x, h);
+    }
+    for j in 0..=4 {
+        let y = (f64::from(j) * h / 4.0).round() + 0.5;
+        ctx.move_to(0.0, y);
+        ctx.line_to(w, y);
+    }
+    ctx.stroke();
+}
+
+/// One meter series in `rgb`, filled down to the base with `fill` opacity.
+fn draw_meter(
+    ctx: &CanvasRenderingContext2d,
+    s: &[f64],
+    (w, h): (f64, f64),
+    progress: f64,
+    (rgb, fill): (&str, f64),
+    dark: bool,
+) {
+    meter_grid(ctx, w, h, dark);
+    if s.is_empty() {
+        return;
+    }
+    let end = progress.clamp(0.02, 1.0) * w;
+    let y = |v: f64| h - 3.0 - v * (h - 8.0);
+    trace(ctx, s, end, &y);
+    ctx.set_stroke_style_str(&format!("rgba({rgb},1)"));
+    ctx.set_line_width(2.0);
+    ctx.stroke();
+    if let Ok(area) = Path2d::new() {
+        area.move_to(0.0, h);
+        let mut x = 0.0;
+        while x <= end {
+            area.line_to(x, y(value_at(s, x / end)));
+            x += 2.0;
+        }
+        area.line_to(end, h);
+        area.close_path();
+        let g = ctx.create_linear_gradient(0.0, 0.0, 0.0, h);
+        let _ = g.add_color_stop(0.0, &format!("rgba({rgb},{fill})"));
+        let _ = g.add_color_stop(1.0, &format!("rgba({rgb},0)"));
+        ctx.set_fill_style_canvas_gradient(&g);
+        ctx.fill_with_path_2d(&area);
+    }
+    ctx.set_fill_style_str(&format!("rgba({rgb},1)"));
+    ctx.begin_path();
+    let _ = ctx.arc(end - 3.0, y(value_at(s, 1.0)), 4.0, 0.0, 2.0 * PI);
+    ctx.fill();
+}
+
 #[component]
-pub fn Spark(variant: SparkVariant, #[prop(into)] samples: Signal<Vec<f64>>) -> impl IntoView {
+pub fn Spark(
+    variant: SparkVariant,
+    #[prop(into)] samples: Signal<Vec<f64>>,
+    /// How far the dl/ul meters have got, 0..1 (default: all the way).
+    #[prop(optional, into)]
+    progress: Option<Signal<f64>>,
+) -> impl IntoView {
     let make = move || -> Draw {
         Box::new(move |ctx, w, h, _t| {
             ctx.clear_rect(0.0, 0.0, w, h);
             let dark = is_dark();
+            let p = progress.map_or(1.0, |p| p.get_untracked());
             samples.with_untracked(|s| match variant {
                 SparkVariant::Line => draw_line(ctx, s, w, h, dark),
                 SparkVariant::Area => draw_area(ctx, s, w, h, dark),
                 SparkVariant::Mini => draw_mini(ctx, s, w, h, "37,99,235"),
                 SparkVariant::MiniTeal => draw_mini(ctx, s, w, h, "20,184,166"),
+                SparkVariant::Download => draw_meter(ctx, s, (w, h), p, ("37,99,235", 0.22), dark),
+                SparkVariant::Upload => draw_meter(ctx, s, (w, h), p, ("20,184,166", 0.2), dark),
             });
         })
     };

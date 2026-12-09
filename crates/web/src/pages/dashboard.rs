@@ -17,6 +17,7 @@ use crate::pages::leak::{self, LeakPage};
 use crate::pages::research::{self, ResearchPage};
 use crate::pages::security::{self, SecurityPage};
 use crate::pages::snapshots::{self, SnapshotsPage};
+use crate::pages::speed::{self, SpeedPage};
 use crate::pages::status::{StatusKind, StatusPage};
 use crate::pages::trackers::{self, TrackersPage};
 use crate::router::navigate;
@@ -57,6 +58,7 @@ enum Page {
     Snapshots,
     Connectivity,
     Leak,
+    Speed,
     Other,
 }
 
@@ -71,6 +73,7 @@ fn page_of(tool: &str) -> Page {
         snapshots::SNAPSHOTS => Page::Snapshots,
         connectivity::CONNECTIVITY => Page::Connectivity,
         leak::WEBRTC | leak::DNS_LEAK => Page::Leak,
+        speed::SPEED | speed::LATENCY => Page::Speed,
         _ => Page::Other,
     }
 }
@@ -88,6 +91,7 @@ fn tool_view(current: Signal<Option<String>>) -> AnyView {
         Page::Snapshots => view! { <SnapshotsPage /> }.into_any(),
         Page::Connectivity => view! { <ConnectivityPage tool=name /> }.into_any(),
         Page::Leak => view! { <LeakPage tool=name /> }.into_any(),
+        Page::Speed => view! { <SpeedPage tool=name /> }.into_any(),
         Page::Other => view! { <NotAvailable title=name /> }.into_any(),
     })
     .into_any()
