@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.6 · Updated: 2026-12-09
+// Version: 0.1.7 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -265,12 +265,75 @@ pub struct LeakReport {
     pub score: Option<u8>,
 }
 
+/// `GET /api/status`: the API's own record. Hours are whole UTC hours in which the API
+/// was running; an hour with no record is unknown, not down.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Status {
+    /// `hours_up / hours_since_first` in percent; `None` before the first record.
+    pub uptime_pct: Option<f64>,
+    pub hours_up: u32,
+    /// Hours from the first record (within 30 days) to now, inclusive.
+    pub hours_since_first: u32,
+    /// Resident memory; `None` where the system does not report it.
+    pub memory_bytes: Option<u64>,
+    /// API requests per second over the last full minute.
+    pub requests_per_s: Option<f64>,
+    /// 60 bars of 12 hours, oldest first.
+    pub bars: Vec<StatusBar>,
+}
+
+/// One 12-hour bar of the status timeline.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatusBar {
+    /// UTC start, `YYYY-MM-DD HH:00`.
+    pub start: String,
+    /// Hours with a record.
+    pub hours_up: u8,
+    /// Hours of this bar since the first record (0 before it).
+    pub hours: u8,
+}
+
+/// `POST /api/report` body: the report the visitor chose to share, already masked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportCreate {
+    /// One of `report::TTLS`.
+    pub ttl_s: u32,
+    pub report: serde_json::Value,
+}
+
+/// A stored report's id and when it expires (RFC 3339, UTC).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportLink {
+    pub id: String,
+    pub expires: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn keys(v: &serde_json::Value) -> Vec<String> {
         v.as_object().unwrap().keys().cloned().collect()
+    }
+
+    #[test]
+    fn status_and_share_shapes() {
+        let st = Status::default();
+        let v = serde_json::to_value(&st).unwrap();
+        assert!(
+            v["uptime_pct"].is_null() && v["memory_bytes"].is_null(),
+            "{v}"
+        );
+        assert_eq!(v["bars"], serde_json::json!([]));
+        let c: ReportCreate =
+            serde_json::from_str(r#"{"ttl_s":900,"report":{"tool":"x"}}"#).unwrap();
+        assert_eq!(c.ttl_s, 900);
+        let l = serde_json::to_value(ReportLink {
+            id: "aZ09bY18cX".into(),
+            expires: "2026-12-10T00:00:00Z".into(),
+        })
+        .unwrap();
+        assert_eq!(l["id"], "aZ09bY18cX");
     }
 
     #[test]

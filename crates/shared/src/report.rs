@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -126,10 +126,53 @@ pub fn build(sections: Vec<(String, Value)>, mask: bool, expire: &str, generated
     serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_string())
 }
 
+/// Share-link lifetimes: the report panel's options, in seconds (30 days at most).
+pub const TTLS: [(&str, u32); 5] = [
+    ("15 mins", 900),
+    ("1 hour", 3_600),
+    ("1 day", 86_400),
+    ("7 days", 604_800),
+    ("30 days", 2_592_000),
+];
+
+/// Length of a share-link id.
+pub const ID_LEN: usize = 10;
+
+pub fn ttl_of(label: &str) -> Option<u32> {
+    TTLS.iter().find(|(l, _)| *l == label).map(|(_, s)| *s)
+}
+
+pub fn allowed_ttl(secs: u32) -> bool {
+    TTLS.iter().any(|(_, s)| *s == secs)
+}
+
+/// A share-link id: exactly `ID_LEN` ASCII letters and digits.
+pub fn parse_id(s: &str) -> Option<String> {
+    (s.len() == ID_LEN && s.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| s.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn share_ttls_follow_the_panel_options() {
+        let labels: Vec<&str> = TTLS.iter().map(|t| t.0).collect();
+        assert_eq!(labels, ["15 mins", "1 hour", "1 day", "7 days", "30 days"]);
+        assert_eq!(ttl_of("1 day"), Some(86_400));
+        assert_eq!(ttl_of("30 days"), Some(30 * 86_400));
+        assert_eq!(ttl_of("2 days"), None);
+        assert!(allowed_ttl(900) && allowed_ttl(2_592_000) && !allowed_ttl(901));
+    }
+
+    #[test]
+    fn share_ids_are_ten_alphanumerics() {
+        assert_eq!(parse_id("aZ09bY18cX"), Some("aZ09bY18cX".to_string()));
+        for bad in ["", "short", "aZ09bY18cX1", "aZ09bY18c-", "../etc/pas"] {
+            assert_eq!(parse_id(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn mask_ip_forms() {

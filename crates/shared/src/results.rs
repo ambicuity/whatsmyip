@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-09
+// Version: 0.1.4 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -67,6 +67,14 @@ pub struct EdgeLatency {
     pub ms: f64,
     pub lat: f64,
     pub lng: f64,
+    /// Mean change between consecutive timings; absent in older results.
+    #[serde(default)]
+    pub jitter_ms: Option<f64>,
+    /// Requests that failed, in percent; absent in older results.
+    #[serde(default)]
+    pub loss_pct: Option<f64>,
+    #[serde(default)]
+    pub city: Option<String>,
 }
 
 /// Security Checklist, Persona and blocklist summary.
@@ -76,4 +84,16 @@ pub struct SecuritySummary {
     pub archetype: String,
     /// (clean, answered) blocklists: lists that did not answer are not counted.
     pub blocklists: Option<(u32, u32)>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_edge_latency_still_reads() {
+        let e: EdgeLatency =
+            serde_json::from_str(r#"{"code":"FRA","ms":12.0,"lat":50.0,"lng":8.5}"#).unwrap();
+        assert_eq!((e.jitter_ms, e.loss_pct, e.city), (None, None, None));
+    }
 }
