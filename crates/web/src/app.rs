@@ -5,8 +5,10 @@
 
 //! Root component: providers, header and the page switch.
 
+use crate::components::fabs::Fabs;
 use crate::components::header::{Header, HeaderStatus, NavKey};
 use crate::components::offline::provide_network;
+use crate::components::report::{self, ReportPanel};
 use crate::components::search::PendingInput;
 use crate::pages::dashboard::{Dashboard, DrawerCtx};
 use crate::pages::docs::DocsPage;
@@ -98,10 +100,11 @@ pub fn App() -> impl IntoView {
     let drawer = RwSignal::new(false);
     provide_context(DrawerCtx(drawer));
     provide_context(PendingInput(RwSignal::new(None)));
-    shortcuts::install(theme);
     visitor::provide_visitor();
     visitor::provide_results();
     snapshots::provide_snapshots();
+    report::provide_report();
+    shortcuts::install(theme);
     let route = router::use_route();
     let active = Signal::derive(move || nav_key(&route.get()));
     let online = provide_network().0;
@@ -115,6 +118,8 @@ pub fn App() -> impl IntoView {
     let on_menu = Callback::new(move |_| drawer.set(!drawer.get_untracked()));
     let side = Memo::new(move |_| has_sidebar(&route.get()));
     let page = section_view(route);
+    let fabs =
+        Memo::new(move |_| matches!(route.get(), Route::Home | Route::Dashboard | Route::Tool(_)));
     view! {
         <div class="app">
             {move || {
@@ -125,6 +130,8 @@ pub fn App() -> impl IntoView {
                 }
             }}
             {page}
+            {move || fabs.get().then(|| view! { <Fabs /> })}
+            <ReportPanel />
         </div>
     }
 }

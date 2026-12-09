@@ -14,7 +14,7 @@ mod persona;
 mod signals;
 
 pub use persona::radar_points;
-pub use signals::{Audit, tz_reading};
+pub use signals::{Audit, signals_now, tz_reading};
 
 use crate::components::fit;
 use crate::components::icon::Icon;

@@ -63,24 +63,32 @@ pub struct Audit {
     pub fingerprint: RwSignal<Option<FingerprintProbe>>,
 }
 
+/// The six readings as they stand now (reads are tracked when called reactively).
+pub fn signals_now(
+    visitor: VisitorCtx,
+    results: ResultsCtx,
+    local: Option<&str>,
+    dnt: bool,
+) -> Signals {
+    let ip_zone = visitor.info.with(|l| match l {
+        Load::Ready(i) => i.timezone.clone(),
+        _ => None,
+    });
+    let fp = results.fingerprint.get();
+    let unmeasured = (Reading::Unmeasured, "");
+    Signals([
+        reading(results.leak.with(|l| l.as_ref().map(|l| !l.webrtc_leak))),
+        tz_reading(ip_zone.as_deref(), local),
+        reading(Some(dnt)),
+        fp.map_or(unmeasured, |f| f.canvas).0,
+        fp.map_or(unmeasured, |f| f.audio).0,
+        results.trackers.with(|t| trackers_reading(t.as_ref())),
+    ])
+}
+
 fn signals_memo(visitor: VisitorCtx, results: ResultsCtx, nav: &NavFacts) -> Memo<Signals> {
     let (local, dnt) = (nav.timezone.clone(), nav.dnt_gpc);
-    Memo::new(move |_| {
-        let ip_zone = visitor.info.with(|l| match l {
-            Load::Ready(i) => i.timezone.clone(),
-            _ => None,
-        });
-        let fp = results.fingerprint.get();
-        let unmeasured = (Reading::Unmeasured, "");
-        Signals([
-            reading(results.leak.with(|l| l.as_ref().map(|l| !l.webrtc_leak))),
-            tz_reading(ip_zone.as_deref(), local.as_deref()),
-            reading(Some(dnt)),
-            fp.map_or(unmeasured, |f| f.canvas).0,
-            fp.map_or(unmeasured, |f| f.audio).0,
-            results.trackers.with(|t| trackers_reading(t.as_ref())),
-        ])
-    })
+    Memo::new(move |_| signals_now(visitor, results, local.as_deref(), dnt))
 }
 
 fn checks_memo(signals: Memo<Signals>, nav: &NavFacts) -> Memo<Vec<(&'static str, Check)>> {

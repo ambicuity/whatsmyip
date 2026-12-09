@@ -260,3 +260,233 @@ async fn history_off_records_nothing() {
     );
     done(w, h);
 }
+
+// ---- Floating buttons and Diagnostic Report ----
+
+use web::components::fabs::Fabs;
+use web::components::report::{ReportCtx, ReportPanel, provide_report};
+use web::pages::dashboard::DrawerCtx;
+
+struct App {
+    el: web_sys::HtmlElement,
+    settings: RwSignal<Settings>,
+    report: ReportCtx,
+}
+
+fn mount_app(ready: bool) -> (App, impl Drop + use<>) {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host();
+    let slot = std::rc::Rc::new(std::cell::Cell::new(None));
+    let out = slot.clone();
+    let handle = leptos::mount::mount_to(el.clone(), move || {
+        let settings = RwSignal::new(Settings::default());
+        let theme = ThemeCtx {
+            settings,
+            effective: Memo::new(|_| Theme::Dark),
+        };
+        provide_context(theme);
+        provide_context(DrawerCtx(RwSignal::new(false)));
+        let load = if ready {
+            Load::Ready(info("81.2.69.142"))
+        } else {
+            Load::Loading
+        };
+        provide_context(VisitorCtx {
+            info: RwSignal::new(load),
+            latency_ms: RwSignal::new(None),
+        });
+        provide_results();
+        let report = provide_report();
+        web::shortcuts::install(theme);
+        out.set(Some((settings, report)));
+        view! { <Fabs /> <ReportPanel /> }
+    });
+    let (settings, report) = slot.take().unwrap();
+    (
+        App {
+            el,
+            settings,
+            report,
+        },
+        handle,
+    )
+}
+
+fn key(k: &str) {
+    let init = web_sys::KeyboardEventInit::new();
+    init.set_key(k);
+    init.set_bubbles(true);
+    let ev = web_sys::KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).unwrap();
+    web_sys::window().unwrap().dispatch_event(&ev).unwrap();
+}
+
+fn by_title(el: &web_sys::HtmlElement, title: &str) -> web_sys::HtmlElement {
+    el.query_selector(&format!("button[title='{title}']"))
+        .unwrap()
+        .unwrap_or_else(|| panic!("no button titled {title}"))
+        .unchecked_into()
+}
+
+fn dialog(el: &web_sys::HtmlElement) -> Option<web_sys::Element> {
+    el.query_selector("[role='dialog']").unwrap()
+}
+
+fn open_report(app: &App) {
+    by_title(&app.el, "Share diagnostic report").click();
+}
+
+#[wasm_bindgen_test]
+async fn fabs_privacy_toggles_blur() {
+    let (app, h) = mount_app(true);
+    tick(10).await;
+    by_title(&app.el, "Hide IP addresses").click();
+    tick(10).await;
+    assert!(app.settings.get_untracked().blur_ip);
+    by_title(&app.el, "Show IP addresses").click();
+    tick(10).await;
+    assert!(!app.settings.get_untracked().blur_ip);
+    drop(h);
+    app.el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn r_opens_report_and_esc_closes() {
+    let (app, h) = mount_app(true);
+    tick(10).await;
+    assert!(dialog(&app.el).is_none());
+    key("r");
+    tick(20).await;
+    assert!(dialog(&app.el).is_some());
+    let active = web_sys::window()
+        .unwrap()
+        .document()
+        .unwrap()
+        .active_element()
+        .unwrap();
+    assert_eq!(active.get_attribute("title").as_deref(), Some("Close"));
+    key("Escape");
+    tick(20).await;
+    assert!(dialog(&app.el).is_none());
+    assert!(app.report.0.get_untracked().is_none());
+    drop(h);
+    app.el.remove();
+}
+
+fn chip(el: &web_sys::HtmlElement, label: &str) -> web_sys::HtmlButtonElement {
+    let list = el.query_selector_all(".rp-chip").unwrap();
+    (0..list.length())
+        .filter_map(|i| list.item(i))
+        .map(|n| n.unchecked_into::<web_sys::HtmlButtonElement>())
+        .find(|b| b.text_content().unwrap_or_default().starts_with(label))
+        .unwrap_or_else(|| panic!("no chip {label}"))
+}
+
+#[wasm_bindgen_test]
+async fn report_lists_only_available_sections() {
+    let (app, h) = mount_app(true);
+    open_report(&app);
+    tick(20).await;
+    let t = text(&app.el);
+    assert!(t.contains("2 of 2 completed tests selected"), "{t}");
+    assert!(!chip(&app.el, "IP Infos").disabled());
+    assert!(!chip(&app.el, "Browser Information").disabled());
+    for name in [
+        "Speed Test",
+        "WebRTC Leak Test",
+        "Ad & Tracker Blocking Test",
+        "In-depth DNS Leak Test",
+        "MTR Test",
+    ] {
+        let c = chip(&app.el, name);
+        assert!(c.disabled(), "{name} should be disabled");
+        assert!(c.text_content().unwrap().contains("(not tested)"));
+    }
+    drop(h);
+    app.el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn report_mask_hides_ip_in_preview() {
+    let (app, h) = mount_app(true);
+    open_report(&app);
+    tick(20).await;
+    button(&app.el, "Preview shared content").click();
+    tick(10).await;
+    let pre = || {
+        app.el
+            .query_selector(".rp-json")
+            .unwrap()
+            .unwrap()
+            .text_content()
+            .unwrap()
+    };
+    assert!(pre().contains("81.2.69.142"), "{}", pre());
+    button(&app.el, "Mask IP tails").click();
+    tick(10).await;
+    assert!(
+        pre().contains("81.2.69.xxx") && !pre().contains("81.2.69.142"),
+        "{}",
+        pre()
+    );
+    assert!(pre().contains("\"tool\": \"whatsmyip.riteshrana.engineer\""));
+    drop(h);
+    app.el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn share_link_button_disabled() {
+    let (app, h) = mount_app(true);
+    open_report(&app);
+    tick(20).await;
+    let link = button(&app.el, "Create Share Link");
+    assert_eq!(link.get_attribute("aria-disabled").as_deref(), Some("true"));
+    link.click();
+    tick(10).await;
+    let t = text(&app.el);
+    assert!(!t.contains("/r/") && !t.contains("Link copied"), "{t}");
+    drop(h);
+    app.el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn download_noop_when_none_selected() {
+    let (app, h) = mount_app(true);
+    // Count object URLs and keep anchor clicks from downloading or navigating.
+    let install = js_sys::Function::new_no_args(
+        "window.__dl = 0; window.__orig = [URL.createObjectURL, HTMLAnchorElement.prototype.click];\
+         URL.createObjectURL = function (b) { window.__dl += 1; return window.__orig[0].call(URL, b); };\
+         HTMLAnchorElement.prototype.click = function () {};",
+    );
+    let restore = js_sys::Function::new_no_args(
+        "URL.createObjectURL = window.__orig[0]; HTMLAnchorElement.prototype.click = window.__orig[1];",
+    );
+    install.call0(&wasm_bindgen::JsValue::NULL).unwrap();
+    let count = || {
+        js_sys::Reflect::get(&web_sys::window().unwrap(), &"__dl".into())
+            .unwrap()
+            .as_f64()
+            .unwrap_or(0.0)
+    };
+    open_report(&app);
+    tick(20).await;
+    let before = count();
+    chip(&app.el, "IP Infos").click();
+    chip(&app.el, "Browser Information").click();
+    tick(10).await;
+    assert!(text(&app.el).contains("0 of 2 completed tests selected"));
+    button(&app.el, "Download JSON").click();
+    tick(10).await;
+    assert_eq!(count(), before, "nothing selected: no file");
+    chip(&app.el, "IP Infos").click();
+    tick(10).await;
+    button(&app.el, "Download JSON").click();
+    tick(10).await;
+    assert_eq!(
+        count(),
+        before + 1.0,
+        "control: one file once something is selected"
+    );
+    restore.call0(&wasm_bindgen::JsValue::NULL).unwrap();
+    drop(h);
+    app.el.remove();
+}
