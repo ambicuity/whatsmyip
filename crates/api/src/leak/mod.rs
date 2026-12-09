@@ -1,0 +1,199 @@
+// Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+// Version: 0.1.0 · Updated: 2026-12-09
+// Copyright © 2026 Ritesh Rana. All rights reserved.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! DNS leak test. The browser looks up random names under our zone; our authoritative
+//! listener (`listener`) records which resolvers asked, per run token, for two minutes.
+//! Only resolver addresses are kept, never the visitor's.
+
+pub mod listener;
+pub mod wire;
+
+use hickory_resolver::proto::rr::Name;
+use std::collections::HashMap;
+use std::hash::{BuildHasher, Hasher};
+use std::net::IpAddr;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+/// How long a run's results are kept.
+pub const TTL: Duration = Duration::from_secs(120);
+/// Live runs at most; new runs are refused (503 busy) beyond this.
+pub const MAX_RUNS: usize = 4096;
+/// Resolvers kept per run; further ones only add to the query count.
+pub const MAX_RESOLVERS: usize = 32;
+
+#[derive(Debug)]
+struct Run {
+    born: Instant,
+    queries: u32,
+    resolvers: Vec<(IpAddr, u32)>,
+}
+
+/// Runs by token.
+#[derive(Debug, Default)]
+pub struct LeakStore {
+    runs: Mutex<HashMap<String, Run>>,
+    counter: AtomicU64,
+}
+
+impl LeakStore {
+    /// A new run's token; `None` when the store is full of live runs.
+    pub fn register(&self, now: Instant) -> Option<String> {
+        let mut runs = self.runs.lock().ok()?;
+        if runs.len() >= MAX_RUNS {
+            runs.retain(|_, r| live(r, now));
+        }
+        if runs.len() >= MAX_RUNS {
+            return None;
+        }
+        let token = loop {
+            let t = self.fresh_token();
+            if !runs.contains_key(&t) {
+                break t;
+            }
+        };
+        let run = Run {
+            born: now,
+            queries: 0,
+            resolvers: Vec::new(),
+        };
+        runs.insert(token.clone(), run);
+        Some(token)
+    }
+
+    /// Notes one query from `ip` for `token`; false when the run is unknown or expired.
+    pub fn record(&self, token: &str, ip: IpAddr, now: Instant) -> bool {
+        let Ok(mut runs) = self.runs.lock() else {
+            return false;
+        };
+        let Some(run) = runs.get_mut(token).filter(|r| live(r, now)) else {
+            return false;
+        };
+        run.queries = run.queries.saturating_add(1);
+        if let Some((_, n)) = run.resolvers.iter_mut().find(|(seen, _)| *seen == ip) {
+            *n = n.saturating_add(1);
+        } else if run.resolvers.len() < MAX_RESOLVERS {
+            run.resolvers.push((ip, 1));
+        }
+        true
+    }
+
+    /// Queries received and resolvers (with their query counts) for a live run.
+    pub fn read(&self, token: &str, now: Instant) -> Option<(u32, Vec<(IpAddr, u32)>)> {
+        let runs = self.runs.lock().ok()?;
+        let run = runs.get(token).filter(|r| live(r, now))?;
+        Some((run.queries, run.resolvers.clone()))
+    }
+
+    /// 64 bits from SipHash under this process's random keys, over a counter and the time:
+    /// unpredictable to anyone outside, never repeated inside.
+    fn fresh_token(&self) -> String {
+        let mut h = std::hash::RandomState::new().build_hasher();
+        h.write_u64(self.counter.fetch_add(1, Ordering::Relaxed));
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        h.write_u128(nanos);
+        format!("{:016x}", h.finish())
+    }
+}
+
+fn live(run: &Run, now: Instant) -> bool {
+    now.saturating_duration_since(run.born) <= TTL
+}
+
+/// The zone we answer for, our name server's name, and the runs.
+#[derive(Debug)]
+pub struct LeakZone {
+    pub zone: Name,
+    pub zone_text: String,
+    pub ns: Name,
+    pub store: LeakStore,
+}
+
+impl LeakZone {
+    /// `zone` and `ns` must be valid domain names (checked in `config`).
+    pub fn new(zone: &str, ns: &str) -> Option<LeakZone> {
+        let fqdn = |n: &str| Name::from_ascii(format!("{}.", n.trim_end_matches('.'))).ok();
+        Some(LeakZone {
+            zone: fqdn(zone)?.to_lowercase(),
+            zone_text: zone.trim_end_matches('.').to_ascii_lowercase(),
+            ns: fqdn(ns)?.to_lowercase(),
+            store: LeakStore::default(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ip(s: &str) -> IpAddr {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn tokens_are_unique_hex_and_readable() {
+        let s = LeakStore::default();
+        let now = Instant::now();
+        let a = s.register(now).unwrap();
+        let b = s.register(now).unwrap();
+        assert_ne!(a, b);
+        assert!(shared::leak::parse_token(&a).is_some(), "{a}");
+        assert_eq!(s.read(&a, now), Some((0, vec![])));
+    }
+
+    #[test]
+    fn records_resolvers_with_counts() {
+        let s = LeakStore::default();
+        let now = Instant::now();
+        let t = s.register(now).unwrap();
+        assert!(s.record(&t, ip("192.0.2.1"), now));
+        assert!(s.record(&t, ip("192.0.2.1"), now));
+        assert!(s.record(&t, ip("2001:db8::1"), now));
+        assert!(!s.record("0000000000000000", ip("192.0.2.9"), now));
+        let (queries, resolvers) = s.read(&t, now).unwrap();
+        assert_eq!(queries, 3);
+        assert_eq!(
+            resolvers,
+            vec![(ip("192.0.2.1"), 2), (ip("2001:db8::1"), 1)]
+        );
+    }
+
+    #[test]
+    fn runs_expire_and_resolvers_are_capped() {
+        let s = LeakStore::default();
+        let now = Instant::now();
+        let t = s.register(now).unwrap();
+        for i in 0..40u8 {
+            s.record(&t, IpAddr::from([192, 0, 2, i]), now);
+        }
+        let (queries, resolvers) = s.read(&t, now).unwrap();
+        assert_eq!((queries, resolvers.len()), (40, MAX_RESOLVERS));
+        let later = now + TTL + Duration::from_secs(1);
+        assert_eq!(s.read(&t, later), None);
+        assert!(!s.record(&t, ip("192.0.2.1"), later));
+    }
+
+    #[test]
+    fn full_store_refuses_until_runs_expire() {
+        let s = LeakStore::default();
+        let now = Instant::now();
+        for _ in 0..MAX_RUNS {
+            assert!(s.register(now).is_some());
+        }
+        assert_eq!(s.register(now), None);
+        assert!(s.register(now + TTL + Duration::from_secs(1)).is_some());
+    }
+
+    #[test]
+    fn zone_names_are_lowercase_fqdns() {
+        let z = LeakZone::new("Leak.Example.NET", "ns.example.net.").unwrap();
+        assert_eq!(z.zone.to_string(), "leak.example.net.");
+        assert_eq!(z.zone_text, "leak.example.net");
+        assert_eq!(z.ns.to_string(), "ns.example.net.");
+    }
+}
