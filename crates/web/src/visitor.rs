@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -74,6 +74,8 @@ pub struct ResultsCtx {
     /// Ad & Tracker Blocking outcomes, in catalogue order.
     pub trackers: RwSignal<Option<Vec<Outcome>>>,
     pub fingerprint: RwSignal<Option<FingerprintProbe>>,
+    /// The Connectivity Test's latest run.
+    pub connectivity: RwSignal<Option<shared::results::ConnResult>>,
 }
 
 pub fn provide_results() -> ResultsCtx {
@@ -84,6 +86,7 @@ pub fn provide_results() -> ResultsCtx {
         security: RwSignal::new(None),
         trackers: RwSignal::new(None),
         fingerprint: RwSignal::new(None),
+        connectivity: RwSignal::new(None),
     };
     provide_context(ctx);
     ctx
