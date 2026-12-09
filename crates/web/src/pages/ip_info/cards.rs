@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -94,7 +94,7 @@ pub(crate) fn leak_rows(
     public_ip: String,
 ) -> [(&'static str, String, Tone); 5] {
     let na = || NA.to_string();
-    let webrtc = match leak.map(|l| l.webrtc_leak) {
+    let webrtc = match leak.and_then(|l| l.webrtc_leak) {
         None => (na(), Tone::Plain),
         Some(false) => ("SECURE".into(), Tone::Good),
         Some(true) => ("LEAKING".into(), Tone::Bad),
@@ -104,9 +104,11 @@ pub(crate) fn leak_rows(
         Some(0) => ("ZERO DETECTED".into(), Tone::Good),
         Some(n) => (format!("{n} DETECTED"), Tone::Bad),
     };
-    let local = leak.map_or_else(na, |l| {
-        l.local_ip.clone().unwrap_or_else(|| "Hidden".into())
-    });
+    let local = leak
+        .filter(|l| l.webrtc_leak.is_some())
+        .map_or_else(na, |l| {
+            l.local_ip.clone().unwrap_or_else(|| "Hidden".into())
+        });
     let servers = leak
         .and_then(|l| l.dns_servers.as_ref())
         .map_or_else(na, |(n, what)| format!("{n} found ({what})"));
@@ -177,7 +179,7 @@ mod tests {
     #[test]
     fn leak_rows_read_a_clean_result() {
         let leak = LeakResult {
-            webrtc_leak: false,
+            webrtc_leak: Some(false),
             local_ip: None,
             dns_servers: Some((2, "Example DNS".into())),
             dns_leaks: Some(0),

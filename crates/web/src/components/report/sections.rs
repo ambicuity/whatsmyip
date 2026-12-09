@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -141,14 +141,16 @@ fn result_sections(r: ResultsCtx) -> Vec<(&'static str, Value)> {
     }
     if let Some(l) = r.leak.get() {
         let w = r.webrtc.get();
-        out.push((
-            "WebRTC Leak Test",
-            json!({
-                "leak": l.webrtc_leak, "local_ip": l.local_ip,
-                "candidates": w.as_ref().map(candidates),
-                "stun_rtt_ms": w.and_then(|w| w.stun_rtt_ms),
-            }),
-        ));
+        if let Some(leak) = l.webrtc_leak {
+            out.push((
+                "WebRTC Leak Test",
+                json!({
+                    "leak": leak, "local_ip": l.local_ip,
+                    "candidates": w.as_ref().map(candidates),
+                    "stun_rtt_ms": w.and_then(|w| w.stun_rtt_ms),
+                }),
+            ));
+        }
         if let Some(n) = l.dns_leaks {
             let resolvers = l
                 .dns_servers

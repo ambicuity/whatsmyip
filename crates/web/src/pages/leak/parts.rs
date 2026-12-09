@@ -1,10 +1,11 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The Leak Test's status tiles, candidate table, DNS card (Phase 4) and atlas panel.
+//! The Leak Test's status tiles, candidate table and atlas panel (the DNS card is `dns`).
 
+use super::dns::{self, DnsLeak};
 use super::{Facts, LeakState, Verdict};
 use crate::components::globe::{Globe, GlobeVariant};
 use crate::components::icon::Icon;
@@ -12,8 +13,6 @@ use crate::pages::connectivity::whole_ms;
 use crate::pages::values::NA;
 use leptos::prelude::*;
 use shared::webrtc::{Status, net_label, status, type_label};
-
-const LATER: &str = "Runs with the server-side tools (coming soon).";
 
 fn leak_text(v: Verdict) -> String {
     match v {
@@ -57,7 +56,7 @@ fn tile(
     }
 }
 
-pub(crate) fn tiles(f: Memo<Facts>) -> impl IntoView {
+pub(crate) fn tiles(f: Memo<Facts>, d: DnsLeak) -> impl IntoView {
     let v = move || f.with(|f| f.verdict);
     let vpn = move || {
         f.with(|f| {
@@ -84,7 +83,7 @@ pub(crate) fn tiles(f: Memo<Facts>) -> impl IntoView {
                 <div class="lk-tile-text"><span class="lk-status-k">"LEAK STATUS"</span><span class="lk-status-v">{move || leak_text(v())}</span></div>
             </div>
             {tile(view! { <span class="lk-chrome"></span> }.into_any(), "WebRTC Status", move || webrtc_text(v()).0.to_string(), move || Some(webrtc_text(v()).1))}
-            {tile(view! { <Icon id="icon-globe" size=18 /> }.into_any(), "DNS Status", || "NOT RUN".to_string(), || Some("(Runs with the server-side tools)".to_string()))}
+            {tile(view! { <Icon id="icon-globe" size=18 /> }.into_any(), "DNS Status", move || dns::status(d).0, move || Some(dns::status(d).1))}
             {tile(view! { <Icon id="icon-shield" size=18 /> }.into_any(), "VPN / Tunnel", vpn, || None)}
         </div>
     }
@@ -124,14 +123,20 @@ fn rows(f: Memo<Facts>) -> impl IntoView {
     }
 }
 
-pub(crate) fn candidates(f: Memo<Facts>, state: LeakState, active: Signal<bool>) -> impl IntoView {
-    let running = state.running;
+pub(crate) fn candidates(
+    f: Memo<Facts>,
+    state: LeakState,
+    d: DnsLeak,
+    rerun: impl Fn() + Copy + Send + Sync + 'static,
+    active: Signal<bool>,
+) -> impl IntoView {
+    let running = move || state.running.get() || d.busy.get();
     view! {
         <div class="lk-card" class:active=move || active.get() data-part="webrtc">
             <div class="lk-card-head">
                 <span class="lk-card-title"><Icon id="i-window" size=16 />"STUN/TURN CANDIDATE IP TABLE (WebRTC Signaling)"</span>
-                <button class="lk-rerun" disabled=move || running.get() on:click=move |_| state.run()>
-                    <Icon id="i-refresh" size=13 />{move || if running.get() { "Testing…" } else { "Re-run test" }}
+                <button class="lk-rerun" disabled=running on:click=move |_| rerun()>
+                    <Icon id="i-refresh" size=13 />{move || if running() { "Testing…" } else { "Re-run test" }}
                 </button>
             </div>
             <div class="lk-scroll">
@@ -144,21 +149,11 @@ pub(crate) fn candidates(f: Memo<Facts>, state: LeakState, active: Signal<bool>)
     }
 }
 
-pub(crate) fn dns_card(active: Signal<bool>) -> impl IntoView {
-    view! {
-        <div class="lk-card" class:active=move || active.get() data-part="dns">
-            <span class="lk-card-title"><Icon id="i-layers" size=16 />"DNS RESOLVER LIST & LEAK SCORE"</span>
-            <span class="lk-notrun"><Icon id="icon-shield" size=13 />"NOT RUN"</span>
-            <span class="lk-note">{LATER}</span>
-        </div>
-    }
-}
-
 fn step(icon: &'static str, label: &'static str, wide: bool) -> impl IntoView {
     view! { <span class="lk-step" class:wide=wide><Icon id=icon size=20 />{label}</span> }
 }
 
-pub(crate) fn atlas(f: Memo<Facts>) -> impl IntoView {
+pub(crate) fn atlas(f: Memo<Facts>, d: DnsLeak) -> impl IntoView {
     let origin = Signal::derive(move || f.with(|f| f.info.as_ref().and_then(|i| i.lat.zip(i.lng))));
     view! {
         <div class="lk-card lk-atlas">
@@ -170,7 +165,7 @@ pub(crate) fn atlas(f: Memo<Facts>) -> impl IntoView {
                 <span class="lk-atlas-tag">"3D ROUTE ARC VISUALIZER"</span>
                 <div class="lk-legend">
                     <span>"STUN RTT: "{move || f.with(|f| whole_ms(f.stun_rtt_ms))}</span>
-                    <span>"DNS Query RTT: "{NA}</span>
+                    <span>"DNS Query RTT: "{move || d.outcome.with(|o| whole_ms(o.as_ref().and_then(|r| r.as_ref().ok()).and_then(|r| r.rtt_ms)))}</span>
                     <span>"Auto-Rotate: ON"</span>
                     <span>"Layer: Dot Matrix"</span>
                     <span>"Ping Trace: Active"</span>

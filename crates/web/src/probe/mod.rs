@@ -10,6 +10,7 @@
 pub mod doh;
 pub mod fingerprint;
 pub mod gpu;
+pub mod leak;
 pub mod navigator;
 pub mod routing;
 pub mod rtt;

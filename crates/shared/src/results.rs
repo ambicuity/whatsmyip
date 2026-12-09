@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -50,8 +50,10 @@ pub struct ConnResult {
 /// WebRTC and DNS leak results.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LeakResult {
-    /// Whether WebRTC exposed an address other than the public one.
-    pub webrtc_leak: bool,
+    /// Whether WebRTC exposed an address other than the public one; `None` until the
+    /// WebRTC test runs (the DNS leak test can run alone). Older snapshots hold a bool,
+    /// which still reads.
+    pub webrtc_leak: Option<bool>,
     pub local_ip: Option<String>,
     /// DNS resolvers seen, with a short description; `None` until the DNS leak test runs.
     pub dns_servers: Option<(usize, String)>,

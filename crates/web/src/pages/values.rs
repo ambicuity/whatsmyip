@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-08
+// Version: 0.1.5 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -134,7 +134,7 @@ pub fn dns_text(leak: Option<&LeakResult>) -> &'static str {
 
 /// WebRTC result: `Secure`, `Leaking`, or not available before the test ran.
 pub fn webrtc_text(leak: Option<&LeakResult>) -> &'static str {
-    match leak.map(|l| l.webrtc_leak) {
+    match leak.and_then(|l| l.webrtc_leak) {
         None => NA,
         Some(false) => "Secure",
         Some(true) => "Leaking",
@@ -155,7 +155,7 @@ mod tests {
 
     fn leak(webrtc: bool, dns: Option<usize>) -> LeakResult {
         LeakResult {
-            webrtc_leak: webrtc,
+            webrtc_leak: Some(webrtc),
             local_ip: None,
             dns_servers: None,
             dns_leaks: dns,

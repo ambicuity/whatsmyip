@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -439,7 +439,7 @@ async fn security_shows_no_design_samples() {
 async fn invisibility_score_from_signals() {
     let (el, handle, _) = mount_security("Invisibility Test", |r| {
         r.leak.set(Some(LeakResult {
-            webrtc_leak: false,
+            webrtc_leak: Some(false),
             local_ip: None,
             dns_servers: None,
             dns_leaks: None,
