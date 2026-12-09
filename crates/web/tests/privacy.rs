@@ -357,3 +357,145 @@ async fn trackers_header_bar_uses_visitor() {
     drop(handle);
     el.remove();
 }
+
+// ---- Security page ----
+
+use shared::results::LeakResult;
+use web::pages::security::{CHECKLIST, SecurityPage};
+use web::probe::fingerprint::FingerprintProbe;
+use web::visitor::ResultsCtx;
+
+const SECURITY_SAMPLES: [&str; 8] = [
+    "98.4%",
+    "0.89",
+    "14.2 bits",
+    "0/124",
+    "Spamhaus",
+    "172.64.12.1",
+    "24 Server Queries",
+    "San Francisco",
+];
+
+fn mount_security(
+    tool: &'static str,
+    setup: impl FnOnce(ResultsCtx) + 'static,
+) -> (web_sys::HtmlElement, impl Drop, ResultsCtx) {
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let el = host("width:1280px;position:relative");
+    let slot = std::rc::Rc::new(std::cell::Cell::new(None));
+    let out = slot.clone();
+    let handle = leptos::mount::mount_to(el.clone(), move || {
+        let info = IpInfo {
+            timezone: web::probe::navigator::timezone(),
+            ..IpInfo::new("81.2.69.142".into())
+        };
+        provide_context(VisitorCtx {
+            info: RwSignal::new(Load::Ready(info)),
+            latency_ms: RwSignal::new(None),
+        });
+        let results = provide_results();
+        setup(results);
+        out.set(Some(results));
+        view! { <SecurityPage tool=tool.to_string() /> }
+    });
+    let results = slot.take().unwrap();
+    (el, handle, results)
+}
+
+#[wasm_bindgen_test]
+async fn security_shows_no_design_samples() {
+    let (el, handle, _) = mount_security(CHECKLIST, |_| {});
+    tick(300).await;
+    let t = text(&el);
+    assert!(t.contains("SECURITY AUDIT & CYBER ARCHETYPE ATLAS"));
+    assert!(t.contains("81.2.69.142"));
+    for s in SECURITY_SAMPLES {
+        assert!(!t.contains(s), "design sample {s} shown");
+    }
+    assert_no_samples(&t);
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn invisibility_score_from_signals() {
+    let (el, handle, _) = mount_security("Invisibility Test", |r| {
+        r.leak.set(Some(LeakResult {
+            webrtc_leak: false,
+            local_ip: None,
+            dns_servers: None,
+            dns_leaks: None,
+        }));
+        let mut o = vec![Outcome::Blocked; CATALOGUE.len()];
+        o[6] = Outcome::Exposed;
+        o[7] = Outcome::Exposed;
+        r.trackers.set(Some(o));
+        r.fingerprint.set(Some(FingerprintProbe {
+            canvas: (Reading::Exposed, "Stable"),
+            audio: (Reading::Exposed, "Stable"),
+        }));
+    });
+    tick(50).await;
+    let t = text(&el);
+    // WebRTC, time zone and trackers hidden; DNT, canvas and audio exposed: 3 of 6.
+    assert!(t.contains("Invisibility Score:50%"), "{t}");
+    assert!(t.contains("PARTIALLY VISIBLE"));
+    assert!(t.contains("Signals Measured6 of 6") || t.contains("6 of 6"));
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn checklist_marks_untested_items() {
+    let (el, handle, _) = mount_security(CHECKLIST, |_| {});
+    tick(300).await;
+    let t = text(&el);
+    assert!(
+        t.contains("Encrypted DNS (DoH/DoT) Enabled (not tested)"),
+        "{t}"
+    );
+    assert!(t.contains("Zero Blocklist Triggers (100% Clean) (not tested)"));
+    assert!(t.contains("SECURITY CHECKLIST ("));
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn security_summary_written_to_results() {
+    let (el, handle, results) = mount_security(CHECKLIST, |_| {});
+    tick(300).await;
+    let s = results.security.get_untracked().expect("summary written");
+    assert!(s.percent <= 100);
+    assert!(s.blocklists.is_none());
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn phase4_cards_say_not_run() {
+    let (el, handle, _) = mount_security("IP Blocklist Check", |_| {});
+    tick(50).await;
+    let t = text(&el);
+    assert!(t.contains("IN-DEPTH DNS LEAK TEST") && t.contains("IP BLOCKLIST CHECK"));
+    assert!(t.matches("NOT RUN").count() >= 2, "{t}");
+    assert!(t.contains("Runs with the server-side tools"));
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn atlas_toggles_rotation_label() {
+    let (el, handle, _) = mount_security("Cyber Archetype Atlas", |_| {});
+    tick(50).await;
+    assert!(text(&el).contains("3D ROTATION: AUTO"));
+    let btn: web_sys::HtmlElement = el
+        .query_selector("button[data-action='rotate']")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    btn.click();
+    tick(20).await;
+    assert!(text(&el).contains("3D ROTATION: PAUSED"));
+    drop(handle);
+    el.remove();
+}

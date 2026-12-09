@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-08
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -90,6 +90,18 @@ pub fn facts(ua: &str, platform: &str) -> BrowserFacts {
     }
 }
 
+/// Whether the User-Agent string agrees with the browser's client hints: same platform, and
+/// a brand that names the same browser (Chromium-based browsers may list only "Chromium").
+pub fn ua_match(ua: &str, ch_platform: &str, brands: &[String]) -> bool {
+    let f = facts(ua, "");
+    let platform_ok = f.os == ch_platform
+        || (ch_platform.ends_with("OS") && ch_platform.contains("Chrom") && ua.contains("CrOS"));
+    let brand_ok = brands
+        .iter()
+        .any(|b| b.contains(&f.short) || (f.short == "Chrome" && b == "Chromium"));
+    platform_ok && brand_ok
+}
+
 /// `2x (Retina)`, `1x`, `1.5x`.
 pub fn dpr_label(dpr: f64) -> String {
     let retina = if dpr >= 2.0 { " (Retina)" } else { "" };
@@ -163,6 +175,46 @@ mod tests {
     const FIREFOX: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0";
     const IPHONE: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
     const ANDROID: &str = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+
+    fn brands(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn ua_match_agrees_with_client_hints() {
+        assert!(ua_match(
+            CHROME_MAC,
+            "macOS",
+            &brands(&["Google Chrome", "Chromium"])
+        ));
+        assert!(ua_match(
+            EDGE,
+            "Windows",
+            &brands(&["Microsoft Edge", "Chromium"])
+        ));
+        assert!(ua_match(
+            CHROME_MAC,
+            "macOS",
+            &brands(&["Brave", "Chromium"])
+        ));
+        assert!(ua_match(ANDROID, "Android", &brands(&["Google Chrome"])));
+    }
+
+    #[test]
+    fn ua_match_flags_spoofed_strings() {
+        assert!(!ua_match(
+            CHROME_MAC,
+            "Windows",
+            &brands(&["Google Chrome"])
+        ));
+        assert!(!ua_match(FIREFOX, "Linux", &brands(&["Google Chrome"])));
+        assert!(!ua_match(EDGE, "Windows", &brands(&[])));
+        assert!(ua_match(
+            "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/131.0.0.0 Safari/537.36",
+            "Chrome OS",
+            &brands(&["Google Chrome"])
+        ));
+    }
 
     #[test]
     fn ua_matches_design_order() {

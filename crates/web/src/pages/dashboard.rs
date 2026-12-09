@@ -13,6 +13,7 @@ use crate::pages::browser::{self, BrowserPage};
 use crate::pages::calc::{self, CalcPage};
 use crate::pages::ip_info::IpInfoView;
 use crate::pages::research::{self, ResearchPage};
+use crate::pages::security::{self, SecurityPage};
 use crate::pages::status::{StatusKind, StatusPage};
 use crate::pages::trackers::{self, TrackersPage};
 use crate::router::navigate;
@@ -49,6 +50,7 @@ enum Page {
     Research,
     Browser,
     Trackers,
+    Security,
     Other,
 }
 
@@ -59,6 +61,7 @@ fn page_of(tool: &str) -> Page {
         research::WHOIS | research::ASN | research::MAC => Page::Research,
         browser::SERVICE | browser::BROWSER => Page::Browser,
         trackers::TRACKERS => Page::Trackers,
+        t if security::TOOLS.contains(&t) => Page::Security,
         _ => Page::Other,
     }
 }
@@ -72,6 +75,7 @@ fn tool_view(current: Signal<Option<String>>) -> AnyView {
         Page::Research => view! { <ResearchPage tool=name /> }.into_any(),
         Page::Browser => view! { <BrowserPage tool=name /> }.into_any(),
         Page::Trackers => view! { <TrackersPage tool=name /> }.into_any(),
+        Page::Security => view! { <SecurityPage tool=name /> }.into_any(),
         Page::Other => view! { <NotAvailable title=name /> }.into_any(),
     })
     .into_any()
