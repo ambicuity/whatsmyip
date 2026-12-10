@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -266,8 +266,8 @@ async fn mtr_command_reports_why_it_failed() {
 
 #[tokio::test]
 async fn timed_out_child_is_killed_and_slots_return() {
-    let pid_file = std::env::temp_dir().join("whatsmyip-pid-mtr.pid");
-    let _ = std::fs::remove_file(&pid_file);
+    let pid_file = std::path::Path::new("/tmp/whatsmyip-pid-mtr.pid");
+    let _ = std::fs::remove_file(pid_file);
     let st = api::State {
         tracer: Arc::new(MtrCommand::new("tests/data/pid-mtr.sh")),
         mtr_timeout: Duration::from_millis(400),
@@ -278,7 +278,7 @@ async fn timed_out_child_is_killed_and_slots_return() {
         let (status, _, body) = get(st.clone(), "/api/mtr/1.1.1.1", &[]).await;
         assert_eq!(status, StatusCode::GATEWAY_TIMEOUT, "{body}");
     }
-    let pid = std::fs::read_to_string(&pid_file).unwrap();
+    let pid = std::fs::read_to_string(pid_file).unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
     let alive = std::process::Command::new("kill")
         .args(["-0", pid.trim()])
@@ -345,4 +345,14 @@ async fn endless_output_stops_at_the_limit() {
     };
     assert!(why.contains("1 MiB"), "{why}");
     assert!(start.elapsed() < Duration::from_secs(5));
+}
+
+#[tokio::test]
+async fn mtr_child_gets_path_and_nothing_else_from_the_api() {
+    let out = MtrCommand::new("tests/data/env-mtr.sh")
+        .trace("1.1.1.1".parse().unwrap(), 10)
+        .await
+        .unwrap();
+    assert!(out.lines().any(|l| l.starts_with("PATH=")), "{out}");
+    assert!(!out.lines().any(|l| l.starts_with("HOME=")), "{out}");
 }

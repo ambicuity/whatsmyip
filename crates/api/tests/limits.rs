@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -126,4 +126,26 @@ async fn health_is_not_counted() {
         assert!(h.get("x-ratelimit-remaining").is_none());
     }
     assert_eq!(remaining(&st, &[]).await, "59");
+}
+
+async fn remaining_via(st: &State, peer: &str, forwarded: &str) -> String {
+    let req = Request::get("/api/nope")
+        .header("X-Forwarded-For", forwarded)
+        .body(Body::empty())
+        .unwrap();
+    let (_, h, _) = send(st.clone(), req, peer).await;
+    h["x-ratelimit-remaining"].to_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn forwarded_for_from_a_public_peer_is_ignored() {
+    let st = State::for_tests();
+    // A caller reaching the API directly cannot pick a fresh address per request.
+    assert_eq!(remaining_via(&st, "81.2.69.142:1", "1.1.1.1").await, "59");
+    assert_eq!(remaining_via(&st, "81.2.69.142:2", "8.8.8.8").await, "58");
+    // Through the proxy (Docker's private gateway) the header still names the visitor.
+    assert_eq!(
+        remaining_via(&st, "172.17.0.1:3", "81.2.69.142").await,
+        "57"
+    );
 }
