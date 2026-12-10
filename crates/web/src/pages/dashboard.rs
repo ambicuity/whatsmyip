@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.13 · Updated: 2026-12-10
+// Version: 0.1.14 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -18,7 +18,7 @@ use crate::pages::ip_info::IpInfoView;
 use crate::pages::leak::{self, LeakPage};
 use crate::pages::mtr::{self, MtrPage, PingPage};
 use crate::pages::research::{self, ResearchPage};
-use crate::pages::security::{self, SecurityPage, TlsPage};
+use crate::pages::security::{self, PortsPage, SecurityPage, TlsPage};
 use crate::pages::snapshots::{self, SnapshotsPage};
 use crate::pages::speed::{self, SpeedPage};
 use crate::pages::status::{StatusKind, StatusPage};
@@ -65,6 +65,7 @@ enum Page {
     Mtr,
     Ping,
     Tls,
+    Ports,
     Dns,
     Other,
 }
@@ -84,6 +85,7 @@ fn page_of(tool: &str) -> Page {
         mtr::MTR | mtr::ROUTING => Page::Mtr,
         mtr::PING => Page::Ping,
         security::TLS_CHECK => Page::Tls,
+        security::PORT_CHECK => Page::Ports,
         dns::DNS | dns::CENSORSHIP => Page::Dns,
         _ => Page::Other,
     }
@@ -106,6 +108,7 @@ fn tool_view(current: Signal<Option<String>>) -> AnyView {
         Page::Mtr => view! { <MtrPage tool=name /> }.into_any(),
         Page::Ping => view! { <PingPage /> }.into_any(),
         Page::Tls => view! { <TlsPage /> }.into_any(),
+        Page::Ports => view! { <PortsPage /> }.into_any(),
         Page::Dns => view! { <DnsPage tool=name /> }.into_any(),
         Page::Other => view! { <NotAvailable title=name /> }.into_any(),
     })

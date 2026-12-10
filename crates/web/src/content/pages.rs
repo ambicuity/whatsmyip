@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.10 · Updated: 2026-12-10
+// Version: 0.1.11 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -249,7 +249,7 @@ pub const PRIVACY_SECTIONS: [(&str, &str); 7] = [
     ),
     (
         "Third parties",
-        "The site is served by GitHub Pages through Cloudflare. Some tools contact outside services only when you run them: the WebRTC, Connectivity and Rule / Routing tests use Cloudflare STUN, the Ad & Tracker Blocking test has your browser send one request without cookies to each ad and tracker host it lists, the latency test uses AWS regional endpoints, the IP Blocklist Check has our server query DNS blocklist operators for your address, Whois queries RDAP and WHOIS servers, DNS Resolution has our server query public resolvers, Ping Test has our server ping the host you enter, SSL / TLS Checker has our server open two TLS connections to the host you enter (nothing is sent after the handshake), and Censorship Check looks the domain up from your browser through Cloudflare (cloudflare-dns.com) and Google (dns.google) and from our server through public resolvers, then opens the website you check from both. Our server downloads the MaxMind GeoLite2 and DB-IP City Lite location databases on a schedule and looks addresses up locally; no visitor data is sent.",
+        "The site is served by GitHub Pages through Cloudflare. Some tools contact outside services only when you run them: the WebRTC, Connectivity and Rule / Routing tests use Cloudflare STUN, the Ad & Tracker Blocking test has your browser send one request without cookies to each ad and tracker host it lists, the latency test uses AWS regional endpoints, the IP Blocklist Check has our server query DNS blocklist operators for your address, Whois queries RDAP and WHOIS servers, DNS Resolution has our server query public resolvers, Ping Test has our server ping the host you enter, SSL / TLS Checker has our server open two TLS connections to the host you enter (nothing is sent after the handshake), Port Check has our server try one TCP connection to each port you choose on your own address and on no other, and Censorship Check looks the domain up from your browser through Cloudflare (cloudflare-dns.com) and Google (dns.google) and from our server through public resolvers, then opens the website you check from both. Our server downloads the MaxMind GeoLite2 and DB-IP City Lite location databases on a schedule and looks addresses up locally; no visitor data is sent.",
     ),
     (
         "Your browser",
@@ -432,6 +432,13 @@ mod tests {
     }
 
     #[test]
+    fn third_parties_says_port_check_only_reaches_your_own_address() {
+        let text = section("Third parties");
+        assert!(text.contains("Port Check has our server"), "{text}");
+        assert!(text.contains("your own address"), "{text}");
+    }
+
+    #[test]
     fn third_parties_names_the_location_database_downloads() {
         let text = section("Third parties");
         assert!(text.contains("DB-IP City Lite"), "{text}");
@@ -461,6 +468,7 @@ mod tests {
             "Censorship Check",
             "Ping Test",
             "SSL / TLS Checker",
+            "Port Check",
         ] {
             assert!(text.contains(tool), "{tool} missing: {text}");
         }

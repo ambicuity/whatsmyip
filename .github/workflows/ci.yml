@@ -1,5 +1,5 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.13 · Updated: 2026-12-10
+# Version: 0.1.14 · Updated: 2026-12-10
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -41,7 +41,7 @@ jobs:
       - name: Coverage (api + shared ≥ 80%)
         run: cargo llvm-cov -p api -p shared --fail-under-lines 80
       - name: Browser tests (headless Chrome)
-        run: CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" cargo test -p web --target wasm32-unknown-unknown --test web --test live --test tools --test privacy --test history --test netprobe --test netpages --test mtrpage --test dnspage --test censorpage --test blocklistpage --test leakdns --test latency --test partners --test pingpage --test tlspage
+        run: CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" cargo test -p web --target wasm32-unknown-unknown --test web --test live --test tools --test privacy --test history --test netprobe --test netpages --test mtrpage --test dnspage --test censorpage --test blocklistpage --test leakdns --test latency --test partners --test pingpage --test tlspage --test portpage
       - name: Worker (outside the workspace)
         run: |
           cargo fmt --manifest-path crates/worker/Cargo.toml --check

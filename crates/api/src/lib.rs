@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.19 · Updated: 2026-12-10
+// Version: 0.1.20 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -21,6 +21,7 @@ pub mod geo;
 pub mod leak;
 pub mod mtr;
 pub mod oui;
+pub mod portcheck;
 pub mod random;
 pub mod rate_limit;
 pub mod rdap;
@@ -99,6 +100,12 @@ pub struct State {
     pub tls_timeout: Duration,
     /// Visitors with a TLS check running (one each).
     pub tls_visitors: Arc<busy::Visitors>,
+    /// TCP connects for `/api/port`, only ever to the visitor's own address.
+    pub ports: Arc<dyn portcheck::Connector>,
+    /// Longest wait for one port.
+    pub port_wait: Duration,
+    /// Visitors with a Port Check running (one each).
+    pub port_visitors: Arc<busy::Visitors>,
 }
 
 /// Checks (resolver, censorship, blocklist) that may run at once on the server.
@@ -144,6 +151,9 @@ impl State {
             tls: Arc::new(tls::NoTls),
             tls_timeout: tls::TLS_TIMEOUT,
             tls_visitors: Arc::new(busy::Visitors::default()),
+            ports: Arc::new(portcheck::NoConnector),
+            port_wait: portcheck::PORT_WAIT,
+            port_visitors: Arc::new(busy::Visitors::default()),
         }
     }
 }

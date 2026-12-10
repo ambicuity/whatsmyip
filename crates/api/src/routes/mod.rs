@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.13 · Updated: 2026-12-10
+// Version: 0.1.14 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -17,6 +17,7 @@ mod leak;
 mod mac;
 mod mtr;
 mod ping;
+mod port;
 mod report;
 mod resolvers;
 mod speed;
@@ -56,6 +57,7 @@ pub fn router() -> Router<State> {
         .route("/api/censorship/{domain}", get(censorship::check))
         .route("/api/blocklist/{ip}", get(blocklist::check))
         .route("/api/tls/{host}", get(tls::check))
+        .route("/api/port", get(port::check))
         .route("/api/leak", post(leak::start))
         .route("/api/leak/{token}", get(leak::report))
         .route("/api/headers", get(headers::headers))
