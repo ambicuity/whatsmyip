@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -103,6 +103,39 @@ pub fn parse_raw(text: &str, cycles: u16, target: Option<IpAddr>) -> Vec<RawHop>
                 sent: if saw_x { p.sent } else { u32::from(cycles) },
                 rtts_ms: p.rtts,
             }
+        })
+        .collect()
+}
+
+/// An address only the network it sits in can reach: RFC 1918, link-local, loopback, ULA.
+fn private_use(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_private() || v4.is_link_local() || v4.is_loopback(),
+        IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            v6.is_loopback() || first & 0xfe00 == 0xfc00 || first & 0xffc0 == 0xfe80
+        }
+    }
+}
+
+/// The route a visitor should see. The trace starts inside the server, so leading
+/// private-use hops (the container bridge, the host's LAN) are not part of the path and are
+/// dropped; a private hop further along stays but without the name the server's resolver
+/// gave it.
+pub fn public_path(route: Vec<MtrHop>) -> Vec<MtrHop> {
+    let private = |h: &MtrHop| {
+        h.ip.as_deref()
+            .and_then(|s| s.parse::<IpAddr>().ok())
+            .is_some_and(private_use)
+    };
+    route
+        .into_iter()
+        .skip_while(private)
+        .enumerate()
+        .map(|(i, h)| MtrHop {
+            n: u8::try_from(i + 1).unwrap_or(u8::MAX),
+            host: if private(&h) { None } else { h.host.clone() },
+            ..h
         })
         .collect()
 }
@@ -407,5 +440,51 @@ mod tests {
             None,
         );
         assert_eq!(hops.len(), 1, "{hops:?}");
+    }
+    fn named(n: u8, ip: &str, host: &str) -> MtrHop {
+        MtrHop {
+            n,
+            ip: Some(ip.into()),
+            host: Some(host.into()),
+            ..MtrHop::default()
+        }
+    }
+
+    #[test]
+    fn the_servers_own_private_gateway_is_not_part_of_the_path() {
+        // Seen live: hop 1 was the container bridge, named after the server itself.
+        let route = vec![
+            named(1, "172.21.0.1", "personal-copy"),
+            named(2, "38.46.222.81", "38.46.222.81"),
+            named(3, "10.9.8.7", "core1.internal.example"),
+            named(4, "1.1.1.1", "one.one.one.one"),
+        ];
+        let shown = public_path(route);
+        let ips: Vec<_> = shown.iter().map(|h| h.ip.as_deref().unwrap()).collect();
+        assert_eq!(ips, ["38.46.222.81", "10.9.8.7", "1.1.1.1"]);
+        assert_eq!(shown.iter().map(|h| h.n).collect::<Vec<_>>(), [1, 2, 3]);
+        // A private hop inside the path stays (it is a real hop) but its name is not shown.
+        assert_eq!(shown[1].host, None);
+        assert_eq!(shown[2].host.as_deref(), Some("one.one.one.one"));
+    }
+
+    #[test]
+    fn a_path_with_no_private_lead_is_unchanged() {
+        let route = vec![
+            named(1, "192.0.2.1", "a"),
+            MtrHop {
+                n: 2,
+                ..MtrHop::default()
+            },
+            named(3, "1.1.1.1", "b"),
+        ];
+        assert_eq!(public_path(route.clone()), route);
+        assert!(public_path(vec![named(1, "192.168.1.1", "gw")]).is_empty());
+        let v6 = public_path(vec![
+            named(1, "fd00::1", "gw"),
+            named(2, "2606:4700:4700::1111", "x"),
+        ]);
+        assert_eq!(v6.len(), 1);
+        assert_eq!(v6[0].n, 1);
     }
 }

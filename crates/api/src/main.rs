@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.6 · Updated: 2026-12-09
+// Version: 0.2.7 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -60,6 +60,7 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
         geo: Arc::new(geo),
         dns: Arc::new(HickoryDns::new()?),
         rdap: Arc::new(ReqwestRdap::new(UPSTREAM_TIMEOUT)?),
+        whois43: Arc::new(api::whois43::TcpWhois43::new(UPSTREAM_TIMEOUT / 2)),
         oui: Arc::new(oui),
         origin_secret: c.origin_secret.clone(),
         tracer: Arc::new(MtrCommand::new(&c.mtr_bin)),

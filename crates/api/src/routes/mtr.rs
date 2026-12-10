@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -14,7 +14,7 @@ use crate::{ApiError, State};
 use axum::extract::{Path, Query, State as S};
 use axum::response::Response;
 use shared::api::{MtrHop, MtrReport};
-use shared::mtr::{hop_stats, parse_raw};
+use shared::mtr::{hop_stats, parse_raw, public_path};
 use shared::validate::{is_public, parse_domain, parse_ip_target};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};
@@ -102,9 +102,13 @@ fn locate(st: &State, mut hop: MtrHop) -> MtrHop {
 }
 
 fn report(st: &State, name: String, ip: IpAddr, cycles: u16, raw: &str) -> MtrReport {
-    let route: Vec<MtrHop> = parse_raw(raw, cycles, Some(ip))
+    let hops = parse_raw(raw, cycles, Some(ip))
         .iter()
-        .map(|h| locate(st, hop_stats(h)))
+        .map(hop_stats)
+        .collect();
+    let route: Vec<MtrHop> = public_path(hops)
+        .into_iter()
+        .map(|h| locate(st, h))
         .collect();
     let last = route.last();
     let ip_text = ip.to_string();

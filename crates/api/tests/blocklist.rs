@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -64,7 +64,7 @@ async fn blocklist_counts_only_lists_that_answered() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let v = json(&body);
     assert_eq!(v["ip"], "1.2.3.4");
-    assert_eq!(v["lists"].as_array().unwrap().len(), 10);
+    assert_eq!(v["lists"].as_array().unwrap().len(), 22);
     assert_eq!(v["lists"][0]["name"], "Spamhaus ZEN");
     assert_eq!(
         v["lists"][0]["state"], "no_answer",

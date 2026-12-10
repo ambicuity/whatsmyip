@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.17 · Updated: 2026-12-10
+// Version: 0.1.18 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -30,6 +30,7 @@ pub mod resolvers;
 mod routes;
 pub mod speed;
 pub mod status;
+pub mod whois43;
 
 use axum::Router;
 use std::sync::Arc;
@@ -47,6 +48,8 @@ pub struct State {
     pub geo: Arc<geo::GeoDb>,
     pub dns: Arc<dyn dns::DnsLookup>,
     pub rdap: Arc<dyn rdap::Rdap>,
+    /// WHOIS over port 43, for top-level domains with no RDAP service.
+    pub whois43: Arc<dyn whois43::Whois43>,
     pub oui: Arc<oui::OuiTable>,
     /// Longest wait for a resolver or registry before answering 503.
     pub upstream_timeout: Duration,
@@ -103,6 +106,7 @@ impl State {
             geo: Arc::new(geo::GeoDb::empty()),
             dns: Arc::new(dns::NoDns),
             rdap: Arc::new(rdap::NoRdap),
+            whois43: Arc::new(whois43::NoWhois43),
             oui: Arc::new(oui::OuiTable::empty()),
             upstream_timeout: UPSTREAM_TIMEOUT,
             origin_secret: None,

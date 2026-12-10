@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -379,7 +379,7 @@ async fn asn_card_from_profile() {
     let t = text(&el);
     for want in [
         "AS1221 · TELSTRA PTY LTD",
-        "IPv4: 1,842 prefixes  |  IPv6: 12 prefixes",
+        "IPv4: 1,842 blocks  |  IPv6: 12 blocks",
         "~14.8M IPv4 addresses",
         "GeoLite2 ASN",
     ] {
