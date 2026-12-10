@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.16 · Updated: 2026-12-10
+// Version: 0.1.17 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -21,6 +21,7 @@ pub mod geo;
 pub mod leak;
 pub mod mtr;
 pub mod oui;
+pub mod random;
 pub mod rate_limit;
 pub mod rdap;
 pub mod reach;

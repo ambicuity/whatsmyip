@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -14,10 +14,9 @@ pub mod wire;
 
 use hickory_resolver::proto::rr::Name;
 use std::collections::HashMap;
-use std::hash::{BuildHasher, Hasher};
+use std::hash::BuildHasher;
 use std::net::IpAddr;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// How long a run's results are kept.
@@ -51,7 +50,6 @@ struct Run {
 #[derive(Debug, Default)]
 pub struct LeakStore {
     runs: Mutex<HashMap<String, Run>>,
-    counter: AtomicU64,
     /// This process's secret keys for the client hash.
     keys: std::hash::RandomState,
 }
@@ -70,7 +68,7 @@ impl LeakStore {
             return Err(Refused::Yours);
         }
         let token = loop {
-            let t = self.fresh_token();
+            let t = Self::fresh_token().ok_or(Refused::Full)?;
             if !runs.contains_key(&t) {
                 break t;
             }
@@ -109,16 +107,9 @@ impl LeakStore {
         Some((run.queries, run.resolvers.clone()))
     }
 
-    /// 64 bits from SipHash under this process's random keys, over a counter and the time:
-    /// unpredictable to anyone outside, never repeated inside.
-    fn fresh_token(&self) -> String {
-        let mut h = std::hash::RandomState::new().build_hasher();
-        h.write_u64(self.counter.fetch_add(1, Ordering::Relaxed));
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        h.write_u128(nanos);
-        format!("{:016x}", h.finish())
+    /// 64 bits from the operating system's random source, as 16 lowercase hex digits.
+    fn fresh_token() -> Option<String> {
+        crate::random::text(16, b"0123456789abcdef").ok()
     }
 }
 

@@ -10,7 +10,7 @@
 use crate::db::{Db, DbError};
 use crate::geo::epoch_date;
 use std::collections::HashMap;
-use std::hash::{BuildHasher, Hasher, RandomState};
+use std::hash::{BuildHasher, RandomState};
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -70,23 +70,10 @@ impl From<DbError> for Refused {
     }
 }
 
-/// A fresh id of `shared::report::ID_LEN` letters and digits (about 60 bits from SipHash
-/// under this process's secret random keys).
-pub fn fresh_id() -> String {
-    let mut h = RandomState::new().build_hasher();
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    h.write_u128(nanos);
-    let (mut a, mut b) = (h.finish(), RandomState::new().build_hasher().finish());
-    (0..shared::report::ID_LEN)
-        .map(|i| {
-            let n = if i % 2 == 0 { &mut a } else { &mut b };
-            let c = ID_CHARS[(*n % ID_CHARS.len() as u64) as usize];
-            *n /= ID_CHARS.len() as u64;
-            char::from(c)
-        })
-        .collect()
+/// A fresh id of `shared::report::ID_LEN` letters and digits (about 60 bits from the
+/// operating system's random source).
+pub fn fresh_id() -> Result<String, getrandom::Error> {
+    crate::random::text(shared::report::ID_LEN, ID_CHARS)
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ` for seconds since 1970.
@@ -120,7 +107,9 @@ pub async fn store(db: &Arc<Db>, body: String, expires: i64, now: i64) -> Result
             return Ok(None);
         }
         for _ in 0..ID_TRIES {
-            let id = fresh_id();
+            let Ok(id) = fresh_id() else {
+                return Err(rusqlite::Error::QueryReturnedNoRows);
+            };
             let added = c.execute(
                 "INSERT OR IGNORE INTO reports(id, body, expires) VALUES (?1, ?2, ?3)",
                 rusqlite::params![id, body, expires],
@@ -166,8 +155,8 @@ mod tests {
 
     #[test]
     fn ids_are_valid_and_differ() {
-        let a = fresh_id();
-        let b = fresh_id();
+        let a = fresh_id().unwrap();
+        let b = fresh_id().unwrap();
         assert!(shared::report::parse_id(&a).is_some(), "{a}");
         assert_ne!(a, b);
     }
