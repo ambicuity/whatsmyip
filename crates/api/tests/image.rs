@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -133,4 +133,13 @@ fn tls_checker_trusts_the_bundle_the_runtime_image_installs() {
         "/etc/ssl/certs/ca-certificates.crt"
     );
     assert!(runtime_stage().contains("ca-certificates"));
+}
+
+#[test]
+fn compose_passes_the_optional_spamhaus_dqs_key() {
+    let compose = std::fs::read_to_string("../../compose.yml").unwrap_or_default();
+    assert!(
+        compose.contains("SPAMHAUS_DQS_KEY: ${SPAMHAUS_DQS_KEY:-}"),
+        "{compose}"
+    );
 }

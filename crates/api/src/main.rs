@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.11 · Updated: 2026-12-10
+// Version: 0.2.12 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -54,6 +54,13 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
         OuiTable::empty()
     });
     eprintln!("oui: {} vendor prefixes", oui.len());
+    // Whether a key is set, never the key.
+    let dqs = if c.spamhaus_dqs_key.is_some() {
+        "through DQS"
+    } else {
+        "public zone"
+    };
+    eprintln!("spamhaus: {dqs}");
     if c.origin_secret.is_none() {
         eprintln!("origin secret: not set; X-Client-IP is ignored (loopback-only run)");
     }
@@ -69,6 +76,7 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
         probe: Arc::new(api::resolvers::HickoryProbe),
         reach: Arc::new(api::reach::ReqwestReach),
         dnsbl: Arc::new(api::dnsbl::SystemDns::new()?),
+        dnsbl_dqs_key: c.spamhaus_dqs_key.clone(),
         tls: tls_probe(),
         ports: Arc::new(api::portcheck::TcpConnector),
         anon: Arc::new(api::anon::Anon::builtin()),

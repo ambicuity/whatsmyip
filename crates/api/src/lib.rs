@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.21 · Updated: 2026-12-10
+// Version: 0.1.22 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -85,6 +85,8 @@ pub struct State {
     pub dnsbl: Arc<dyn dns::DnsLookup>,
     /// Longest wait for one blocklist's answer.
     pub dnsbl_query_timeout: Duration,
+    /// Spamhaus DQS key; `None`: Spamhaus ZEN through its public zone.
+    pub dnsbl_dqs_key: Option<dnsbl::DqsKey>,
     /// Visitors with a blocklist check running (one each).
     pub blocklist_visitors: Arc<busy::Visitors>,
     /// The DNS leak zone and its runs; `None` when the listener is not configured.
@@ -146,6 +148,7 @@ impl State {
             censorship_visitors: Arc::new(busy::Visitors::default()),
             dnsbl: Arc::new(dns::NoDns),
             dnsbl_query_timeout: dnsbl::QUERY_TIMEOUT,
+            dnsbl_dqs_key: None,
             blocklist_visitors: Arc::new(busy::Visitors::default()),
             leak: None,
             db: None,

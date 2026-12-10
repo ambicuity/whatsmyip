@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.11 · Updated: 2026-12-10
+// Version: 0.1.12 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -236,9 +236,16 @@ pub struct ListResult {
     pub zone: String,
     /// `listed`, `clean` or `no_answer` (the list did not answer its test entry).
     pub state: String,
+    /// `listing` (counted) or `network` (lists whole providers or countries; never counted).
+    #[serde(default = "listing_tier")]
+    pub tier: String,
 }
 
-/// `GET /api/blocklist/{ip}`: only lists that answered are counted.
+fn listing_tier() -> String {
+    "listing".into()
+}
+
+/// `GET /api/blocklist/{ip}`: only `listing` lists that answered are counted.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct BlocklistReport {
     pub ip: String,
@@ -333,6 +340,20 @@ mod tests {
 
     fn keys(v: &serde_json::Value) -> Vec<String> {
         v.as_object().unwrap().keys().cloned().collect()
+    }
+
+    #[test]
+    fn list_result_carries_its_tier_and_old_rows_read_as_listings() {
+        let old: ListResult =
+            serde_json::from_str(r#"{"name":"SpamCop","zone":"bl.spamcop.net","state":"clean"}"#)
+                .unwrap();
+        assert_eq!(old.tier, "listing");
+        let v = serde_json::to_value(ListResult {
+            tier: "network".into(),
+            ..old
+        })
+        .unwrap();
+        assert_eq!(v["tier"], "network");
     }
 
     #[test]

@@ -1,18 +1,19 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! IP Blocklist Check: DNS blocklist lookups made by our server for the visitor's address.
 //! Runs only when this tool is opened or "Re-check" is pressed; lists that did not answer
-//! their test entry are left out of every count.
+//! their test entry are left out of every count. Network-wide lists (whole providers or
+//! countries) are shown under their own heading and never change the verdict.
 
 use crate::components::icon::Icon;
 use crate::net::get_json_cancellable;
 use crate::pages::values::NA;
 use crate::visitor::ResultsCtx;
 use leptos::prelude::*;
-use shared::api::BlocklistReport;
+use shared::api::{BlocklistReport, ListResult};
 use std::time::Duration;
 
 /// Longer than the server's own 10 s limit, so its message arrives first.
@@ -126,31 +127,58 @@ fn gauge(state: BlocklistState) -> (String, String) {
     })
 }
 
-/// Lists that answered, listed ones first.
+const NETWORK: &str = "network";
+
+/// "n lists answered of m asked.": counted lists only.
+fn answered_line(state: BlocklistState) -> Option<String> {
+    state.report.with(|r| {
+        r.as_ref().map(|r| {
+            let asked = r.lists.iter().filter(|l| l.tier != NETWORK).count();
+            format!("{} lists answered of {asked} asked.", r.answered)
+        })
+    })
+}
+
+/// Lists of one tier (`network` or not) that answered, listed ones first.
+fn answered(state: BlocklistState, network: bool) -> Vec<ListResult> {
+    let mut lists = state
+        .report
+        .with(|r| r.as_ref().map(|r| r.lists.clone()).unwrap_or_default());
+    lists.retain(|l| l.state != "no_answer" && (l.tier == NETWORK) == network);
+    lists.sort_by_key(|l| l.state != "listed");
+    lists
+}
+
+fn row(l: ListResult) -> impl IntoView {
+    let (icon, tag, color) = if l.state == "listed" {
+        ("i-ban", "[LISTED]", "var(--red)")
+    } else {
+        ("i-check", "[CLEAN]", "var(--green-text)")
+    };
+    view! {
+        <div class="sc-bl-row">
+            <span class="sc-bl-name"><Icon id=icon size=14 />{l.name}</span>
+            <span style:color=color>{tag}</span>
+        </div>
+    }
+}
+
 fn rows(state: BlocklistState) -> impl IntoView {
+    move || answered(state, false).into_iter().map(row).collect_view()
+}
+
+/// Network-wide lists, under their own heading; nothing when none answered.
+fn network_rows(state: BlocklistState) -> impl IntoView {
     move || {
-        let mut lists = state
-            .report
-            .with(|r| r.as_ref().map(|r| r.lists.clone()).unwrap_or_default());
-        lists.retain(|l| l.state != "no_answer");
-        lists.sort_by_key(|l| l.state != "listed");
-        lists
-            .into_iter()
-            .map(|l| {
-                let listed = l.state == "listed";
-                let (icon, tag, color) = if listed {
-                    ("i-ban", "[LISTED]", "var(--red)")
-                } else {
-                    ("i-check", "[CLEAN]", "var(--green-text)")
-                };
-                view! {
-                    <div class="sc-bl-row">
-                        <span class="sc-bl-name"><Icon id=icon size=14 />{l.name}</span>
-                        <span style:color=color>{tag}</span>
-                    </div>
-                }
-            })
-            .collect_view()
+        let lists = answered(state, true);
+        (!lists.is_empty()).then(|| {
+            view! {
+                <div class="sc-irows" data-part="blocklist-network">
+                    <span class="sc-k">"Network-wide lists (do not affect the result)"</span>
+                    <div class="sc-bl-grid">{lists.into_iter().map(row).collect_view()}</div>
+                </div>
+            }
+        })
     }
 }
 
@@ -194,7 +222,9 @@ pub fn card(
                     }}
                 </div>
             </div>
-            <div class="sc-bl-grid">{rows(state)}</div>
+            {move || answered_line(state).map(|t| view! { <span class="sc-note">{t}</span> })}
+            <div class="sc-bl-grid" data-part="blocklist-listings">{rows(state)}</div>
+            {network_rows(state)}
         </div>
     }
 }

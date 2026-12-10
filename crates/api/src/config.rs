@@ -1,10 +1,11 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-09
+// Version: 0.1.5 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Settings from the environment: `BIND_ADDR`, `GEOIP_DIR`, `OUI_PATH`, `ORIGIN_SECRET`, `MTR_BIN`,
-//! and the DNS leak listener's `LEAK_ZONE`, `LEAK_NS`, `LEAK_DNS_ADDR` (all three or none).
+//! the DNS leak listener's `LEAK_ZONE`, `LEAK_NS`, `LEAK_DNS_ADDR` (all three or none), and
+//! the optional `SPAMHAUS_DQS_KEY`.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -30,6 +31,10 @@ pub enum ConfigError {
     LeakName(&'static str),
     #[error("LEAK_DNS_ADDR must be an address and port such as 0.0.0.0:53")]
     LeakAddr,
+    #[error(
+        "SPAMHAUS_DQS_KEY must be 16 to 64 letters and digits (the key from the Spamhaus DQS account)"
+    )]
+    DqsKey,
 }
 
 /// Where the DNS leak listener answers, and for which zone.
@@ -52,6 +57,8 @@ pub struct Config {
     pub leak: Option<LeakConfig>,
     /// SQLite's directory; `None`: no status history and no share links.
     pub data_dir: Option<PathBuf>,
+    /// Spamhaus DQS; `None`: Spamhaus ZEN is asked through its public zone.
+    pub spamhaus_dqs_key: Option<crate::dnsbl::DqsKey>,
 }
 
 impl Config {
@@ -95,8 +102,24 @@ impl Config {
                 .map(|v| v.trim().to_string())
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from),
+            spamhaus_dqs_key: dqs_key(&var)?,
         })
     }
+}
+
+/// The optional Spamhaus DQS key; refused (without echoing it) unless letters and digits.
+fn dqs_key(
+    var: &impl Fn(&str) -> Option<String>,
+) -> Result<Option<crate::dnsbl::DqsKey>, ConfigError> {
+    let Some(raw) = var("SPAMHAUS_DQS_KEY")
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+    else {
+        return Ok(None);
+    };
+    crate::dnsbl::DqsKey::parse(&raw)
+        .map(Some)
+        .ok_or(ConfigError::DqsKey)
 }
 
 /// The leak listener's settings: all three, or none.
@@ -207,6 +230,31 @@ mod tests {
         assert_eq!(l.addr.port(), 5353);
         let err = from(&[("LEAK_ZONE", "leak.example.net")]).unwrap_err();
         assert!(err.to_string().contains("LEAK_NS"), "{err}");
+    }
+
+    #[test]
+    fn spamhaus_dqs_key_is_optional_and_checked() {
+        assert!(from(&[]).unwrap().spamhaus_dqs_key.is_none());
+        assert!(
+            from(&[("SPAMHAUS_DQS_KEY", " ")])
+                .unwrap()
+                .spamhaus_dqs_key
+                .is_none()
+        );
+        let key = "abcdefghij0123456789klmnop";
+        let c = from(&[("SPAMHAUS_DQS_KEY", &format!(" {key} "))]).unwrap();
+        assert_eq!(c.spamhaus_dqs_key.as_ref().unwrap().as_str(), key);
+        assert!(!format!("{c:?}").contains(key), "Debug never shows the key");
+        for bad in [
+            "abc.def.ghij0123456789",
+            "short",
+            "key with spaces 0123456789",
+            &"a".repeat(65),
+        ] {
+            let err = from(&[("SPAMHAUS_DQS_KEY", bad)]).unwrap_err();
+            assert!(err.to_string().contains("SPAMHAUS_DQS_KEY"), "{err}");
+            assert!(!err.to_string().contains(bad), "the value is never echoed");
+        }
     }
 
     #[test]

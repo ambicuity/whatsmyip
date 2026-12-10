@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.10 · Updated: 2026-12-10
+// Version: 0.1.11 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -590,11 +590,12 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
     },
     ToolDoc {
         name: "IP Blocklist Check",
-        summary: "Checks your IP against ten public DNS blocklists such as Spamhaus, SpamCop and Barracuda.",
+        summary: "Checks your IP against 26 public DNS blocklists such as Spamhaus, SpamCop and Barracuda.",
         how: &[
             "Our server queries each list through its own resolver.",
             "A list counts only if it reports its test entry (127.0.0.2); lists that refuse or time out are left out.",
             "Summarises listed versus the lists that answered.",
+            "Four network-wide lists, which list whole provider networks at once, are shown apart and never change the result.",
         ],
         endpoint: "blocklist/{ip}",
         fields: &[
@@ -602,6 +603,11 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
             ("answered", "number", "Lists that answered"),
             ("lists", "array", "Per-list result"),
             ("state", "string", "listed, clean or no_answer"),
+            (
+                "tier",
+                "string",
+                "listing (counted) or network (never counted)",
+            ),
         ],
         tips: &[
             "Shared VPN IPs are often listed, and not necessarily your fault.",
@@ -726,4 +732,23 @@ pub fn cli_line(doc: &ToolDoc) -> String {
         ""
     };
     format!("curl {post}whatsmyip.riteshrana.engineer/api/{path}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find;
+    use shared::dnsbl::{LISTS, Tier};
+
+    #[test]
+    fn blocklist_docs_count_the_lists_that_are_asked() {
+        let counted = LISTS.iter().filter(|l| l.tier == Tier::Listing).count();
+        let doc = find("IP Blocklist Check").unwrap();
+        assert!(
+            doc.summary
+                .contains(&format!(" {counted} public DNS blocklists")),
+            "{}",
+            doc.summary
+        );
+        assert!(doc.fields.iter().any(|f| f.0 == "tier"));
+    }
 }

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -17,7 +17,8 @@ use std::time::Duration;
 use tokio::sync::Notify;
 
 /// Spamhaus refuses us (127.255.255.254 on its test entry), SpamCop has the visitor clean,
-/// Barracuda lists them, every other list does not answer.
+/// Barracuda lists them, UCEPROTECT L2 (network-wide) lists them, Spamhaus through DQS has
+/// them clean, every other list does not answer.
 #[derive(Default)]
 struct FakeLists {
     seen: Mutex<Vec<String>>,
@@ -41,6 +42,9 @@ impl DnsLookup for FakeLists {
             let zone = name.splitn(5, '.').nth(4).unwrap_or_default();
             match (zone, test) {
                 ("zen.spamhaus.org", _) => Ok(vec!["127.255.255.254".into()]),
+                (z, true) if z.ends_with(".zen.dq.spamhaus.net") => Ok(vec!["127.0.0.2".into()]),
+                (z, false) if z.ends_with(".zen.dq.spamhaus.net") => Err(DnsError::NxDomain),
+                ("dnsbl-2.uceprotect.net", _) => Ok(vec!["127.0.0.2".into()]),
                 ("bl.spamcop.net", true) => Ok(vec!["127.0.0.2".into()]),
                 ("bl.spamcop.net", false) => Err(DnsError::NxDomain),
                 ("b.barracudacentral.org", _) => Ok(vec!["127.0.0.2".into()]),
@@ -64,7 +68,7 @@ async fn blocklist_counts_only_lists_that_answered() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let v = json(&body);
     assert_eq!(v["ip"], "1.2.3.4");
-    assert_eq!(v["lists"].as_array().unwrap().len(), 22);
+    assert_eq!(v["lists"].as_array().unwrap().len(), 30);
     assert_eq!(v["lists"][0]["name"], "Spamhaus ZEN");
     assert_eq!(
         v["lists"][0]["state"], "no_answer",
@@ -186,4 +190,95 @@ async fn blocklist_busy_when_every_check_slot_is_taken() {
     assert_eq!(json(&body)["error"]["code"], "busy");
     assert_eq!(headers.get("retry-after").unwrap(), "15");
     assert!(lists.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn network_wide_listing_never_changes_the_count() {
+    let lists = Arc::new(FakeLists::default());
+    let (status, _, body) = get(with(lists), "/api/blocklist/1.2.3.4", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v = json(&body);
+    let rows = v["lists"].as_array().unwrap();
+    let l2 = rows
+        .iter()
+        .find(|l| l["zone"] == "dnsbl-2.uceprotect.net")
+        .unwrap();
+    assert_eq!(l2["state"], "listed");
+    assert_eq!(l2["tier"], "network");
+    assert_eq!(v["listed"], 1, "only Barracuda counts: {body}");
+    assert_eq!(v["answered"], 2, "{body}");
+}
+
+#[tokio::test]
+async fn report_lists_listings_then_network_wide_lists() {
+    let lists = Arc::new(FakeLists::default());
+    let (_, _, body) = get(with(lists), "/api/blocklist/1.2.3.4", &[]).await;
+    let v = json(&body);
+    let tiers: Vec<String> = v["lists"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["tier"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(tiers.iter().filter(|t| *t == "listing").count(), 26);
+    assert_eq!(tiers.iter().filter(|t| *t == "network").count(), 4);
+    let first_network = tiers.iter().position(|t| t == "network").unwrap();
+    assert!(tiers[first_network..].iter().all(|t| t == "network"));
+}
+
+const KEY: &str = "abcdefghij0123456789klmnop";
+
+#[tokio::test]
+async fn spamhaus_goes_through_dqs_when_a_key_is_set() {
+    let lists = Arc::new(FakeLists::default());
+    let st = State {
+        dnsbl_dqs_key: api::dnsbl::DqsKey::parse(KEY),
+        ..with(lists.clone())
+    };
+    let (status, headers, body) = get(st, "/api/blocklist/1.2.3.4", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let seen = lists.seen.lock().unwrap().clone();
+    assert!(
+        seen.contains(&format!("4.3.2.1.{KEY}.zen.dq.spamhaus.net")),
+        "{seen:?}"
+    );
+    assert!(seen.contains(&format!("2.0.0.127.{KEY}.zen.dq.spamhaus.net")));
+    assert!(
+        !seen.iter().any(|n| n.ends_with(".zen.spamhaus.org")),
+        "{seen:?}"
+    );
+    let v = json(&body);
+    assert_eq!(v["lists"][0]["name"], "Spamhaus ZEN");
+    assert_eq!(v["lists"][0]["zone"], "zen.spamhaus.org");
+    assert_eq!(v["lists"][0]["state"], "clean");
+    assert!(!body.contains(KEY), "the key is never in a response");
+    assert!(
+        headers
+            .iter()
+            .all(|(_, h)| !h.to_str().unwrap_or("").contains(KEY)),
+        "nor in a header"
+    );
+    let (_, _, text) = get(
+        State {
+            dnsbl_dqs_key: api::dnsbl::DqsKey::parse(KEY),
+            ..with(Arc::new(FakeLists::default()))
+        },
+        "/api/blocklist/1.2.3.4?format=text",
+        &[],
+    )
+    .await;
+    assert!(!text.contains(KEY), "{text}");
+}
+
+#[tokio::test]
+async fn spamhaus_uses_the_public_zone_without_a_key() {
+    let lists = Arc::new(FakeLists::default());
+    let (status, _, body) = get(with(lists.clone()), "/api/blocklist/1.2.3.4", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let seen = lists.seen.lock().unwrap().clone();
+    assert!(seen.contains(&"4.3.2.1.zen.spamhaus.org".to_string()));
+    assert!(
+        !seen.iter().any(|n| n.contains("dq.spamhaus.net")),
+        "{seen:?}"
+    );
 }
