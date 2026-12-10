@@ -1,10 +1,11 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.5 · Updated: 2026-12-09
+# Version: 0.1.6 · Updated: 2026-12-10
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Builds only the API server. The website ships separately as static files.
-FROM rust:1.100.1-slim AS build
+# Same Debian release as the runtime stage: a newer build glibc stops the binary starting.
+FROM rust:1.100.1-slim-bookworm AS build
 # aws-lc-sys (rustls crypto) needs cmake and a C compiler.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends cmake gcc g++ make \
