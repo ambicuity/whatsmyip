@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.6 · Updated: 2026-12-10
+// Version: 0.1.7 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -222,7 +222,7 @@ pub const PRIVACY_SECTIONS: [(&str, &str); 7] = [
     ),
     (
         "Third parties",
-        "The site is served by GitHub Pages through Cloudflare. Some tools contact outside services only when you run them: the WebRTC test uses Cloudflare STUN, the latency test uses AWS regional endpoints, the IP Blocklist Check has our server query DNS blocklist operators for your address, Whois queries RDAP and WHOIS servers, DNS Resolution has our server query public resolvers, and Censorship Check looks the domain up from your browser through Cloudflare (cloudflare-dns.com) and Google (dns.google) and from our server through public resolvers, then opens the website you check from both.",
+        "The site is served by GitHub Pages through Cloudflare. Some tools contact outside services only when you run them: the WebRTC, Connectivity and Rule / Routing tests use Cloudflare STUN, the Ad & Tracker Blocking test has your browser send one request without cookies to each ad and tracker host it lists, the latency test uses AWS regional endpoints, the IP Blocklist Check has our server query DNS blocklist operators for your address, Whois queries RDAP and WHOIS servers, DNS Resolution has our server query public resolvers, and Censorship Check looks the domain up from your browser through Cloudflare (cloudflare-dns.com) and Google (dns.google) and from our server through public resolvers, then opens the website you check from both.",
     ),
     (
         "Your browser",
@@ -366,3 +366,40 @@ pub const CLI_FLAGS: [(&str, &str, &str); 5] = [
         "Disable ANSI colours in text output",
     ),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::PRIVACY_SECTIONS;
+
+    fn section(heading: &str) -> &'static str {
+        PRIVACY_SECTIONS
+            .iter()
+            .find(|(h, _)| *h == heading)
+            .map(|(_, body)| *body)
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn third_parties_names_every_tool_that_contacts_an_outside_service() {
+        let text = section("Third parties");
+        for tool in [
+            "WebRTC",
+            "Connectivity",
+            "Rule / Routing",
+            "Ad & Tracker Blocking",
+            "latency",
+            "IP Blocklist Check",
+            "Whois",
+            "DNS Resolution",
+            "Censorship Check",
+        ] {
+            assert!(text.contains(tool), "{tool} missing: {text}");
+        }
+    }
+
+    #[test]
+    fn third_parties_says_the_tracker_test_sends_requests_to_tracker_hosts() {
+        let text = section("Third parties");
+        assert!(text.contains("ad and tracker host"), "{text}");
+    }
+}

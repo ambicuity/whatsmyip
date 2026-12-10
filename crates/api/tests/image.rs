@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -76,4 +76,15 @@ fn image_and_compose_give_the_database_a_writable_volume() {
     let compose = std::fs::read_to_string("../../compose.yml").unwrap_or_default();
     assert!(compose.contains("- db:/data/db"), "{compose}");
     assert!(compose.contains("\n  db:"), "{compose}");
+}
+
+#[test]
+fn build_and_runtime_stages_use_the_same_debian_release() {
+    // A binary linked against a newer glibc than the runtime's fails to start
+    // ("GLIBC_2.38 not found"): the unpinned rust:*-slim tag moved to Debian 13.
+    let file = std::fs::read_to_string("../../Dockerfile").unwrap_or_default();
+    let froms: Vec<&str> = file.lines().filter(|l| l.starts_with("FROM ")).collect();
+    assert_eq!(froms.len(), 2, "{froms:?}");
+    assert!(froms[0].contains("-slim-bookworm "), "{}", froms[0]);
+    assert!(froms[1].contains("debian:12-slim"), "{}", froms[1]);
 }
