@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -50,6 +50,8 @@ pub async fn create(
             "ttl_s must be 15 min, 1 hour, 1 day, 7 days or 30 days".into(),
         ));
     }
+    shared::report::check_shareable(&req.report)
+        .map_err(|why| ApiError::InvalidInput(why.into()))?;
     if !st.report_quota.take(caller, Instant::now()) {
         return Err(ApiError::CheckRunning);
     }

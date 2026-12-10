@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -68,4 +68,12 @@ async fn errors_follow_the_negotiated_format() {
         body,
         "error:\n  code: \"not_found\"\n  message: \"No such endpoint\"\n"
     );
+}
+
+#[tokio::test]
+async fn every_response_forbids_content_sniffing() {
+    for path in ["/api/health", "/api/nope", "/api/ip?format=text"] {
+        let (_, headers, _) = get(state(), path, &[]).await;
+        assert_eq!(headers["x-content-type-options"], "nosniff", "{path}");
+    }
 }

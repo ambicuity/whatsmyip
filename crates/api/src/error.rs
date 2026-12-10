@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-09
+// Version: 0.1.6 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -35,6 +35,9 @@ pub enum ApiError {
     /// The visitor already has a check of this kind running.
     #[error("A check from your address is already running. Wait for it to finish.")]
     CheckRunning,
+    /// All visitors together used this minute's speed-test bytes.
+    #[error("The server is serving too many speed tests. Try again in {retry_after} seconds.")]
+    SpeedBusy { retry_after: u64 },
     /// Every check slot is taken.
     #[error("The server is running too many checks. Try again in {BUSY_RETRY_S} seconds.")]
     ChecksBusy,
@@ -50,7 +53,7 @@ impl ApiError {
             Self::TooLarge(_) => "too_large",
             Self::RateLimited { .. } | Self::TraceRunning | Self::CheckRunning => "rate_limited",
             Self::Upstream(_) => "upstream_unavailable",
-            Self::Busy | Self::ChecksBusy => "busy",
+            Self::Busy | Self::ChecksBusy | Self::SpeedBusy { .. } => "busy",
             Self::Timeout(_) => "timeout",
             Self::Internal => "internal",
         }
@@ -64,7 +67,9 @@ impl ApiError {
             Self::RateLimited { .. } | Self::TraceRunning | Self::CheckRunning => {
                 StatusCode::TOO_MANY_REQUESTS
             }
-            Self::Upstream(_) | Self::Busy | Self::ChecksBusy => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Upstream(_) | Self::Busy | Self::ChecksBusy | Self::SpeedBusy { .. } => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             Self::Timeout(_) => StatusCode::GATEWAY_TIMEOUT,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -82,7 +87,9 @@ impl IntoResponse for ApiError {
         let mut res = (self.status(), axum::Json(body.clone())).into_response();
         res.extensions_mut().insert(crate::format::ErrorBody(body));
         let retry = match self {
-            Self::RateLimited { retry_after } => Some(retry_after),
+            Self::RateLimited { retry_after } | Self::SpeedBusy { retry_after } => {
+                Some(retry_after)
+            }
             Self::Busy | Self::TraceRunning | Self::CheckRunning | Self::ChecksBusy => {
                 Some(BUSY_RETRY_S)
             }

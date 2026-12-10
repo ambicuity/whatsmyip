@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.15 · Updated: 2026-12-09
+// Version: 0.1.17 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -21,6 +21,7 @@ pub mod geo;
 pub mod leak;
 pub mod mtr;
 pub mod oui;
+pub mod random;
 pub mod rate_limit;
 pub mod rdap;
 pub mod reach;
@@ -133,7 +134,16 @@ impl State {
     }
 }
 
-/// The whole API: routes, CORS `*`, and the uniform 404.
+/// Browsers must take every answer as the type it declares (text, CSV, a shared report).
+async fn no_sniff(mut res: axum::response::Response) -> axum::response::Response {
+    res.headers_mut().insert(
+        axum::http::header::X_CONTENT_TYPE_OPTIONS,
+        axum::http::HeaderValue::from_static("nosniff"),
+    );
+    res
+}
+
+/// The whole API: routes, CORS `*`, `nosniff`, and the uniform 404.
 pub fn app(state: State) -> Router {
     routes::router()
         .fallback(|| async { ApiError::NotFound("No such endpoint".into()) })
@@ -147,5 +157,6 @@ pub fn app(state: State) -> Router {
         ))
         .layer(axum::middleware::from_fn(format::format_errors))
         .layer(CorsLayer::permissive())
+        .layer(axum::middleware::map_response(no_sniff))
         .with_state(state)
 }

@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.8 · **Updated:** 2026-12-09\
+**Version:** 0.1.9 · **Updated:** 2026-12-10\
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -39,7 +39,8 @@ curl 'https://whatsmyip.riteshrana.engineer/api/mtr/example.com?packets=10'     
 curl -X POST https://whatsmyip.riteshrana.engineer/api/leak     # DNS leak run: a token and 12 random names on our DNS zone
 curl https://whatsmyip.riteshrana.engineer/api/leak/TOKEN       # after looking those names up: the resolvers that asked our DNS server
 curl https://whatsmyip.riteshrana.engineer/api/status            # hours the API ran in the last 30 days, request rate, memory
-curl -X POST --data '{"ttl_s":3600,"report":{"note":"hi"}}' https://whatsmyip.riteshrana.engineer/api/report   # store a report: {"id", "expires"}
+curl -X POST --data '{"ttl_s":3600,"report":{"tool":"whatsmyip.riteshrana.engineer","results":{"IP Infos":{"ipv4":"203.0.113.xxx"}}}}' \
+  https://whatsmyip.riteshrana.engineer/api/report   # store a report shaped like the site's: {"id", "expires"}
 curl https://whatsmyip.riteshrana.engineer/r/ID                  # a shared report as JSON (browsers open it on the site)
 ```
 

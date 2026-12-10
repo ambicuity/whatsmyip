@@ -1,14 +1,17 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The visitor's address. `X-Client-IP` is trusted only with the Worker's secret;
-//! otherwise the first `X-Forwarded-For` value (set by Caddy), otherwise the socket peer.
+//! otherwise the first `X-Forwarded-For` value when the peer is a private address (Caddy,
+//! through Docker's gateway), otherwise the socket peer. A public peer reached the API
+//! directly, so its `X-Forwarded-For` is its own claim and is ignored.
 
 use crate::ApiError;
 use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::{HeaderMap, request::Parts};
+use shared::validate::is_public;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 /// The resolved client address, put in request extensions by the rate-limit middleware.
@@ -38,8 +41,12 @@ pub fn resolve(headers: &HeaderMap, peer: Option<SocketAddr>, secret: Option<&st
         _ => false,
     };
     let from_worker = trusted.then(|| header_ip(headers, "x-client-ip")).flatten();
+    let via_proxy = peer.is_none_or(|p| !is_public(p.ip()));
+    let forwarded = via_proxy
+        .then(|| header_ip(headers, "x-forwarded-for"))
+        .flatten();
     let ip = from_worker
-        .or_else(|| header_ip(headers, "x-forwarded-for"))
+        .or(forwarded)
         .or(peer.map(|p| p.ip()))
         .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
     match ip {

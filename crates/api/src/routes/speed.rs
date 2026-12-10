@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,7 +7,7 @@
 //! counts it and throws it away. Both charge the client's speed budget first.
 
 use crate::client_ip::ClientIp;
-use crate::speed::{SPEED_MAX_REQUEST, block};
+use crate::speed::{Refusal, SPEED_MAX_REQUEST, block};
 use crate::{ApiError, State};
 use axum::Extension;
 use axum::Json;
@@ -22,7 +22,10 @@ use std::time::Instant;
 fn charge(st: &State, ip: ClientIp, bytes: u64) -> Result<(), ApiError> {
     st.speed
         .charge(ip.0, bytes, Instant::now())
-        .map_err(|retry_after| ApiError::RateLimited { retry_after })
+        .map_err(|refused| match refused {
+            Refusal::Client(retry_after) => ApiError::RateLimited { retry_after },
+            Refusal::Server(retry_after) => ApiError::SpeedBusy { retry_after },
+        })
 }
 
 /// A whole number of bytes from 0 to the cap.

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -70,7 +70,13 @@ impl MtrCommand {
     }
 
     async fn run(&self, ip: IpAddr, cycles: u16) -> Result<String, TraceError> {
-        let mut child = Command::new(&self.bin)
+        // Only PATH (to find `mtr`): the child never sees ORIGIN_SECRET or other settings.
+        let mut cmd = Command::new(&self.bin);
+        cmd.env_clear();
+        if let Some(path) = std::env::var_os("PATH") {
+            cmd.env("PATH", path);
+        }
+        let mut child = cmd
             .args(Self::args(ip, cycles))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
