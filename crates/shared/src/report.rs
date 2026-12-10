@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -124,6 +124,60 @@ pub fn build(sections: Vec<(String, Value)>, mask: bool, expire: &str, generated
         results: Results(results),
     };
     serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_string())
+}
+
+/// Deepest nesting of arrays and objects inside one report section.
+pub const MAX_DEPTH: usize = 8;
+/// Longest string a shared report may hold (a user agent fits; a page of text does not).
+pub const MAX_TEXT: usize = 1024;
+/// Longest `generated` or `expires_after` value.
+const MAX_STAMP: usize = 40;
+
+/// Ok only for a report shaped like `build`'s: this tool, known sections, bounded
+/// nesting and text. Keeps share links from hosting arbitrary content on our domain.
+pub fn check_shareable(v: &Value) -> Result<(), &'static str> {
+    let top = v.as_object().ok_or("The report must be a JSON object")?;
+    let allowed = ["generated", "tool", "expires_after", "results"];
+    if top.keys().any(|k| !allowed.contains(&k.as_str())) {
+        return Err("The report has a field the site never sends");
+    }
+    if top.get("tool").and_then(Value::as_str) != Some(TOOL) {
+        return Err("The report is not from this site");
+    }
+    for stamp in ["generated", "expires_after"] {
+        match top.get(stamp) {
+            None => {}
+            Some(Value::String(t)) if t.chars().count() <= MAX_STAMP => {}
+            Some(_) => return Err("The report's dates are not valid"),
+        }
+    }
+    let results = top
+        .get("results")
+        .and_then(Value::as_object)
+        .filter(|r| !r.is_empty())
+        .ok_or("The report has no results")?;
+    if results.keys().any(|k| !SECTIONS.contains(&k.as_str())) {
+        return Err("The report has a section the site does not make");
+    }
+    if !results.values().all(|r| bounded(r, MAX_DEPTH)) {
+        return Err("The report nests too deep or holds too much text");
+    }
+    Ok(())
+}
+
+/// True when `v` nests at most `levels` arrays/objects and every string is short.
+fn bounded(v: &Value, levels: usize) -> bool {
+    match v {
+        Value::String(t) => t.chars().count() <= MAX_TEXT,
+        Value::Array(items) => levels > 0 && items.iter().all(|i| bounded(i, levels - 1)),
+        Value::Object(map) => {
+            levels > 0
+                && map
+                    .iter()
+                    .all(|(k, i)| k.chars().count() <= MAX_TEXT && bounded(i, levels - 1))
+        }
+        _ => true,
+    }
 }
 
 /// Share-link lifetimes: the report panel's options, in seconds (30 days at most).
@@ -257,5 +311,66 @@ mod tests {
             "x",
         );
         assert!(plain.contains("81.2.69.142"));
+    }
+
+    fn shareable() -> Value {
+        serde_json::from_str(&build(
+            vec![
+                (
+                    "IP Infos".into(),
+                    json!({"ipv4": "81.2.69.142", "hops": [{"n": 1}]}),
+                ),
+                ("Speed Test".into(), json!({"down_mbps": 512.4})),
+            ],
+            true,
+            "1 hour",
+            "2026-12-10T10:14Z",
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn built_report_is_shareable() {
+        assert_eq!(check_shareable(&shareable()), Ok(()));
+    }
+
+    #[test]
+    fn other_json_is_not_shareable() {
+        let with = |f: &dyn Fn(&mut Value)| {
+            let mut v = shareable();
+            f(&mut v);
+            v
+        };
+        let cases = [
+            ("not an object", json!("hi")),
+            ("other tool", with(&|v| v["tool"] = json!("evil.example"))),
+            ("extra key", with(&|v| v["note"] = json!("click here"))),
+            ("no results", with(&|v| v["results"] = json!({}))),
+            (
+                "unknown section",
+                with(&|v| v["results"]["Free Prize"] = json!({})),
+            ),
+            (
+                "long text",
+                with(&|v| v["results"]["IP Infos"]["isp"] = json!("x".repeat(MAX_TEXT + 1))),
+            ),
+            (
+                "long generated",
+                with(&|v| v["generated"] = json!("x".repeat(41))),
+            ),
+            (
+                "too deep",
+                with(&|v| {
+                    let mut deep = json!(1);
+                    for _ in 0..=MAX_DEPTH {
+                        deep = json!([deep]);
+                    }
+                    v["results"]["Speed Test"] = deep;
+                }),
+            ),
+        ];
+        for (why, v) in cases {
+            assert!(check_shareable(&v).is_err(), "{why}");
+        }
     }
 }

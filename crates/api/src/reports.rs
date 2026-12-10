@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -21,6 +21,8 @@ pub const MAX_BODY: usize = 64 * 1024;
 pub const PER_CLIENT_PER_HOUR: usize = 10;
 /// Live reports at most; new ones are refused (503 busy) beyond this.
 pub const MAX_LIVE: i64 = 20_000;
+/// Total bytes of live reports kept at once (about 4,000 full-size reports).
+pub const MAX_LIVE_BYTES: i64 = 256 * 1024 * 1024;
 const HOUR: Duration = Duration::from_secs(3600);
 /// Clients tracked by the quota; past this the oldest hour's entries are dropped.
 const CLIENTS_TRACKED: usize = 100_000;
@@ -99,12 +101,22 @@ pub fn rfc3339(secs: u64) -> String {
     )
 }
 
+/// Room for one more report of `adding` bytes beside `live` reports totalling `bytes`.
+fn has_room(live: i64, bytes: i64, adding: usize) -> bool {
+    let adding = i64::try_from(adding).unwrap_or(i64::MAX);
+    live < MAX_LIVE && bytes.saturating_add(adding) <= MAX_LIVE_BYTES
+}
+
 /// Deletes expired reports, refuses when full, stores `body` under a new id.
 pub async fn store(db: &Arc<Db>, body: String, expires: i64, now: i64) -> Result<String, Refused> {
     db.call(move |c| {
         c.execute("DELETE FROM reports WHERE expires <= ?1", [now])?;
-        let live: i64 = c.query_row("SELECT COUNT(*) FROM reports", [], |r| r.get(0))?;
-        if live >= MAX_LIVE {
+        let (live, bytes): (i64, i64) = c.query_row(
+            "SELECT COUNT(*), COALESCE(SUM(LENGTH(CAST(body AS BLOB))), 0) FROM reports",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if !has_room(live, bytes, body.len()) {
             return Ok(None);
         }
         for _ in 0..ID_TRIES {
@@ -143,6 +155,14 @@ pub async fn purge(db: &Arc<Db>, now: i64) -> Result<(), DbError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn store_has_room_until_the_count_or_byte_budget_is_spent() {
+        assert!(has_room(0, 0, MAX_BODY));
+        assert!(!has_room(MAX_LIVE, 0, 1), "count cap");
+        assert!(has_room(1, MAX_LIVE_BYTES - 10, 10));
+        assert!(!has_room(1, MAX_LIVE_BYTES - 10, 11), "byte cap");
+    }
 
     #[test]
     fn ids_are_valid_and_differ() {

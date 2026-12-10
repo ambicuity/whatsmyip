@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -41,7 +41,7 @@ async fn create(st: State, body: String, from: &str) -> (StatusCode, serde_json:
 
 fn body(ttl: u32) -> String {
     format!(
-        r#"{{"ttl_s":{ttl},"report":{{"tool":"whatsmyip","results":{{"IP Infos":{{"ip":"203.0.113.xxx"}}}}}}}}"#
+        r#"{{"ttl_s":{ttl},"report":{{"tool":"whatsmyip.riteshrana.engineer","results":{{"IP Infos":{{"ip":"203.0.113.xxx"}}}}}}}}"#
     )
 }
 
@@ -58,7 +58,7 @@ async fn a_report_round_trips_and_r_serves_json_to_curl() {
     assert_eq!(json(&text)["results"]["IP Infos"]["ip"], "203.0.113.xxx");
     let (status, _, text) = get(st, &format!("/r/{id}"), &[("user-agent", "curl/8.5.0")]).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(json(&text)["tool"], "whatsmyip");
+    assert_eq!(json(&text)["tool"], shared::report::TOOL);
 }
 
 #[tokio::test]
@@ -88,6 +88,14 @@ async fn refusals() {
         create(st.clone(), big, PEER).await.0,
         StatusCode::PAYLOAD_TOO_LARGE
     );
+    for other in [
+        r#"{"ttl_s":900,"report":{"note":"click here"}}"#,
+        r#"{"ttl_s":900,"report":{"tool":"whatsmyip.riteshrana.engineer","results":{"Prize":{}}}}"#,
+    ] {
+        let (status, v) = create(st.clone(), other.into(), PEER).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{other}");
+        assert_eq!(v["error"]["code"], "invalid_input");
+    }
     let (status, _, _) = get(st.clone(), "/api/report/aZ09bY18cX", &[]).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _, _) = get(st, "/api/report/bad", &[]).await;
