@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.12 · Updated: 2026-12-10
+// Version: 0.1.13 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -191,7 +191,11 @@ pub const DBIP_CREDIT: (&str, &str) = ("IP Geolocation by DB-IP", "https://db-ip
 
 pub const ACK_NOTE: &str = "This product includes GeoLite2 data created by MaxMind, available from maxmind.com. Globe topology derived from Natural Earth public-domain datasets.";
 
-/// `(version, date, title, [(tag, text)])`. Only real releases.
+/// The date of an entry that is built but not yet deployed; it never carries "LATEST".
+pub const UNRELEASED: &str = "Unreleased";
+
+/// `(version, date, title, [(tag, text)])`, newest first. Real releases only, plus at most
+/// one entry dated `UNRELEASED` at the top.
 pub type Release = (
     &'static str,
     &'static str,
@@ -199,15 +203,52 @@ pub type Release = (
     &'static [(&'static str, &'static str)],
 );
 
-pub const RELEASES: [Release; 1] = [(
-    "0.1.0",
-    "Dec 8, 2026",
-    "Project start",
-    &[(
-        "NEW",
-        "Site shell: header, tool sidebar, search, keyboard shortcuts, settings and documentation.",
-    )],
-)];
+pub const RELEASES: [Release; 2] = [
+    (
+        "Next",
+        UNRELEASED,
+        "More tools and wider checks",
+        &[
+            (
+                "NEW",
+                "Ping Test: loss and round-trip times from our server to a host (IPv4).",
+            ),
+            (
+                "NEW",
+                "SSL / TLS Checker: protocol, cipher and the certificate chain of a host's TLS port.",
+            ),
+            (
+                "NEW",
+                "Port Check: which ports on your own public address accept a connection from our server.",
+            ),
+            (
+                "NEW",
+                "Email Header Analyzer: the path, delays and SPF, DKIM and DMARC results of a message, read in your browser.",
+            ),
+            (
+                "IMPROVED",
+                "A city from DB-IP City Lite where GeoLite2 has none and both agree on the country, marked (approximate).",
+            ),
+            (
+                "IMPROVED",
+                "Network type on Your IP Info: Tor exit (from the Tor Project's list), hosting or VPN network, or an ordinary ISP.",
+            ),
+            (
+                "IMPROVED",
+                "IP Blocklist Check asks 26 lists, and shows four network-wide lists apart without counting them.",
+            ),
+        ],
+    ),
+    (
+        "0.1.0",
+        "Dec 8, 2026",
+        "Project start",
+        &[(
+            "NEW",
+            "Site shell: header, tool sidebar, search, keyboard shortcuts, settings and documentation.",
+        )],
+    ),
+];
 
 /// `(icon, title, text, colour)`.
 pub const PRIVACY_TLDR: [(&str, &str, &str, &str); 4] = [

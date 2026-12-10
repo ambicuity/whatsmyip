@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.11 · Updated: 2026-12-10
+// Version: 0.1.12 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -562,6 +562,26 @@ async fn docs_text(page: &str) -> String {
     let text = text_of(&root, "main");
     root.remove();
     text
+}
+
+#[wasm_bindgen_test]
+async fn changelog_lists_the_next_release_as_unreleased() {
+    let text = docs_text("Changelog").await;
+    assert!(text.contains("NextUnreleased"), "{text}");
+    for tool in [
+        "Ping Test",
+        "SSL / TLS Checker",
+        "Port Check",
+        "Email Header Analyzer",
+    ] {
+        assert!(text.contains(tool), "{tool}: {text}");
+    }
+    assert_eq!(text.matches("LATEST").count(), 1, "{text}");
+    let latest = text.find("LATEST").unwrap();
+    assert!(
+        latest > text.find("Project start").unwrap(),
+        "LATEST stays on the newest real release: {text}"
+    );
 }
 
 #[wasm_bindgen_test]

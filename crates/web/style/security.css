@@ -1,5 +1,5 @@
 /* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-   Version: 0.1.2 · Updated: 2026-12-09
+   Version: 0.1.3 · Updated: 2026-12-10
    Copyright © 2026 Ritesh Rana. All rights reserved.
    SPDX-License-Identifier: AGPL-3.0-or-later */
 
@@ -15,7 +15,7 @@
 .sc-v6{font:400 14px 'JetBrains Mono',monospace;color:var(--text-2);filter:var(--ip-filter,none);width:max-content;max-width:100%;overflow-wrap:anywhere}
 .sc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;padding:10px 16px;border-radius:8px;border:1px solid var(--border-soft);background:var(--bar);font-size:14.5px;color:var(--text-2)}
 .sc-bar-item{display:flex;align-items:center;gap:6px}
-.sc-bar-v{color:var(--text);font-weight:500;white-space:nowrap}
+.sc-bar-v{color:var(--text);font-weight:500;overflow-wrap:anywhere}
 .sc-top{display:grid;grid-template-columns:minmax(0,2fr) minmax(320px,1fr);gap:16px}
 .sc-side{display:flex;flex-direction:column;gap:12px;min-width:0}
 .sc-bottom{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
@@ -78,12 +78,15 @@ button.sc-tog{cursor:pointer}
 .sc-recheck.live:disabled{opacity:.5;cursor:default}
 .sc-gauge-v.live{color:var(--text)}
 .sc-bl-verdict{font-size:17px;font-weight:600;letter-spacing:.01em}
-.sc-bl-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;font-size:13.5px}
+.sc-bl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;font-size:13.5px}
 .sc-bl-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.sc-bl-name{display:flex;align-items:center;gap:6px;color:var(--text)}
+.sc-bl-name{display:flex;align-items:center;gap:6px;min-width:0;color:var(--text)}
+.sc-bl-name svg{flex-shrink:0}
 .sc-badge.green{border-color:var(--green-border);background:var(--green-bg);color:var(--green-text)}
 .sc-dns-count{font-size:14px;color:var(--text-label)}
 .sc-dns-rows{display:flex;flex-direction:column}
 .sc-dns-row{display:grid;grid-template-columns:1.4fr 1fr auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--border-soft);font-size:13.5px;color:var(--text)}
 .sc-dns-name{display:flex;align-items:center;gap:6px;min-width:0}
 .sc-dns-row.bad .sc-dns-name{color:var(--red)}
+/* One list per row on phones: two columns leave long list names no room beside the tag. */
+@media (max-width:479.98px){.sc-bl-grid{grid-template-columns:minmax(0,1fr)}}

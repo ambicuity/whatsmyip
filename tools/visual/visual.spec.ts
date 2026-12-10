@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -39,6 +39,19 @@ const CHANGED_MAIN = new Set([
 
 const settle = (page: Page, ms = 400) => page.waitForTimeout(ms);
 
+/// Tools added after the design (Phase 6). The design has no sidebar entry or docs page for
+/// them, so their docs pages are not compared and their sidebar entries are hidden on ours.
+const NEW_TOOLS = ['Ping Test', 'SSL / TLS Checker', 'Port Check', 'Email Header Analyzer'];
+
+async function hideNewTools(page: Page) {
+  await page.evaluate(names => {
+    for (const n of names) {
+      document.querySelectorAll<HTMLElement>(`.side-item[data-tool="${n}"], .doc-aside [data-page="${n}"]`)
+        .forEach(el => { el.style.display = 'none'; });
+    }
+  }, NEW_TOOLS);
+}
+
 async function ourTargets(page: Page): Promise<Target[]> {
   const read = async (hash: string, kind: Kind) => {
     await page.goto(OURS + hash);
@@ -64,7 +77,8 @@ async function ourTargets(page: Page): Promise<Target[]> {
     }));
   }));
   const settings = await read('#/settings/General', 'settings');
-  return [{ kind: 'shell', name: '', group: '', collapsible: false }, ...docs, ...settings];
+  const known = docs.filter(d => !NEW_TOOLS.includes(d.name));
+  return [{ kind: 'shell', name: '', group: '', collapsible: false }, ...known, ...settings];
 }
 
 function ourHash(t: Target): string {
@@ -148,6 +162,7 @@ for (const width of WIDTHS) {
         await ours.goto(OURS + ourHash(t));
         await ours.waitForSelector('main');
         await ours.locator(`button[title="${title}"]`).first().click(PICK);
+        await hideNewTools(ours);
         await ours.evaluate(() => document.fonts.ready);
         await settle(ours);
         const rects = await coverRects(ours, t);

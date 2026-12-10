@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -11,7 +11,7 @@ use crate::content::api_ref::API_VERSION;
 use crate::content::pages::{
     ABOUT_CLI, ACK_GROUPS, ACK_NOTE, ARCH_BACKEND, ARCH_CLIENT, ARCH_DATABASE, ARCH_EDGE,
     ARCH_FRONTEND, ArchBox, DBIP_CREDIT, KEY_GROUPS, PRIVACY_EFFECTIVE, PRIVACY_SECTIONS,
-    PRIVACY_TLDR, RELEASES, SAMPLE_JSON, about_stats,
+    PRIVACY_TLDR, RELEASES, SAMPLE_JSON, UNRELEASED, about_stats,
 };
 use leptos::prelude::*;
 
@@ -183,11 +183,13 @@ fn tag_colours(tag: &str) -> (&'static str, &'static str) {
 
 #[component]
 pub fn Changelog() -> impl IntoView {
+    // "LATEST" marks the newest entry that is released, never one dated UNRELEASED.
+    let latest = RELEASES.iter().position(|r| r.1 != UNRELEASED);
     let releases = RELEASES
         .iter()
         .enumerate()
         .map(|(i, (v, date, title, items))| {
-            let dot = if i == 0 { "var(--blue)" } else { "var(--text-2)" };
+            let dot = if Some(i) == latest { "var(--blue)" } else { "var(--text-2)" };
             view! {
                 <div class="rel">
                     <div class="rel-meta"><span class="rel-v">{*v}</span><span class="rel-date">{*date}</span></div>
@@ -196,7 +198,7 @@ pub fn Changelog() -> impl IntoView {
                         <span class="rel-line"></span>
                     </div>
                     <div class="rel-body">
-                        <div class="rel-title">{*title}{(i == 0).then(|| view! { <span class="rel-latest">"LATEST"</span> })}</div>
+                        <div class="rel-title">{*title}{(Some(i) == latest).then(|| view! { <span class="rel-latest">"LATEST"</span> })}</div>
                         {items
                             .iter()
                             .map(|(tag, text)| {
