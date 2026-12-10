@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -52,11 +52,11 @@ pub const PARTNERS: [Partner; 4] = [
     },
     Partner {
         name: "ExpertEdge",
-        tagline: "DevOps Engineer role.",
+        tagline: "DevOps courses: Kubernetes, Terraform, Argo CD and OpenTelemetry.",
         url: "https://www.expertedge.org/roles/devops-engineer?utm_source=riteshrana&utm_medium=newsletter&utm_campaign=team-partner",
-        logo: None,
+        logo: Some("partners/expertedge.png"),
         letter: "E",
-        tile: "#F38020",
+        tile: "#4F39F6",
     },
     Partner {
         name: "Tailr",
@@ -158,8 +158,8 @@ mod tests {
         let logos: Vec<&str> = PARTNERS.iter().filter_map(|p| p.logo).collect();
         assert_eq!(
             logos.len(),
-            3,
-            "New Grad Jobs, Utilio and Tailr have their own marks"
+            PARTNERS.len(),
+            "every partner shows its own mark"
         );
         for path in logos {
             assert!(

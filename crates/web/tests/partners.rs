@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -132,6 +132,10 @@ async fn strip_shows_each_partners_own_logo_served_by_this_site() {
     tick().await;
     let cards = all(&el, ".spons-copy:not([aria-hidden]) a.spons-card");
     assert_eq!(cards.len(), PARTNERS.len());
+    assert!(
+        PARTNERS.iter().all(|p| p.logo.is_some()),
+        "every partner has its mark"
+    );
     for (a, p) in cards.iter().zip(PARTNERS) {
         let img = a.query_selector("img.spons-logo").unwrap();
         match p.logo {
