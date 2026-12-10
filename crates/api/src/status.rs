@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -201,6 +201,12 @@ pub async fn read(db: Option<&Arc<Db>>, requests: &Requests, now: i64, minute: i
             .unwrap_or_default(),
         None => Vec::new(),
     };
+    // The API is answering, so this hour is up even before the sampler writes it.
+    let hours = if db.is_some() && !hours.contains(&now) {
+        hours.into_iter().chain([now]).collect()
+    } else {
+        hours
+    };
     let (uptime_pct, hours_up, hours_since_first) = summary(&hours, now);
     Status {
         uptime_pct,
@@ -261,6 +267,24 @@ mod tests {
         );
         assert_eq!(resident_bytes("garbage", 4096), None);
         assert_eq!(resident_bytes("", 4096), None);
+    }
+
+    #[tokio::test]
+    async fn the_hour_being_served_counts_as_up_before_the_sampler_records_it() {
+        // Seen live: 100% at 10:59, then 50% at 11:03 until the 10-minute sampler ran.
+        let dir = std::env::temp_dir().join(format!("wmi-status-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Arc::new(Db::open(&dir).unwrap());
+        let now = 500_000;
+        sample(&db, now - 1).await.unwrap();
+        let s = read(Some(&db), &Requests::default(), now, 0).await;
+        assert_eq!(
+            (s.uptime_pct, s.hours_up, s.hours_since_first),
+            (Some(100.0), 2, 2)
+        );
+        assert_eq!(s.bars.last().map(|b| (b.hours_up, b.hours)), Some((2, 2)));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

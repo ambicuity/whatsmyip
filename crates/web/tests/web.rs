@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-08
+// Version: 0.1.5 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -586,7 +586,16 @@ async fn docs_content_follows_the_product_rules() {
         "credits what the API ships"
     );
     assert!(!ack.contains("country databases") && !ack.contains("DNSSEC validation"));
-    assert!(!docs_text("About").await.contains("SPONSORED BY"));
+    // Sponsor strip restored with real partners (Ritesh, 2026-12-10): never the design's
+    // made-up sponsors.
+    let about = docs_text("About").await;
+    assert!(
+        about.contains("SPONSORED BY") && about.contains("Tailr"),
+        "{about}"
+    );
+    for fake in ["EdgeWorks", "PacketLane", "Northwind", "Orbit Hosting"] {
+        assert!(!about.contains(fake), "{fake}");
+    }
 }
 
 #[wasm_bindgen_test]
