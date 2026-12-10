@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.7 · Updated: 2026-12-10
+// Version: 0.1.8 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -732,7 +732,7 @@ async fn acknowledgements_link_the_db_ip_credit() {
 }
 
 #[wasm_bindgen_test]
-async fn the_four_added_tools_are_in_the_sidebar_and_not_yet_built() {
+async fn the_four_added_tools_are_in_the_sidebar_and_ping_is_built() {
     let root = mount_app("#/dashboard");
     tick().await;
     for tool in [
@@ -746,7 +746,11 @@ async fn the_four_added_tools_are_in_the_sidebar_and_not_yet_built() {
         web::router::navigate(&Route::Tool(tool.to_string()));
         tick().await;
         let main = text_of(&root, "main");
-        assert!(main.contains("This tool is being built."), "{tool}: {main}");
+        let waiting = main.contains("This tool is being built.");
+        assert_eq!(waiting, tool != "Ping Test", "{tool}: {main}");
     }
+    web::router::navigate(&Route::Tool("Ping Test".into()));
+    tick().await;
+    assert!(text_of(&root, "main h1").contains("PING TEST"));
     root.remove();
 }

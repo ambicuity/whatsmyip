@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.11 · Updated: 2026-12-09
+// Version: 0.1.12 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -16,6 +16,7 @@ mod ip;
 mod leak;
 mod mac;
 mod mtr;
+mod ping;
 mod report;
 mod resolvers;
 mod speed;
@@ -49,6 +50,7 @@ pub fn router() -> Router<State> {
         .route("/api/whois/{domain}", get(whois::whois))
         .route("/api/mac/{mac}", get(mac::vendor))
         .route("/api/mtr/{host}", get(mtr::trace))
+        .route("/api/ping/{host}", get(ping::ping))
         .route("/api/resolvers/{domain}", get(resolvers::compare))
         .route("/api/censorship/{domain}", get(censorship::check))
         .route("/api/blocklist/{ip}", get(blocklist::check))

@@ -1,14 +1,18 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! MTR Test and Rule / Routing Test, one page as in the design. The trace runs on the
-//! server (`/api/mtr`) and starts only on "Run New Test" or Enter.
+//! server (`/api/mtr`) and starts only on "Run New Test" or Enter. The Ping Test page uses
+//! the same tracer on the server (`/api/ping`).
 
+mod ping;
 mod routing;
 mod stage;
 mod table;
+
+pub use ping::{PING, PingPage, ping_tiles};
 
 use crate::components::icon::Icon;
 use crate::net::get_json_cancellable;

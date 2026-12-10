@@ -1,11 +1,12 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! `mtr --raw` output reduced to per-hop statistics, the AS path and a CSV export.
+//! `mtr --raw` output reduced to per-hop statistics, the AS path, a CSV export and the
+//! Ping Test's report (the target's own row).
 
-use crate::api::{MtrHop, MtrReport};
+use crate::api::{MtrHop, MtrReport, PingReport};
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 
@@ -165,6 +166,37 @@ pub fn hop_stats(raw: &RawHop) -> MtrHop {
         worst_ms: r.iter().copied().reduce(f64::max).map(|v| round(v, 3)),
         stdev_ms: stdev.map(|v| round(v, 3)),
         ..MtrHop::default()
+    }
+}
+
+/// The Ping Test's report: the row of `route` whose address is `target`. A target that never
+/// answered has no row: `reached` is false, nothing was received and the timings are `None`;
+/// the probes sent are the most any hop of the route counted.
+pub fn ping_of(route: &[MtrHop], target: IpAddr, name: String) -> PingReport {
+    let ip = target.to_string();
+    let row = route
+        .iter()
+        .find(|h| h.ip.as_deref() == Some(ip.as_str()) && h.recv > 0);
+    let Some(h) = row else {
+        return PingReport {
+            target: name,
+            ip,
+            sent: route.iter().map(|h| h.sent).max().unwrap_or(0),
+            loss_pct: 100.0,
+            ..PingReport::default()
+        };
+    };
+    PingReport {
+        target: name,
+        ip,
+        sent: h.sent,
+        recv: h.recv,
+        loss_pct: h.loss_pct,
+        best_ms: h.best_ms,
+        avg_ms: h.avg_ms,
+        worst_ms: h.worst_ms,
+        stdev_ms: h.stdev_ms,
+        reached: true,
     }
 }
 
@@ -486,5 +518,44 @@ mod tests {
         ]);
         assert_eq!(v6.len(), 1);
         assert_eq!(v6[0].n, 1);
+    }
+
+    #[test]
+    fn ping_of_reports_the_target_row() {
+        let route = parse_raw(&fixture(), 10, None)
+            .iter()
+            .map(hop_stats)
+            .collect::<Vec<_>>();
+        let target: IpAddr = "198.51.100.2".parse().unwrap();
+        let p = ping_of(&route, target, "two.example".into());
+        assert_eq!(p.target, "two.example");
+        assert_eq!(p.ip, "198.51.100.2");
+        assert_eq!((p.sent, p.recv), (10, 8));
+        assert_eq!(p.loss_pct, 20.0);
+        assert_eq!(p.best_ms, Some(2.0));
+        assert_eq!(p.avg_ms, Some(2.0));
+        assert_eq!(p.worst_ms, Some(2.0));
+        assert_eq!(p.stdev_ms, Some(0.0));
+        assert!(p.reached);
+    }
+
+    #[test]
+    fn ping_of_a_silent_target_has_no_timings() {
+        let route = parse_raw(&fixture(), 10, None)
+            .iter()
+            .map(hop_stats)
+            .collect::<Vec<_>>();
+        let target: IpAddr = "203.0.113.9".parse().unwrap();
+        let p = ping_of(&route, target, "203.0.113.9".into());
+        assert!(!p.reached);
+        assert_eq!(p.ip, "203.0.113.9");
+        assert_eq!((p.sent, p.recv), (10, 0), "probes sent are the route's");
+        assert_eq!(p.loss_pct, 100.0);
+        assert_eq!(
+            (p.best_ms, p.avg_ms, p.worst_ms, p.stdev_ms),
+            (None, None, None, None)
+        );
+        let empty = ping_of(&[], target, "x".into());
+        assert!(!empty.reached && empty.sent == 0 && empty.loss_pct == 100.0);
     }
 }
