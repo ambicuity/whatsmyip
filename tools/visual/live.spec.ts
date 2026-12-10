@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.8 · Updated: 2026-12-09
+// Version: 0.1.9 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -491,15 +491,11 @@ async function hideCanvases(page: Page) {
   await page.addStyleTag({ content: 'canvas{visibility:hidden !important}' });
 }
 
-/// Removes what the build drops by decision (sponsor strip) and lets the design re-fit
-/// without it. The floating buttons exist on both sides now.
+/// Nothing is removed any more: the sponsor strip is back on both sides (2026-12-10) and
+/// the floating buttons exist on both; the strip's cards are covered in coverRects. The
+/// design only re-fits on its own renders, so a resize makes it fit the content it shows.
 async function hideRemoved(page: Page) {
-  await page.evaluate(() => {
-    // Removed, not hidden: the design's fit() reserves the strip's height plus 20 px
-    // whenever the element exists, even with display:none.
-    document.querySelectorAll('[data-screen-label="Sponsors"]').forEach(e => e.remove());
-    window.dispatchEvent(new Event('resize'));
-  });
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
 }
 
 async function openDesign(page: Page, s: Screen, width: number, themeTitle: string) {
@@ -552,7 +548,7 @@ async function useZoom(page: Page, zoom: string | null) {
 interface Rect { x: number; y: number; width: number; height: number }
 
 async function coverRects(page: Page, s: Screen, width: number): Promise<Rect[]> {
-  const sels = ['.hdr-brand', '.hdr-search', ...s.cover, ...(width < 900 ? s.narrow ?? [] : [])];
+  const sels = ['.hdr-brand', '.hdr-search', '[data-sponsors] .spons-window', ...s.cover, ...(width < 900 ? s.narrow ?? [] : [])];
   const boxes = await Promise.all(sels.map(async sel => {
     const all = sel.startsWith('all:');
     const loc = page.locator(all ? sel.slice(4) : sel);

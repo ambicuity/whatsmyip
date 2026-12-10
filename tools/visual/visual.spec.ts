@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -31,6 +31,9 @@ const CHANGED_MAIN = new Set([
   'shell:',
   'docs:About', 'docs:Acknowledgements', 'docs:Changelog', 'docs:Privacy Policy',
   'docs:Overview', 'docs:API Reference', 'docs:MTR Test (Traceroute)',
+  // Rewritten to describe what the build measures (Phases 4a-4d).
+  'docs:Rule / Routing Test', 'docs:DNS Resolution', 'docs:Censorship Check', 'docs:IP Blocklist Check',
+  'docs:DNS Leak Test', 'docs:In-depth DNS Leak Test', 'docs:Global Latency Test', 'docs:Service Status',
   'settings:General', 'settings:Privacy', 'settings:Network Tests', 'settings:Data & Reset',
 ]);
 
@@ -92,11 +95,11 @@ async function openDesign(page: Page, t: Target, themeTitle: string) {
   await page.locator(`button[title="${themeTitle}"]`).first().click(PICK);
 }
 
-/// Removes what the build drops by decision: the sponsor strip, and the floating buttons
-/// on docs and settings (ours show them on Home and the dashboard only).
+/// Removes what the build drops by decision: the floating buttons on docs and settings
+/// (ours show them on Home and the dashboard only). The sponsor strip is kept on both sides
+/// (restored 2026-12-10); only its cards are covered, as the partners differ on purpose.
 async function hideRemoved(page: Page, keepFabs: boolean) {
   await page.evaluate(keep => {
-    document.querySelectorAll('[data-screen-label="Sponsors"]').forEach(e => ((e as HTMLElement).style.display = 'none'));
     for (const title of keep ? [] : ['Hide IP addresses', 'Copy share link', 'Snapshot history', 'Search tools']) {
       document.querySelectorAll(`button[title="${title}"]`).forEach(b => {
         let el: HTMLElement | null = b as HTMLElement;
@@ -113,7 +116,7 @@ interface Rect { x: number; y: number; width: number; height: number }
 /// (different placeholder), and the main column on pages listed in CHANGED_MAIN.
 async function coverRects(page: Page, t: Target): Promise<Rect[]> {
   const box = async (sel: string) => (await page.locator(sel).first().boundingBox()) ?? undefined;
-  const rects = [await box('.hdr-brand'), await box('.hdr-search')];
+  const rects = [await box('.hdr-brand'), await box('.hdr-search'), await box('[data-sponsors] .spons-window')];
   if (CHANGED_MAIN.has(`${t.kind}:${t.name}`)) rects.push(await box(t.kind === 'shell' ? '.dash-main' : '.doc-main'));
   return rects.filter((r): r is Rect => !!r && r.width > 0);
 }
