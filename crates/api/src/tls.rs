@@ -1,11 +1,11 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! SSL / TLS Checker: two handshakes from the server to a public address the route already
-//! checked, one verifying against the system's trusted roots and one that only records the
-//! chain, then a description of what was seen. Certificate text is the server's, untrusted:
+//! SSL / TLS Checker: one handshake from the server to a public address the route already
+//! checked, whose verifier records the chain and checks that same chain against the system's
+//! trusted roots, then a description of what was seen. Certificate text is the server's, untrusted:
 //! it is returned as plain, length-capped strings.
 
 mod describe;
@@ -31,7 +31,7 @@ pub struct TlsRaw {
     pub protocol: String,
     pub cipher: String,
     pub alpn: Option<String>,
-    /// Why the verifying handshake failed; `None` when the chain was trusted.
+    /// Why the recorded chain is not trusted; `None` only when it was verified.
     pub trust_error: Option<String>,
     /// DER certificates as the server sent them, leaf first, at most [`MAX_CHAIN`].
     pub chain_der: Vec<Vec<u8>>,

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -79,7 +79,7 @@ pub const NEW_TOOL_DOCS: &[ToolDoc] = &[
         summary: "Connects to a host's TLS port from our server and describes its certificate chain, protocol and cipher.",
         how: &[
             "Our server resolves the name and connects only to a public address; bare IP addresses are not accepted.",
-            "One handshake checks the chain against trusted roots; a second records the chain without checking it, so an expired or self-signed certificate can still be described.",
+            "One handshake: the chain the server presents is recorded and checked against trusted roots, and the handshake is allowed to finish either way, so an expired or self-signed certificate can still be described.",
             "It reports whether the certificate is trusted, whether it matches the name, and how many days the leaf certificate has left.",
             "Ports 443, 465, 636, 853, 993, 995 and 8443; the whole check stops after 8 seconds.",
         ],
@@ -97,7 +97,7 @@ pub const NEW_TOOL_DOCS: &[ToolDoc] = &[
             (
                 "days_left",
                 "number",
-                "Days until the leaf expires, negative once expired",
+                "Days until the leaf expires, negative once expired; null when the certificate could not be read",
             ),
             ("chain", "array", "Certificates, leaf first"),
         ],

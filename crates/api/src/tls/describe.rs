@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -175,16 +175,15 @@ pub fn describe(host: &str, ip: IpAddr, port: u16, raw: &TlsRaw, today: i64) -> 
     let host = host.to_ascii_lowercase();
     let leaf = parsed.first();
     let name_matches = leaf.is_some_and(|l| l.dns_names.iter().any(|p| covers(p, &host)));
-    let days_left = leaf
-        .and_then(|l| l.not_after_day)
-        .map_or(0, |day| day - today);
+    // No readable leaf, no expiry: no day count and never trusted.
+    let days_left = leaf.and_then(|l| l.not_after_day).map(|day| day - today);
     TlsReport {
         ip: ip.to_string(),
         port,
         protocol: raw.protocol.clone(),
         cipher: raw.cipher.clone(),
         alpn: raw.alpn.as_deref().map(clean),
-        trusted: raw.trust_error.is_none() && leaf.is_some(),
+        trusted: raw.trust_error.is_none() && days_left.is_some(),
         trust_error: raw.trust_error.clone(),
         name_matches,
         days_left,

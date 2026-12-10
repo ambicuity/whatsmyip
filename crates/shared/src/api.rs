@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.12 · Updated: 2026-12-10
+// Version: 0.1.13 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -526,7 +526,7 @@ mod tests {
             trusted: false,
             trust_error: Some("expired".into()),
             name_matches: true,
-            days_left: -3,
+            days_left: Some(-3),
             chain: vec![leaf],
         };
         let v = serde_json::to_value(&r).unwrap();
@@ -534,6 +534,18 @@ mod tests {
         assert_eq!(v["days_left"], -3);
         assert_eq!(v["chain"][0]["sans"][1], "*.example.com");
         assert_eq!(serde_json::from_value::<TlsReport>(v).unwrap(), r);
+        let unread = TlsReport {
+            days_left: None,
+            ..r
+        };
+        let v = serde_json::to_value(&unread).unwrap();
+        assert!(v["days_left"].is_null(), "{v}");
+        let mut missing = v.clone();
+        missing.as_object_mut().unwrap().remove("days_left");
+        assert_eq!(
+            serde_json::from_value::<TlsReport>(missing).unwrap(),
+            unread
+        );
     }
 
     #[test]
@@ -641,7 +653,8 @@ pub struct TlsCert {
 }
 
 /// `GET /api/tls/{host}?port=`: what the server saw when it connected. `days_left` is the
-/// leaf's, negative once expired.
+/// leaf's, negative once expired, and `None` when the leaf could not be read; `trusted` is
+/// only ever true for a readable leaf.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TlsReport {
     pub host: String,
@@ -653,7 +666,8 @@ pub struct TlsReport {
     pub trusted: bool,
     pub trust_error: Option<String>,
     pub name_matches: bool,
-    pub days_left: i64,
+    #[serde(default)]
+    pub days_left: Option<i64>,
     pub chain: Vec<TlsCert>,
 }
 

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -86,7 +86,7 @@ fn describe_reads_the_chain_leaf_first() {
         ("TLSv1.3", Some("h2"))
     );
     assert!(r.trusted && r.trust_error.is_none() && r.name_matches);
-    assert_eq!(r.days_left, 22);
+    assert_eq!(r.days_left, Some(22));
     assert_eq!(r.chain.len(), 2);
     let leaf = &r.chain[0];
     assert_eq!(leaf.subject, "CN=example.test");
@@ -114,7 +114,7 @@ fn days_left_is_negative_once_expired() {
         &raw(&["expired", "int"], Some("certificate has expired")),
         TODAY,
     );
-    assert_eq!(r.days_left, 18628 - TODAY);
+    assert_eq!(r.days_left, Some(18628 - TODAY));
     assert!(!r.trusted);
     assert_eq!(r.trust_error.as_deref(), Some("certificate has expired"));
     assert!(r.name_matches);
@@ -165,9 +165,32 @@ fn unreadable_certificate_reads_not_available() {
     );
     assert_eq!(r.chain.len(), 1);
     assert_eq!(r.chain[0].subject, "not available");
+    assert_eq!(
+        r.days_left, None,
+        "no day count from an unreadable certificate"
+    );
+    assert!(
+        !r.trusted,
+        "the verifier said yes, but nothing readable was described"
+    );
     assert!(!r.name_matches);
+    let v = serde_json::to_value(&r).unwrap();
+    assert!(v["days_left"].is_null(), "{v}");
     let empty = describe("example.test", ip(), 443, &raw(&[], None), TODAY);
-    assert!(empty.chain.is_empty() && !empty.name_matches);
+    assert!(empty.chain.is_empty() && !empty.name_matches && !empty.trusted);
+    assert_eq!(empty.days_left, None);
+    // An unreadable leaf before a readable intermediate is still unreadable.
+    let mixed = describe(
+        "example.test",
+        ip(),
+        443,
+        &TlsRaw {
+            chain_der: vec![b"junk".to_vec(), der("int")],
+            ..raw(&[], None)
+        },
+        TODAY,
+    );
+    assert_eq!((mixed.trusted, mixed.days_left), (false, None));
 }
 
 #[derive(Default)]
@@ -434,8 +457,8 @@ async fn second_check_from_one_visitor_waits_for_the_first() {
     first.abort();
 }
 
-/// The recording (non-verifying) verifier exists once, in the probe, and nothing else in
-/// the API turns certificate checks off.
+/// The recording verifier (it wraps the real one) exists once, in the probe, and nothing
+/// else in the API replaces certificate checks.
 #[test]
 fn only_the_probe_records_without_verifying() {
     fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {

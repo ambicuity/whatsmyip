@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -37,10 +37,17 @@ fn days(n: i64) -> String {
     }
 }
 
-/// The verdict line and its badge colour class (spec D3 wording).
+/// Verdict when the leaf certificate could not be read.
+pub const UNREADABLE: &str = "not available: the certificate could not be read";
+
+/// The verdict line and its badge colour class (spec D3 wording). An unreadable leaf has no
+/// day count and is never called a mismatch.
 pub fn verdict(r: &TlsReport) -> (String, &'static str) {
-    if r.days_left < 0 {
-        return (format!("EXPIRED {} ago", days(-r.days_left)), "red");
+    let Some(left) = r.days_left else {
+        return (UNREADABLE.into(), "");
+    };
+    if left < 0 {
+        return (format!("EXPIRED {} ago", days(-left)), "red");
     }
     if !r.name_matches {
         return ("NAME MISMATCH".into(), "red");
@@ -49,10 +56,10 @@ pub fn verdict(r: &TlsReport) -> (String, &'static str) {
         let why = r.trust_error.as_deref().unwrap_or(NA);
         return (format!("NOT TRUSTED: {why}"), "red");
     }
-    if r.days_left <= SOON_DAYS {
-        return (format!("EXPIRES SOON · {}", days(r.days_left)), "amber");
+    if left <= SOON_DAYS {
+        return (format!("EXPIRES SOON · {}", days(left)), "amber");
     }
-    (format!("VALID · {} left", days(r.days_left)), "green")
+    (format!("VALID · {} left", days(left)), "green")
 }
 
 /// Lower-case key for the per-check results.
@@ -282,7 +289,7 @@ mod tests {
         TlsReport {
             trusted,
             name_matches: matches,
-            days_left,
+            days_left: Some(days_left),
             trust_error: (!trusted).then(|| "issuer is not trusted".into()),
             ..TlsReport::default()
         }
@@ -304,5 +311,22 @@ mod tests {
             ("NOT TRUSTED: issuer is not trusted".into(), "red")
         );
         assert_eq!(key(" Site.Example ", 993), "site.example:993");
+    }
+
+    #[test]
+    fn an_unreadable_certificate_is_never_a_mismatch_or_a_day_count() {
+        for trusted in [true, false] {
+            let unread = TlsReport {
+                days_left: None,
+                ..r(trusted, false, 0)
+            };
+            assert_eq!(
+                verdict(&unread),
+                (
+                    "not available: the certificate could not be read".into(),
+                    ""
+                )
+            );
+        }
     }
 }

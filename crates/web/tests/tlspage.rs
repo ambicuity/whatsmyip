@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -241,6 +241,21 @@ async fn an_untrusted_chain_gives_the_reason() {
     assert_eq!(v, "NOT TRUSTED: issuer is not trusted");
     drop(handle);
     el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn an_unreadable_certificate_reads_not_available() {
+    // The verifier may have said yes, but nothing readable was described: never a mismatch.
+    for days in [r#""days_left":null,"#, ""] {
+        let body = report(true, None, false, 0).replace(r#""days_left":0,"#, days);
+        assert_ne!(body, report(true, None, false, 0), "the stub changed");
+        let (el, handle, v) = check(body).await;
+        assert_eq!(v, "not available: the certificate could not be read");
+        let t = text(&el);
+        assert!(!t.contains("MISMATCH") && !t.contains("days"), "{t}");
+        drop(handle);
+        el.remove();
+    }
 }
 
 #[wasm_bindgen_test]
