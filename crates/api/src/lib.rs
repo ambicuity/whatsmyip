@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.20 · Updated: 2026-12-10
+// Version: 0.1.21 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,6 +7,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod anon;
 pub mod busy;
 pub mod censorship;
 pub mod client_ip;
@@ -106,6 +107,8 @@ pub struct State {
     pub port_wait: Duration,
     /// Visitors with a Port Check running (one each).
     pub port_visitors: Arc<busy::Visitors>,
+    /// Tor exit list and hosting ASNs for `privacy` in `/api/ip`.
+    pub anon: Arc<anon::Anon>,
 }
 
 /// Checks (resolver, censorship, blocklist) that may run at once on the server.
@@ -154,6 +157,7 @@ impl State {
             ports: Arc::new(portcheck::NoConnector),
             port_wait: portcheck::PORT_WAIT,
             port_visitors: Arc::new(busy::Visitors::default()),
+            anon: Arc::new(anon::Anon::builtin()),
         }
     }
 }

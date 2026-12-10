@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.10 · Updated: 2026-12-10
+// Version: 0.2.11 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -71,6 +71,7 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
         dnsbl: Arc::new(api::dnsbl::SystemDns::new()?),
         tls: tls_probe(),
         ports: Arc::new(api::portcheck::TcpConnector),
+        anon: Arc::new(api::anon::Anon::builtin()),
         ..State::for_tests()
     })
 }
@@ -83,6 +84,18 @@ fn tls_probe() -> Arc<dyn api::tls::TlsProbe> {
             eprintln!("tls: {e}; the SSL / TLS checker answers not available");
             Arc::new(api::tls::NoTls)
         }
+    }
+}
+
+/// Downloads the Tor exit list in the background, now and hourly; start-up never waits
+/// for it and a failure only leaves `tor` false.
+fn spawn_tor_refresh(anon: Arc<api::anon::Anon>) {
+    eprintln!("hosting networks: {} ASNs", anon.hosting_len());
+    match api::anon::ReqwestExitList::new() {
+        Ok(list) => {
+            tokio::spawn(api::anon::refresher(anon, Arc::new(list)));
+        }
+        Err(e) => eprintln!("tor exit list: no HTTP client ({e}); tor reads false"),
     }
 }
 
@@ -167,6 +180,7 @@ async fn run(c: Config) -> Result<(), Box<dyn Error>> {
         ..build_state(&c)?
     };
     spawn_geo_reload(state.geo.clone());
+    spawn_tor_refresh(state.anon.clone());
     if let Some(db) = state.db.clone() {
         tokio::spawn(api::status::sampler(db));
     }

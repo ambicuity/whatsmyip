@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-09
+// Version: 0.1.6 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -490,6 +490,14 @@ fn mount_security(
     tool: &'static str,
     setup: impl FnOnce(ResultsCtx) + 'static,
 ) -> (web_sys::HtmlElement, impl Drop, ResultsCtx) {
+    mount_security_with(tool, None, setup)
+}
+
+fn mount_security_with(
+    tool: &'static str,
+    privacy: Option<shared::api::Privacy>,
+    setup: impl FnOnce(ResultsCtx) + 'static,
+) -> (web_sys::HtmlElement, impl Drop, ResultsCtx) {
     let _ = any_spawner::Executor::init_wasm_bindgen();
     let el = host("width:1280px;position:relative");
     let slot = std::rc::Rc::new(std::cell::Cell::new(None));
@@ -497,6 +505,7 @@ fn mount_security(
     let handle = leptos::mount::mount_to(el.clone(), move || {
         let info = IpInfo {
             timezone: web::probe::navigator::timezone(),
+            privacy,
             ..IpInfo::new("81.2.69.142".into())
         };
         provide_context(VisitorCtx {
@@ -553,6 +562,51 @@ async fn invisibility_score_from_signals() {
     assert!(t.contains("Signals Measured6 of 6") || t.contains("6 of 6"));
     drop(handle);
     el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn invisibility_test_names_the_network_type_and_never_claims_vpn_detection() {
+    let p = |tor, hosting| {
+        Some(shared::api::Privacy {
+            vpn: hosting,
+            proxy: tor,
+            tor,
+            hosting,
+            tor_list_age_h: None,
+        })
+    };
+    let forbidden = ["vpn", "detected"].join(" ");
+    let mut scores = Vec::new();
+    for (privacy, want) in [
+        (None, "Network type:not available"),
+        (p(false, false), "Network type:Residential or business ISP"),
+        (p(false, true), "Network type:Hosting or VPN network"),
+        (p(true, false), "Network type:Tor exit"),
+    ] {
+        let (el, handle, _) = mount_security_with("Invisibility Test", privacy, |_| {});
+        tick(50).await;
+        let card = el
+            .query_selector("[data-part='invisibility']")
+            .unwrap()
+            .expect("invisibility card")
+            .text_content()
+            .unwrap_or_default();
+        assert!(card.contains(want), "{want}: {card}");
+        let score = el
+            .query_selector("[data-part='invisibility'] .sc-score-v")
+            .unwrap()
+            .expect("score")
+            .text_content()
+            .unwrap_or_default();
+        scores.push(score);
+        assert!(
+            !text(&el).to_lowercase().contains(&forbidden),
+            "{}",
+            text(&el)
+        );
+        drop(handle);
+        el.remove();
+    }
 }
 
 #[wasm_bindgen_test]

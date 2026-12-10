@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.9 · Updated: 2026-12-10
+// Version: 0.1.10 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -43,6 +43,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
             "The Rust backend looks the address up in a local MaxMind database held in memory.",
             "Where MaxMind has no city, a city from a local DB-IP City Lite database is used only if both name the same country; it is shown as \"(approximate)\". Anycast addresses get no city.",
             "ASN, ISP, city and timezone are returned in under a millisecond, with no third-party calls.",
+            "Network type says whether the address is a Tor exit (in the Tor Project's public exit list, downloaded hourly) or belongs to a hosting, cloud or VPN provider's network (its ASN is on our list); otherwise it reads residential or business ISP. It does not detect a VPN on its own.",
         ],
         endpoint: "ip",
         fields: &[
@@ -54,6 +55,11 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
                 "city_source",
                 "string",
                 "geolite2, or dbip when the city is approximate",
+            ),
+            (
+                "privacy",
+                "object",
+                "tor, hosting, and vpn/proxy repeating them for older clients; tor_list_age_h is the exit list's age; null when the ASN is unknown",
             ),
         ],
         tips: &[

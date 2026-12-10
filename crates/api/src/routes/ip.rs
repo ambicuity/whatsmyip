@@ -1,9 +1,10 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The visitor's own address and lookups of any public address.
+//! The visitor's own address and lookups of any public address. `privacy` carries the Tor
+//! exit and hosting-network flags once the address's ASN is known.
 
 use super::to_value;
 use crate::client_ip::ClientIp;
@@ -35,6 +36,7 @@ fn own_info(st: &State, ip: IpAddr) -> IpInfo {
     if ip.is_ipv6() {
         info.ipv6 = Some(ip.to_string());
     }
+    info.privacy = st.anon.privacy(ip, info.asn_number);
     info
 }
 
@@ -54,5 +56,6 @@ pub async fn lookup(
     if ip.is_ipv6() {
         info.ipv6 = Some(ip.to_string());
     }
+    info.privacy = st.anon.privacy(ip, info.asn_number);
     Ok(out.send(to_value(&info)?))
 }

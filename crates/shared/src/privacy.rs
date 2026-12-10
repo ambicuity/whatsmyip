@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -178,6 +178,27 @@ pub fn checklist_percent(items: &[(&str, Check)]) -> Option<u8> {
     (tested > 0).then(|| (passed as f64 * 100.0 / tested as f64).round() as u8)
 }
 
+/// The three network types the API can tell apart (spec D6). We do not claim to detect
+/// VPNs: a hosting network's ASN is a fact, a VPN is not.
+pub const NETWORK_TYPES: [&str; 3] = [
+    "Residential or business ISP",
+    "Hosting or VPN network",
+    "Tor exit",
+];
+
+/// The network type for the API's privacy flags; `None` when the ASN was unknown.
+pub fn network_type(p: Option<&crate::api::Privacy>) -> Option<&'static str> {
+    let [isp, hosting, tor] = NETWORK_TYPES;
+    let p = p?;
+    Some(if p.tor {
+        tor
+    } else if p.hosting {
+        hosting
+    } else {
+        isp
+    })
+}
+
 /// Canvas and audio together: pass when both are hidden, fail when either is exposed and
 /// both were measured, otherwise not tested.
 pub fn fingerprint_randomized(canvas: Reading, audio: Reading) -> Option<bool> {
@@ -279,5 +300,34 @@ mod tests {
         assert_eq!(s.get(Signal::Timezone), E);
         assert_eq!(s.get(Signal::Trackers), H);
         assert_eq!((s.measured(), s.hidden()), (3, 2));
+    }
+
+    #[test]
+    fn network_type_names_the_three_facts_plainly() {
+        use crate::api::Privacy;
+        let p = |tor, hosting| Privacy {
+            tor,
+            hosting,
+            ..Privacy::default()
+        };
+        assert_eq!(network_type(None), None, "unknown ASN: not available");
+        assert_eq!(
+            network_type(Some(&p(false, false))),
+            Some("Residential or business ISP")
+        );
+        assert_eq!(
+            network_type(Some(&p(false, true))),
+            Some("Hosting or VPN network")
+        );
+        assert_eq!(network_type(Some(&p(true, false))), Some("Tor exit"));
+        assert_eq!(network_type(Some(&p(true, true))), Some("Tor exit"));
+        assert_eq!(
+            NETWORK_TYPES,
+            [
+                "Residential or business ISP",
+                "Hosting or VPN network",
+                "Tor exit"
+            ]
+        );
     }
 }

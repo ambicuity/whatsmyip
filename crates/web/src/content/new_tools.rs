@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -220,7 +220,8 @@ mod tests {
         assert!(all(PING).contains("4 to 20"));
         assert!(all(TLS_CHECK).contains("8 seconds"));
         for t in [PING, EMAIL_HEADERS, TLS_CHECK, PORT_CHECK] {
-            for claim in ["VPN detected", "any host's ports", "scan"] {
+            let vpn = ["VPN", "detected"].join(" ");
+            for claim in [vpn.as_str(), "any host's ports", "scan"] {
                 assert!(!all(t).contains(claim), "{t} claims {claim}");
             }
         }

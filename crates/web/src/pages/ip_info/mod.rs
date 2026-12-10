@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -17,6 +17,7 @@ use crate::router::navigate;
 use crate::visitor::{self, Load, VisitorCtx, use_results, use_visitor};
 use leptos::prelude::*;
 use shared::labels;
+use shared::privacy::network_type;
 use shared::route::Route;
 
 /// What the loading state says while `/api/ip` is pending.
@@ -99,7 +100,8 @@ pub(crate) fn identity(ctx: VisitorCtx, copy_label: &'static str) -> impl IntoVi
     }
 }
 
-/// The summary bar: ASN • place • latency • WebRTC • DNS.
+/// The summary bar: ASN • place • latency • WebRTC • DNS • network type (Tor exit, hosting
+/// or VPN network, or an ordinary ISP: never a claim that a VPN was detected).
 pub(crate) fn summary(ctx: VisitorCtx) -> impl IntoView {
     let info = ctx.info;
     let leak = use_results().leak;
@@ -122,6 +124,8 @@ pub(crate) fn summary(ctx: VisitorCtx) -> impl IntoView {
                 .map_or_else(|| NA.to_string(), |n| format!("{n} Leaks"))
         })
     };
+    let network =
+        move || info.with(|l| field(l, |i| network_type(i.privacy.as_ref()).map(str::to_string)));
     let dot = || view! { <span class="ii-dot">"•"</span> };
     view! {
         <div class="ii-summary" data-part="summary">
@@ -134,6 +138,8 @@ pub(crate) fn summary(ctx: VisitorCtx) -> impl IntoView {
             <span>"WebRTC: " {webrtc}</span>
             {dot()}
             <span>"DNS: " {dns}</span>
+            {dot()}
+            <span data-part="network-type">"Network type: " {network}</span>
         </div>
     }
 }

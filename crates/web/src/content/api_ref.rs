@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -41,7 +41,7 @@ pub const ENDPOINTS: [Endpoint; 8] = [
         path: "/api/ip",
         desc: "Full JSON telemetry",
         params: &[("fields", "string", "Comma list to limit output")],
-        response: "{\n  \"ip\": \"203.0.113.142\",\n  \"ipv6\": \"2606:4700:4700::1111\",\n  \"asn\": \"AS13335 (Cloudflare)\",\n  \"location\": \"San Francisco, CA, US\",\n  \"lat\": 37.7749, \"lng\": -122.4194,\n  \"timezone\": \"America/Los_Angeles\",\n  \"privacy\": { \"vpn\": false, \"proxy\": false },\n  \"latency_ms\": 4\n}",
+        response: "{\n  \"ip\": \"203.0.113.142\",\n  \"ipv6\": \"2606:4700:4700::1111\",\n  \"asn\": \"AS13335 (Cloudflare)\",\n  \"location\": \"San Francisco, CA, US\",\n  \"lat\": 37.7749, \"lng\": -122.4194,\n  \"timezone\": \"America/Los_Angeles\",\n  \"privacy\": { \"vpn\": true, \"proxy\": false, \"tor\": false, \"hosting\": true, \"tor_list_age_h\": 0 },\n  \"latency_ms\": 4\n}",
     },
     Endpoint {
         method: "GET",

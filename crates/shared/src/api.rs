@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.10 · Updated: 2026-12-10
+// Version: 0.1.11 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 
 /// Anonymiser flags. `tor` (a Tor exit) and `hosting` (a hosting or VPN network's ASN) are
 /// the facts the server can check; `proxy` and `vpn` repeat them for older clients.
+/// `tor_list_age_h` is the age in hours of the Tor exit list used, `None` when it never
+/// loaded (then `tor` is `false` because nothing was checked).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Privacy {
     pub vpn: bool,
@@ -18,6 +20,8 @@ pub struct Privacy {
     pub tor: bool,
     #[serde(default)]
     pub hosting: bool,
+    #[serde(default)]
+    pub tor_list_age_h: Option<u64>,
 }
 
 /// `GET /api/ip` and `GET /api/ip/{ip}`.
@@ -444,6 +448,21 @@ mod tests {
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!(v["tor"], false);
         assert_eq!(v["hosting"], false);
+        assert!(v["tor_list_age_h"].is_null(), "{v}");
+        assert_eq!(p.tor_list_age_h, None);
+    }
+
+    #[test]
+    fn tor_list_age_round_trips() {
+        let p = Privacy {
+            tor: true,
+            proxy: true,
+            tor_list_age_h: Some(3),
+            ..Privacy::default()
+        };
+        let v = serde_json::to_value(&p).unwrap();
+        assert_eq!(v["tor_list_age_h"], 3);
+        assert_eq!(serde_json::from_value::<Privacy>(v).unwrap(), p);
     }
 
     #[test]

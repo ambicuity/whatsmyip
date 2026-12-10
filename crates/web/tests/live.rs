@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-10
+// Version: 0.1.5 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -716,4 +716,50 @@ async fn download_spark_draws_only_up_to_progress() {
     );
     drop(handle);
     el.remove();
+}
+
+fn with_privacy(tor: bool, hosting: bool) -> IpInfo {
+    IpInfo {
+        privacy: Some(shared::api::Privacy {
+            vpn: hosting,
+            proxy: tor,
+            tor,
+            hosting,
+            tor_list_age_h: Some(1),
+        }),
+        ..london()
+    }
+}
+
+/// The phrase our UI must never show: we cannot detect VPNs.
+fn forbidden() -> String {
+    ["VPN", "detected"].join(" ")
+}
+
+#[wasm_bindgen_test]
+async fn ip_info_names_the_network_type_and_never_claims_vpn_detection() {
+    for (info, want) in [
+        (london(), "Network type: not available"),
+        (
+            with_privacy(false, false),
+            "Network type: Residential or business ISP",
+        ),
+        (
+            with_privacy(false, true),
+            "Network type: Hosting or VPN network",
+        ),
+        (with_privacy(true, false), "Network type: Tor exit"),
+        (with_privacy(true, true), "Network type: Tor exit"),
+    ] {
+        let (el, _h) = mount_live(Load::Ready(info), || view! { <IpInfoView /> }.into_any());
+        tick(30).await;
+        let row = part(&el, "network-type");
+        assert_eq!(row, want);
+        let all = text(&el);
+        assert!(
+            !all.to_lowercase().contains(&forbidden().to_lowercase()),
+            "{all}"
+        );
+        el.remove();
+    }
 }

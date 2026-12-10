@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -12,6 +12,7 @@ use crate::components::icon::Icon;
 use crate::pages::connectivity::whole_ms;
 use crate::pages::values::NA;
 use leptos::prelude::*;
+use shared::privacy::network_type;
 use shared::webrtc::{Status, net_label, status, type_label};
 
 fn leak_text(v: Verdict) -> String {
@@ -62,14 +63,7 @@ pub(crate) fn tiles(f: Memo<Facts>, d: DnsLeak) -> impl IntoView {
         f.with(|f| {
             f.info
                 .as_ref()
-                .and_then(|i| i.privacy.clone())
-                .map(|p| {
-                    if p.vpn {
-                        "VPN Detected"
-                    } else {
-                        "No VPN Detected"
-                    }
-                })
+                .and_then(|i| network_type(i.privacy.as_ref()))
                 .unwrap_or(NA)
                 .to_string()
         })
