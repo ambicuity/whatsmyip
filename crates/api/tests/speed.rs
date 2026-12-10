@@ -172,3 +172,27 @@ async fn speed_routes_skip_the_request_counter() {
         assert_eq!(status, StatusCode::OK);
     }
 }
+
+#[tokio::test]
+async fn a_full_server_window_answers_busy_for_everyone() {
+    let st = api::State {
+        speed: Arc::new(
+            SpeedBudget::new(SPEED_BUDGET, Duration::from_secs(60)).with_server_limit(1_000_000),
+        ),
+        ..common::state()
+    };
+    let (status, _, _) = down(st.clone(), "?bytes=1000000", "81.2.69.142:1").await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, headers, body) = down(st, "?bytes=1000000", "81.2.69.143:1").await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    let v = json(&String::from_utf8(body).unwrap());
+    assert_eq!(v["error"]["code"], "busy");
+    assert!(
+        v["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("speed tests"),
+        "{v}"
+    );
+    assert_eq!(headers["retry-after"], "60");
+}
