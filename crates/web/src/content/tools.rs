@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.8 · Updated: 2026-12-10
+// Version: 0.1.9 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -686,7 +686,10 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
 
 /// The docs entry for a tool page.
 pub fn find(name: &str) -> Option<&'static ToolDoc> {
-    TOOL_DOCS.iter().find(|d| d.name == name)
+    TOOL_DOCS
+        .iter()
+        .chain(super::new_tools::NEW_TOOL_DOCS)
+        .find(|d| d.name == name)
 }
 
 /// The terminal command shown on a tool page (`curl whatsmyip…/api/<endpoint>` with examples).

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -9,9 +9,9 @@ use super::{CopyButton, DocHead};
 use crate::components::icon::Icon;
 use crate::content::api_ref::API_VERSION;
 use crate::content::pages::{
-    ABOUT_CLI, ABOUT_STATS, ACK_GROUPS, ACK_NOTE, ARCH_BACKEND, ARCH_CLIENT, ARCH_DATABASE,
-    ARCH_EDGE, ARCH_FRONTEND, ArchBox, DBIP_CREDIT, KEY_GROUPS, PRIVACY_EFFECTIVE,
-    PRIVACY_SECTIONS, PRIVACY_TLDR, RELEASES, SAMPLE_JSON,
+    ABOUT_CLI, ACK_GROUPS, ACK_NOTE, ARCH_BACKEND, ARCH_CLIENT, ARCH_DATABASE, ARCH_EDGE,
+    ARCH_FRONTEND, ArchBox, DBIP_CREDIT, KEY_GROUPS, PRIVACY_EFFECTIVE, PRIVACY_SECTIONS,
+    PRIVACY_TLDR, RELEASES, SAMPLE_JSON, about_stats,
 };
 use leptos::prelude::*;
 
@@ -127,9 +127,9 @@ pub fn About() -> impl IntoView {
         <Philosophy />
         <Integration />
         <div class="stats">
-            {ABOUT_STATS
-                .iter()
-                .map(|(v, k)| view! { <div class="stat"><span class="stat-v">{*v}</span><span class="stat-k">{*k}</span></div> })
+            {about_stats()
+                .into_iter()
+                .map(|(v, k)| view! { <div class="stat"><span class="stat-v">{v}</span><span class="stat-k">{k}</span></div> })
                 .collect_view()}
         </div>
     }

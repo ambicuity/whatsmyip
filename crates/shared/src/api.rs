@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.9 · Updated: 2026-12-10
+// Version: 0.1.10 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,11 +8,16 @@
 
 use serde::{Deserialize, Serialize};
 
-/// VPN / proxy flags. GeoLite2 carries no anonymiser data, so the server sends `null`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Anonymiser flags. `tor` (a Tor exit) and `hosting` (a hosting or VPN network's ASN) are
+/// the facts the server can check; `proxy` and `vpn` repeat them for older clients.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Privacy {
     pub vpn: bool,
     pub proxy: bool,
+    #[serde(default)]
+    pub tor: bool,
+    #[serde(default)]
+    pub hosting: bool,
 }
 
 /// `GET /api/ip` and `GET /api/ip/{ip}`.
@@ -433,6 +438,88 @@ mod tests {
         }
     }
     #[test]
+    fn old_privacy_json_without_the_new_flags_still_parses() {
+        let p: Privacy = serde_json::from_str(r#"{"vpn":true,"proxy":false}"#).unwrap();
+        assert!(p.vpn && !p.proxy && !p.tor && !p.hosting);
+        let v = serde_json::to_value(&p).unwrap();
+        assert_eq!(v["tor"], false);
+        assert_eq!(v["hosting"], false);
+    }
+
+    #[test]
+    fn ping_report_round_trips_and_keeps_null_timings() {
+        let r = PingReport {
+            target: "example.com".into(),
+            ip: "93.184.215.14".into(),
+            sent: 5,
+            recv: 0,
+            loss_pct: 100.0,
+            ..Default::default()
+        };
+        let v = serde_json::to_value(&r).unwrap();
+        for k in ["best_ms", "avg_ms", "worst_ms", "stdev_ms"] {
+            assert!(v[k].is_null(), "{k}: {v}");
+        }
+        assert_eq!(v["reached"], false);
+        assert_eq!(serde_json::from_value::<PingReport>(v).unwrap(), r);
+    }
+
+    #[test]
+    fn tls_report_round_trips_with_its_chain() {
+        let leaf = TlsCert {
+            subject: "CN=example.com".into(),
+            issuer: "CN=Example CA".into(),
+            sans: vec!["example.com".into(), "*.example.com".into()],
+            not_before: "2026-01-01".into(),
+            not_after: "2027-01-01".into(),
+            serial: "0a:1b".into(),
+            signature: "sha256WithRSAEncryption".into(),
+            key: "RSA 2048".into(),
+        };
+        let r = TlsReport {
+            host: "example.com".into(),
+            ip: "93.184.215.14".into(),
+            port: 443,
+            protocol: "TLSv1.3".into(),
+            cipher: "TLS13_AES_256_GCM_SHA384".into(),
+            alpn: None,
+            trusted: false,
+            trust_error: Some("expired".into()),
+            name_matches: true,
+            days_left: -3,
+            chain: vec![leaf],
+        };
+        let v = serde_json::to_value(&r).unwrap();
+        assert!(v["alpn"].is_null(), "{v}");
+        assert_eq!(v["days_left"], -3);
+        assert_eq!(v["chain"][0]["sans"][1], "*.example.com");
+        assert_eq!(serde_json::from_value::<TlsReport>(v).unwrap(), r);
+    }
+
+    #[test]
+    fn port_report_round_trips_in_request_order() {
+        let r = PortReport {
+            ip: "203.0.113.7".into(),
+            ports: vec![
+                PortState {
+                    port: 443,
+                    state: "open".into(),
+                    service: Some("HTTPS".into()),
+                },
+                PortState {
+                    port: 12345,
+                    state: "filtered".into(),
+                    service: None,
+                },
+            ],
+        };
+        let v = serde_json::to_value(&r).unwrap();
+        assert_eq!(v["ports"][0]["port"], 443);
+        assert!(v["ports"][1]["service"].is_null());
+        assert_eq!(serde_json::from_value::<PortReport>(v).unwrap(), r);
+    }
+
+    #[test]
     fn dns_report_reads_api_json() {
         let j = r#"{"domain":"example.com","resolver":"cloudflare","A":["192.0.2.1"],
             "MX":["10 mx.example.com."],"ttl":{"A":300,"MX":3600},"dnssec":true}"#;
@@ -481,4 +568,66 @@ pub struct MtrReport {
     /// Whether the final hop is the target itself.
     pub reached: bool,
     pub route: Vec<MtrHop>,
+}
+
+/// `GET /api/ping/{host}`: the target's own row of a trace from the server. Timings are
+/// `None` when the target never replied (`reached == false`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PingReport {
+    pub target: String,
+    /// The address that was pinged (the name resolved once, by the server).
+    pub ip: String,
+    pub sent: u32,
+    pub recv: u32,
+    pub loss_pct: f64,
+    pub best_ms: Option<f64>,
+    pub avg_ms: Option<f64>,
+    pub worst_ms: Option<f64>,
+    pub stdev_ms: Option<f64>,
+    pub reached: bool,
+}
+
+/// One certificate of a TLS chain, leaf first. Dates are `YYYY-MM-DD`; `sans` only on the leaf.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TlsCert {
+    pub subject: String,
+    pub issuer: String,
+    pub sans: Vec<String>,
+    pub not_before: String,
+    pub not_after: String,
+    pub serial: String,
+    pub signature: String,
+    pub key: String,
+}
+
+/// `GET /api/tls/{host}?port=`: what the server saw when it connected. `days_left` is the
+/// leaf's, negative once expired.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TlsReport {
+    pub host: String,
+    pub ip: String,
+    pub port: u16,
+    pub protocol: String,
+    pub cipher: String,
+    pub alpn: Option<String>,
+    pub trusted: bool,
+    pub trust_error: Option<String>,
+    pub name_matches: bool,
+    pub days_left: i64,
+    pub chain: Vec<TlsCert>,
+}
+
+/// One port of a Port Check: `state` is `open`, `closed` or `filtered`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PortState {
+    pub port: u16,
+    pub state: String,
+    pub service: Option<String>,
+}
+
+/// `GET /api/port?ports=`: the visitor's own address and each port, in request order.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PortReport {
+    pub ip: String,
+    pub ports: Vec<PortState>,
 }

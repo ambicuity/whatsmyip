@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.8 · Updated: 2026-12-10
+// Version: 0.1.9 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -73,13 +73,22 @@ pub const SAMPLE_JSON: [(&str, &str, &str, &str, &str); 10] = [
     ("}", "", "", "", ""),
 ];
 
-/// About page stat tiles: `(value, label)`. Facts about the build, not benchmarks.
-pub const ABOUT_STATS: [(&str, &str); 4] = [
-    ("25", "Network & privacy tools"),
+/// About page stat tiles after the tool count: `(value, label)`. Facts about the build,
+/// not benchmarks.
+const ABOUT_FIXED_STATS: [(&str, &str); 3] = [
     ("0", "Cookies or analytics scripts"),
     ("0", "Visitor IPs logged"),
     ("AGPL-3.0", "Open-source licence"),
 ];
+
+/// About page stat tiles: the tool count, read from the catalogue, then the fixed facts.
+pub fn about_stats() -> Vec<(String, &'static str)> {
+    let count = shared::catalogue::tool_count().to_string();
+    [(count, "Network & privacy tools")]
+        .into_iter()
+        .chain(ABOUT_FIXED_STATS.map(|(v, k)| (v.to_string(), k)))
+        .collect()
+}
 
 /// `(name, licence, use)`.
 pub type Ack = (&'static str, &'static str, &'static str);
@@ -377,7 +386,15 @@ pub const CLI_FLAGS: [(&str, &str, &str); 5] = [
 
 #[cfg(test)]
 mod tests {
-    use super::{ACK_GROUPS, DBIP_CREDIT, PRIVACY_SECTIONS};
+    use super::{ACK_GROUPS, DBIP_CREDIT, PRIVACY_SECTIONS, about_stats};
+
+    #[test]
+    fn about_counts_the_tools_from_the_catalogue() {
+        let stats = about_stats();
+        assert_eq!(stats[0], ("29".to_string(), "Network & privacy tools"));
+        assert_eq!(stats[0].0, shared::catalogue::tool_count().to_string());
+        assert_eq!(stats.len(), 4);
+    }
 
     #[test]
     fn acknowledgements_credit_db_ip_with_a_link() {
