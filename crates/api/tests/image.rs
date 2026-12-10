@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -123,4 +123,14 @@ fn compose_has_a_dbip_downloader_on_the_geoip_volume() {
     assert_eq!(api::geo::FALLBACK_FILE, "dbip-city-lite.mmdb");
     let api = compose_service("api");
     assert!(api.contains("- geoip:/data/geoip:ro"), "{api}");
+}
+
+#[test]
+fn tls_checker_trusts_the_bundle_the_runtime_image_installs() {
+    // Debian's ca-certificates writes this bundle; the checker reads it first after SSL_CERT_FILE.
+    assert_eq!(
+        api::tls::CA_BUNDLES[0],
+        "/etc/ssl/certs/ca-certificates.crt"
+    );
+    assert!(runtime_stage().contains("ca-certificates"));
 }

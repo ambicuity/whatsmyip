@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.18 · Updated: 2026-12-10
+// Version: 0.1.19 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -30,6 +30,7 @@ pub mod resolvers;
 mod routes;
 pub mod speed;
 pub mod status;
+pub mod tls;
 pub mod whois43;
 
 use axum::Router;
@@ -92,6 +93,12 @@ pub struct State {
     pub requests: Arc<status::Requests>,
     /// Share-link creates per client per hour.
     pub report_quota: Arc<reports::Quota>,
+    /// Handshakes for `/api/tls`.
+    pub tls: Arc<dyn tls::TlsProbe>,
+    /// Limit for one TLS check, DNS included.
+    pub tls_timeout: Duration,
+    /// Visitors with a TLS check running (one each).
+    pub tls_visitors: Arc<busy::Visitors>,
 }
 
 /// Checks (resolver, censorship, blocklist) that may run at once on the server.
@@ -134,6 +141,9 @@ impl State {
             db: None,
             requests: Arc::new(status::Requests::default()),
             report_quota: Arc::new(reports::Quota::default()),
+            tls: Arc::new(tls::NoTls),
+            tls_timeout: tls::TLS_TIMEOUT,
+            tls_visitors: Arc::new(busy::Visitors::default()),
         }
     }
 }

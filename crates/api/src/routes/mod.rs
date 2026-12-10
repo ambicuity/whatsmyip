@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.12 · Updated: 2026-12-10
+// Version: 0.1.13 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -21,6 +21,7 @@ mod report;
 mod resolvers;
 mod speed;
 mod status;
+mod tls;
 mod whois;
 
 use crate::{ApiError, State};
@@ -54,6 +55,7 @@ pub fn router() -> Router<State> {
         .route("/api/resolvers/{domain}", get(resolvers::compare))
         .route("/api/censorship/{domain}", get(censorship::check))
         .route("/api/blocklist/{ip}", get(blocklist::check))
+        .route("/api/tls/{host}", get(tls::check))
         .route("/api/leak", post(leak::start))
         .route("/api/leak/{token}", get(leak::report))
         .route("/api/headers", get(headers::headers))

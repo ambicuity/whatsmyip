@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.8 · Updated: 2026-12-10
+// Version: 0.2.9 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -69,8 +69,20 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
         probe: Arc::new(api::resolvers::HickoryProbe),
         reach: Arc::new(api::reach::ReqwestReach),
         dnsbl: Arc::new(api::dnsbl::SystemDns::new()?),
+        tls: tls_probe(),
         ..State::for_tests()
     })
+}
+
+/// The TLS checker, or none (logged once) when the server has no CA bundle to trust.
+fn tls_probe() -> Arc<dyn api::tls::TlsProbe> {
+    match api::tls::RustlsProbe::new() {
+        Ok(p) => Arc::new(p),
+        Err(e) => {
+            eprintln!("tls: {e}; the SSL / TLS checker answers not available");
+            Arc::new(api::tls::NoTls)
+        }
+    }
 }
 
 fn spawn_geo_reload(geo: Arc<GeoDb>) {

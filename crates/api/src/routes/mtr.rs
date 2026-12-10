@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-10
+// Version: 0.1.6 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -55,8 +55,8 @@ fn refused() -> ApiError {
     ApiError::InvalidInput("Private, loopback and link-local targets are refused".into())
 }
 
-/// The name's A records; refused unless every one is public.
-async fn resolve(st: &State, name: &str) -> Result<IpAddr, ApiError> {
+/// The name's A records; refused unless every one is public. Shared with `/api/tls`.
+pub(super) async fn resolve(st: &State, name: &str) -> Result<IpAddr, ApiError> {
     let upstream = || ApiError::Upstream("DNS did not answer in time. Retry shortly.".into());
     let answer = tokio::time::timeout(
         st.upstream_timeout,
