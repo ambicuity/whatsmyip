@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -22,6 +22,8 @@ const MIN_TOOL_ZOOM: f64 = 0.55;
 const MIN_HOME_ZOOM: f64 = 0.45;
 /// Later re-fits, for fonts and data that arrive after the first frame.
 const LATER_MS: [u64; 2] = [600, 1500];
+/// The inline sponsor strip's top margin (`.sp-inline`).
+const STRIP_GAP: f64 = 20.0;
 
 /// Asks the open page to fit again when a tool's own content changes size (results,
 /// answers, toggles), as the design re-fits after every render.
@@ -71,6 +73,19 @@ fn set(el: &HtmlElement, prop: &str, value: Option<String>) {
 }
 
 /// Scales a dashboard tool so its height fits between its top and the window bottom.
+/// Height of the sponsor strip inside `scope` (`None`: the whole document), so the page
+/// leaves room for it on screen as the design does.
+fn strip_height(scope: Option<&web_sys::Element>, kind: &str) -> f64 {
+    let sel = format!("[data-sponsors=\"{kind}\"]");
+    let found = match scope {
+        Some(s) => s.query_selector(&sel).ok().flatten(),
+        None => web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.query_selector(&sel).ok().flatten()),
+    };
+    found.map_or(0.0, |e| e.get_bounding_client_rect().height())
+}
+
 pub fn fit_tool(el: &HtmlElement) {
     let Some((w, h)) = window_size() else { return };
     if w < NARROW_PX {
@@ -80,7 +95,11 @@ pub fn fit_tool(el: &HtmlElement) {
     let scroll_y = web_sys::window()
         .and_then(|win| win.scroll_y().ok())
         .unwrap_or(0.0);
-    let avail = h - (el.get_bounding_client_rect().top() + scroll_y) - BOTTOM_GAP;
+    let strip = el
+        .parent_element()
+        .map_or(0.0, |p| strip_height(Some(&p), "inline"));
+    let strip = if strip > 0.0 { strip + STRIP_GAP } else { 0.0 };
+    let avail = h - (el.get_bounding_client_rect().top() + scroll_y) - BOTTOM_GAP - strip;
     let mut zoom = 1.0;
     set(el, "zoom", Some("1".into()));
     for _ in 0..4 {
@@ -122,12 +141,21 @@ fn home_need(grid: &HtmlElement, zoom: f64) -> f64 {
 /// Scales Home's card grid so it fits under the header.
 pub fn fit_home(grid: &HtmlElement) {
     let Some((w, h)) = window_size() else { return };
+    let main = grid
+        .parent_element()
+        .and_then(|p| wasm_bindgen::JsCast::dyn_into::<HtmlElement>(p).ok());
     if w < NARROW_PX {
         set(grid, "zoom", None);
         set(grid, "height", None);
+        if let Some(m) = &main {
+            set(m, "height", None);
+        }
         return;
     }
-    let avail = h - HEADER_PX;
+    let avail = h - HEADER_PX - strip_height(None, "full");
+    if let Some(m) = &main {
+        set(m, "height", Some(format!("{avail}px")));
+    }
     let mut zoom = 1.0;
     set(grid, "zoom", Some("1".into()));
     set(grid, "height", Some(format!("{avail}px")));

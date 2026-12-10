@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.10 · Updated: 2026-12-09
+// Version: 0.1.11 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -9,6 +9,7 @@ use crate::components::fit;
 use crate::components::offline::Online;
 use crate::components::search::PendingInput;
 use crate::components::sidebar::Sidebar;
+use crate::components::sponsors::SponsorStrip;
 use crate::pages::browser::{self, BrowserPage};
 use crate::pages::calc::{self, CalcPage};
 use crate::pages::connectivity::{self, ConnectivityPage};
@@ -161,6 +162,7 @@ pub fn Dashboard(
                     (true, None) => tool_view(current),
                 }}
                 </div>
+                <SponsorStrip />
             </main>
         </div>
     }

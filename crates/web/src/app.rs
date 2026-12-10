@@ -1,15 +1,17 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-09
+// Version: 0.1.6 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Root component: providers, header and the page switch.
 
 use crate::components::fabs::Fabs;
+use crate::components::footer::SiteFooter;
 use crate::components::header::{Header, HeaderStatus, NavKey};
 use crate::components::offline::provide_network;
 use crate::components::report::{self, ReportPanel};
 use crate::components::search::PendingInput;
+use crate::components::sponsors::SponsorStrip;
 use crate::pages::dashboard::{Dashboard, DrawerCtx};
 use crate::pages::docs::DocsPage;
 use crate::pages::home::Home;
@@ -124,6 +126,7 @@ pub fn App() -> impl IntoView {
     let on_menu = Callback::new(move |_| drawer.set(!drawer.get_untracked()));
     let side = Memo::new(move |_| has_sidebar(&route.get()));
     let page = section_view(route);
+    let home = Memo::new(move |_| matches!(route.get(), Route::Home));
     let fabs =
         Memo::new(move |_| matches!(route.get(), Route::Home | Route::Dashboard | Route::Tool(_)));
     view! {
@@ -136,6 +139,8 @@ pub fn App() -> impl IntoView {
                 }
             }}
             {page}
+            {move || home.get().then(|| view! { <SponsorStrip full=true /> })}
+            <SiteFooter />
             {move || fabs.get().then(|| view! { <Fabs /> })}
             <ReportPanel />
         </div>
