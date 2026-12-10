@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -290,4 +290,20 @@ async fn censorship_slow_site_keeps_the_vantages() {
     assert_eq!(v["server"].as_array().unwrap().len(), 6);
     assert_eq!(v["reach"]["ok"], false);
     assert_eq!(v["reach"]["detail"], "timed out");
+}
+
+#[tokio::test]
+async fn censorship_busy_when_every_check_slot_is_taken() {
+    let probe = FakeProbe::new("1.128.0.1");
+    let (st, reach) = with(probe.clone(), Ok(vec!["1.128.0.1".into()]));
+    let st = State {
+        probe_slots: Arc::new(tokio::sync::Semaphore::new(0)),
+        ..st
+    };
+    let (status, headers, body) = get(st, "/api/censorship/example.com", &[]).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert_eq!(json(&body)["error"]["code"], "busy");
+    assert_eq!(headers.get("retry-after").unwrap(), "15");
+    assert!(probe.asked.lock().unwrap().is_empty());
+    assert!(reach.0.lock().unwrap().is_empty());
 }
