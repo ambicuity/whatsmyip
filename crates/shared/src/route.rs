@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -31,6 +31,8 @@ pub enum Route {
     Tool(String),
     Docs(String),
     Settings(String),
+    /// A shared report, by its share-link id (`/r/{id}` redirects here).
+    Report(String),
     /// Unknown path, kept (with a leading `/`) so the Not Found page can show it.
     NotFound(String),
 }
@@ -52,6 +54,7 @@ pub fn parse(hash: &str) -> Route {
         ("tool", n) if is_tool(n) => Route::Tool(name),
         ("docs", n) if is_doc(n) => Route::Docs(name),
         ("settings", n) if is_setting(n) => Route::Settings(name),
+        ("r", n) => crate::report::parse_id(n).map_or_else(not_found, Route::Report),
         _ => not_found(),
     }
 }
@@ -78,6 +81,7 @@ pub fn to_hash(route: &Route) -> String {
         Route::Tool(n) => format!("#/tool/{}", enc(n)),
         Route::Docs(n) => format!("#/docs/{}", enc(n)),
         Route::Settings(n) => format!("#/settings/{}", enc(n)),
+        Route::Report(id) => format!("#/r/{}", enc(id)),
         Route::NotFound(p) => format!("#{p}"),
     }
 }
@@ -119,6 +123,18 @@ mod tests {
         assert_eq!(parse("#/docs/nope"), Route::NotFound("/docs/nope".into()));
         assert_eq!(parse("#/xyz"), Route::NotFound("/xyz".into()));
         assert_eq!(parse("#/tool"), Route::NotFound("/tool".into()));
+    }
+
+    #[test]
+    fn share_links_route_to_the_viewer() {
+        assert_eq!(parse("#/r/aZ09bY18cX"), Route::Report("aZ09bY18cX".into()));
+        assert_eq!(
+            to_hash(&Route::Report("aZ09bY18cX".into())),
+            "#/r/aZ09bY18cX"
+        );
+        for bad in ["#/r/short", "#/r/aZ09bY18c%3C", "#/r/", "#/r"] {
+            assert!(matches!(parse(bad), Route::NotFound(_)), "{bad}");
+        }
     }
 
     #[test]

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.13 · Updated: 2026-12-09
+// Version: 0.1.15 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -11,6 +11,7 @@ pub mod busy;
 pub mod censorship;
 pub mod client_ip;
 pub mod config;
+pub mod db;
 pub mod dns;
 pub mod dnsbl;
 pub mod dnssec;
@@ -23,9 +24,11 @@ pub mod oui;
 pub mod rate_limit;
 pub mod rdap;
 pub mod reach;
+pub mod reports;
 pub mod resolvers;
 mod routes;
 pub mod speed;
+pub mod status;
 
 use axum::Router;
 use std::sync::Arc;
@@ -79,6 +82,12 @@ pub struct State {
     pub blocklist_visitors: Arc<busy::Visitors>,
     /// The DNS leak zone and its runs; `None` when the listener is not configured.
     pub leak: Option<Arc<leak::LeakZone>>,
+    /// SQLite; `None` without `DATA_DIR` or when it cannot be opened.
+    pub db: Option<Arc<db::Db>>,
+    /// Requests per minute, for Service Status.
+    pub requests: Arc<status::Requests>,
+    /// Share-link creates per client per hour.
+    pub report_quota: Arc<reports::Quota>,
 }
 
 /// Checks (resolver, censorship, blocklist) that may run at once on the server.
@@ -117,6 +126,9 @@ impl State {
             dnsbl_query_timeout: dnsbl::QUERY_TIMEOUT,
             blocklist_visitors: Arc::new(busy::Visitors::default()),
             leak: None,
+            db: None,
+            requests: Arc::new(status::Requests::default()),
+            report_quota: Arc::new(reports::Quota::default()),
         }
     }
 }
@@ -128,6 +140,10 @@ pub fn app(state: State) -> Router {
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             rate_limit::limit,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            status::count_requests,
         ))
         .layer(axum::middleware::from_fn(format::format_errors))
         .layer(CorsLayer::permissive())

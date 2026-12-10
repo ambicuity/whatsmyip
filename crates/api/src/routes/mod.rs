@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.10 · Updated: 2026-12-09
+// Version: 0.1.11 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -16,8 +16,10 @@ mod ip;
 mod leak;
 mod mac;
 mod mtr;
+mod report;
 mod resolvers;
 mod speed;
+mod status;
 mod whois;
 
 use crate::{ApiError, State};
@@ -54,6 +56,13 @@ pub fn router() -> Router<State> {
         .route("/api/leak/{token}", get(leak::report))
         .route("/api/headers", get(headers::headers))
         .route("/api/health", get(health::health))
+        .route("/api/status", get(status::status))
+        .route(
+            "/api/report",
+            post(report::create).layer(DefaultBodyLimit::max(crate::reports::MAX_BODY + 1)),
+        )
+        .route("/api/report/{id}", get(report::read))
+        .route("/r/{id}", get(report::short))
         .route("/api/speed/down", get(speed::down))
         .route(
             "/api/speed/up",

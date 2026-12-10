@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,12 +7,14 @@
 //! when the visitor presses the button and runs against the IPv4-only host (this site's own
 //! host when that cannot be reached). Global Latency needs the server-side tools (Phase 4).
 
+mod latency;
 mod parts;
 
 use crate::pages::values::NA;
 use crate::probe::rtt;
 use crate::probe::speed::{self, Phase, Progress, SpeedRun};
 use crate::visitor::{Load, use_results, use_visitor};
+use latency::Latency;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shared::connectivity::{ipv4_origin, stack_label};
@@ -222,6 +224,16 @@ fn title_case(s: &str) -> String {
         .replace("-stack", "-Stack")
 }
 
+fn latency_label(lat: Latency) -> String {
+    if lat.busy.get() {
+        format!("TESTING… {}%", lat.progress())
+    } else if lat.idle() {
+        "RUN TEST".into()
+    } else {
+        "RETEST NOW".into()
+    }
+}
+
 fn run_label(state: SpeedState) -> String {
     if state.running.get() {
         let pct = state.live.with(|p| p.map_or(0, |p| p.pct));
@@ -251,6 +263,20 @@ pub fn SpeedPage(#[prop(into)] tool: Signal<String>) -> impl IntoView {
             }
         }
     });
+    let lat = Latency::new();
+    on_cleanup(move || lat.close());
+    Effect::new(move |_| {
+        if tool.get() == LATENCY && lat.idle() {
+            lat.run(results);
+        }
+    });
+    // Arcs go to the regions measured in this visit.
+    let targets = Signal::derive(move || {
+        results
+            .latency
+            .with(|l| l.iter().flatten().map(|e| (e.lat, e.lng)).collect())
+    });
+    let on_latency = move || tool.get() == LATENCY;
     let protocol = Signal::derive(move || parts::protocol(state));
     let active = move |t: &'static str| Signal::derive(move || tool.get() == t);
     view! {
@@ -264,17 +290,17 @@ pub fn SpeedPage(#[prop(into)] tool: Signal<String>) -> impl IntoView {
                     </div>
                     <div class="sp-actions">
                         <button class="sp-proto" title="The protocol your browser used; it cannot be chosen.">"Protocol: "{protocol}</button>
-                        <button class="sp-run" class:busy=move || state.running.get() disabled=move || state.held.get() on:click=move |_| state.run()>
-                            <crate::components::icon::Icon id="i-refresh" size=16 />{move || run_label(state)}
+                        <button class="sp-run" class:busy=move || if on_latency() { lat.busy.get() } else { state.running.get() } disabled=move || !on_latency() && state.held.get() on:click=move |_| if on_latency() { lat.run(results) } else { state.run() }>
+                            <crate::components::icon::Icon id="i-refresh" size=16 />{move || if on_latency() { latency_label(lat) } else { run_label(state) }}
                         </button>
                     </div>
                 </div>
             </div>
             <div class="sp-grid">
                 {parts::throughput(state, active(SPEED))}
-                {parts::globe_panel()}
+                {parts::globe_panel(targets)}
             </div>
-            {parts::edges(active(LATENCY))}
+            {latency::card(lat, active(LATENCY))}
         </div>
     }
 }

@@ -63,3 +63,17 @@ fn compose_passes_the_dns_leak_settings_and_publishes_port_53() {
         "no extra capability: {stage}"
     );
 }
+
+#[test]
+fn image_and_compose_give_the_database_a_writable_volume() {
+    // The container is read_only: SQLite (and its WAL files) needs its own volume.
+    let stage = runtime_stage();
+    assert!(
+        stage.contains("mkdir -p /data/db") && stage.contains("chown 65532:65532 /data/db"),
+        "{stage}"
+    );
+    assert!(stage.contains("DATA_DIR=/data/db"), "{stage}");
+    let compose = std::fs::read_to_string("../../compose.yml").unwrap_or_default();
+    assert!(compose.contains("- db:/data/db"), "{compose}");
+    assert!(compose.contains("\n  db:"), "{compose}");
+}

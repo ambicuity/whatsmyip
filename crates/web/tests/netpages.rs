@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-09
+// Version: 0.1.5 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -550,7 +550,12 @@ async fn speed_run_fills_page_and_results() {
     let t = text(&el);
     assert!(t.contains("RETEST NOW") && t.contains(" Mbps"), "{t}");
     assert!(t.contains("Bufferbloat: Grade "), "{t}");
-    assert!(!t.contains("Not run yet"));
+    let speed = el
+        .query_selector("[data-part=speed]")
+        .unwrap()
+        .and_then(|p| p.text_content())
+        .unwrap_or_default();
+    assert!(!speed.contains("Not run yet"), "{speed}");
     drop(handle);
     el.remove();
 }
@@ -661,14 +666,20 @@ async fn speed_stops_on_unmount() {
 }
 
 #[wasm_bindgen_test]
-async fn edge_matrix_not_run_and_highlighted_for_its_tool() {
+async fn latency_matrix_highlighted_for_its_tool() {
+    // Opening the tool runs it: every region fails here, so nothing leaves the test.
+    let orig = replace(
+        "fetch",
+        r#"function() { return Promise.reject(new TypeError("Failed to fetch")); }"#,
+    );
     let (el, handle, _) = mount_with(speed_page(LATENCY));
     tick(30).await;
     let t = text(&el);
     assert!(
-        t.contains("GLOBAL EDGE LATENCY MATRIX (CF ANYCAST)") && t.contains("NOT RUN"),
+        t.contains("GLOBAL LATENCY MATRIX (AWS REGIONS, FROM YOUR BROWSER)"),
         "{t}"
     );
+    assert!(!t.contains("CF ANYCAST"), "{t}");
     assert!(
         el.query_selector("[data-part=latency].active")
             .unwrap()
@@ -679,6 +690,7 @@ async fn edge_matrix_not_run_and_highlighted_for_its_tool() {
             .unwrap()
             .is_none()
     );
+    restore("fetch", orig);
     drop(handle);
     el.remove();
 }

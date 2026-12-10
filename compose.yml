@@ -1,5 +1,5 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.1 · Updated: 2026-12-09
+# Version: 0.1.2 · Updated: 2026-12-09
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -26,6 +26,8 @@ services:
       LEAK_DNS_ADDR: ${LEAK_DNS_ADDR:-}
     volumes:
       - geoip:/data/geoip:ro
+      # SQLite: status history and share links (the container itself is read-only).
+      - db:/data/db
       - ./data/oui.csv:/data/oui.csv:ro
     read_only: true
     restart: unless-stopped
@@ -43,3 +45,4 @@ services:
 
 volumes:
   geoip:
+  db:

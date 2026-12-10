@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.7 · **Updated:** 2026-12-09\
+**Version:** 0.1.8 · **Updated:** 2026-12-09\
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -38,7 +38,12 @@ curl --data-binary @file https://whatsmyip.riteshrana.engineer/api/speed/up     
 curl 'https://whatsmyip.riteshrana.engineer/api/mtr/example.com?packets=10'                  # MTR trace over IPv4, 10 to 50 packets, up to 60 s
 curl -X POST https://whatsmyip.riteshrana.engineer/api/leak     # DNS leak run: a token and 12 random names on our DNS zone
 curl https://whatsmyip.riteshrana.engineer/api/leak/TOKEN       # after looking those names up: the resolvers that asked our DNS server
+curl https://whatsmyip.riteshrana.engineer/api/status            # hours the API ran in the last 30 days, request rate, memory
+curl -X POST --data '{"ttl_s":3600,"report":{"note":"hi"}}' https://whatsmyip.riteshrana.engineer/api/report   # store a report: {"id", "expires"}
+curl https://whatsmyip.riteshrana.engineer/r/ID                  # a shared report as JSON (browsers open it on the site)
 ```
+
+The Global Latency Test has no API call: it times AWS regions from your own browser.
 
 ## Privacy
 
@@ -46,6 +51,7 @@ curl https://whatsmyip.riteshrana.engineer/api/leak/TOKEN       # after looking 
 - Visitor IPs are not logged or sold.
 - Outside services are contacted only by tools you run yourself (for example Whois or a blocklist check).
 - The DNS leak test keeps the addresses of the resolvers that looked up its test names for 2 minutes, then deletes them (your own address only if you run your own resolver).
+- A share link stores only the report you chose to share, until the expiry you picked (15 minutes to 30 days); mask IP tails first to leave your full address out.
 - Settings and snapshots stay in your browser.
 
 ## Built with
@@ -54,7 +60,7 @@ curl https://whatsmyip.riteshrana.engineer/api/leak/TOKEN       # after looking 
 |---|---|
 | Website | Rust, Leptos, WebAssembly, served from GitHub Pages |
 | API | Rust, Axum, Tokio |
-| Edge | Cloudflare |
+| Edge | Cloudflare, with a Rust Worker that sends API paths and terminal clients to the API |
 
 ## Build from source
 
@@ -62,6 +68,7 @@ curl https://whatsmyip.riteshrana.engineer/api/leak/TOKEN       # after looking 
 cargo test --workspace
 trunk serve --config crates/web/Trunk.toml   # website on :8080
 cargo run -p api                             # API on :8090
+cargo test --manifest-path crates/worker/Cargo.toml   # the Worker builds on its own
 ```
 
 ## Licence

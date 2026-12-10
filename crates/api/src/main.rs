@@ -1,11 +1,12 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.5 · Updated: 2026-12-09
+// Version: 0.2.6 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! whatsmyip API server. Logs start-up and data-file status only: never request data.
 
 use api::config::Config;
+use api::db::Db;
 use api::dns::HickoryDns;
 use api::geo::GeoDb;
 use api::leak::LeakZone;
@@ -102,6 +103,21 @@ async fn shutdown() {
 
 /// Binds the DNS leak listener when configured. A listener that cannot bind leaves the
 /// leak tests "not available" rather than issuing runs nothing would record.
+/// The database, or `None` (logged once): the API runs on without history and links.
+fn open_db(c: &Config) -> Option<Arc<Db>> {
+    let dir = c.data_dir.as_ref()?;
+    match Db::open(dir) {
+        Ok(db) => {
+            eprintln!("database: {}", dir.join(api::db::FILE).display());
+            Some(Arc::new(db))
+        }
+        Err(e) => {
+            eprintln!("database off ({e}); status history and share links read not available");
+            None
+        }
+    }
+}
+
 async fn start_leak(c: &Config) -> Option<Arc<LeakZone>> {
     let l = c.leak.as_ref()?;
     let zone = Arc::new(LeakZone::new(&l.zone, &l.ns)?);
@@ -131,9 +147,13 @@ async fn start_leak(c: &Config) -> Option<Arc<LeakZone>> {
 async fn run(c: Config) -> Result<(), Box<dyn Error>> {
     let state = State {
         leak: start_leak(&c).await,
+        db: open_db(&c),
         ..build_state(&c)?
     };
     spawn_geo_reload(state.geo.clone());
+    if let Some(db) = state.db.clone() {
+        tokio::spawn(api::status::sampler(db));
+    }
     let listener = tokio::net::TcpListener::bind(c.bind).await?;
     eprintln!(
         "whatsmyip-api {} listening on {}",

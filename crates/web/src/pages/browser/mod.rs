@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -99,7 +99,7 @@ fn chips(service: ServiceState, hop: Option<String>) -> impl IntoView {
     let lock = view! { <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" inner_html=LOCK_ICON></svg> };
     view! {
         <div class="br-chips">
-            {chip(view! { <Icon id="i-activity" size=14 /> }.into_any(), "API Uptime", na)}
+            {chip(view! { <Icon id="i-activity" size=14 /> }.into_any(), "API Uptime", Signal::derive(move || service.uptime().unwrap_or_else(|| NA.to_string())))}
             {chip(view! { <Icon id="icon-globe" size=14 /> }.into_any(), "GeoIP Engine", geo)}
             {chip(lock.into_any(), "TLS Version", na)}
             {chip(view! { <Icon id="i-lr" size=14 /> }.into_any(), "HTTP/3", Signal::derive(move || h3.clone()))}

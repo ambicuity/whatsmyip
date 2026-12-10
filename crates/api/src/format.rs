@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -16,7 +16,6 @@ use std::collections::HashMap;
 
 const NOT_AVAILABLE: &str = "not available";
 /// User agents that get plain text unless they ask for something else.
-const CLI_AGENTS: [&str; 3] = ["curl/", "wget/", "httpie/"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -41,8 +40,7 @@ impl Format {
         if let Some(f) = accept.and_then(Self::from_accept) {
             return Ok(f);
         }
-        let ua = user_agent.unwrap_or_default().to_ascii_lowercase();
-        let cli = CLI_AGENTS.iter().any(|a| ua.starts_with(a));
+        let cli = shared::cli::is_cli(user_agent);
         Ok(if cli { Format::Text } else { Format::Json })
     }
 

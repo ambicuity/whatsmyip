@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -172,4 +172,18 @@ async fn slow_list_reads_no_answer_not_a_timeout() {
             .iter()
             .all(|l| l["state"] == "no_answer")
     );
+}
+
+#[tokio::test]
+async fn blocklist_busy_when_every_check_slot_is_taken() {
+    let lists = Arc::new(FakeLists::default());
+    let st = State {
+        probe_slots: Arc::new(tokio::sync::Semaphore::new(0)),
+        ..with(lists.clone())
+    };
+    let (status, headers, body) = get(st, "/api/blocklist/1.2.3.4", &[]).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert_eq!(json(&body)["error"]["code"], "busy");
+    assert_eq!(headers.get("retry-after").unwrap(), "15");
+    assert!(lists.seen.lock().unwrap().is_empty());
 }

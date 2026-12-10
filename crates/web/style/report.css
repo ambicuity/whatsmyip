@@ -1,5 +1,5 @@
 /* Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-   Version: 0.1.0 · Updated: 2026-12-08
+   Version: 0.1.1 · Updated: 2026-12-09
    Copyright © 2026 Ritesh Rana. All rights reserved.
    SPDX-License-Identifier: AGPL-3.0-or-later */
 
@@ -42,7 +42,18 @@
 .rp-prev-tog.open svg{transform:rotate(0deg)}
 .rp-json{max-height:220px;overflow:auto;padding:12px 14px;border-radius:8px;border:1px solid var(--border);background:var(--inset);font:400 12.5px/1.6 'JetBrains Mono',monospace;color:var(--text);white-space:pre;filter:var(--ip-filter,none)}
 .rp-actions{display:flex;flex-wrap:wrap;gap:10px}
-.rp-link{display:flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:8px;border:0;background:var(--blue);color:#fff;font:600 14.5px Inter,sans-serif;cursor:not-allowed;opacity:.5}
+.rp-link{display:flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:8px;border:0;background:var(--blue);color:#fff;font:600 14.5px Inter,sans-serif;cursor:pointer}
+.rp-link.dim{opacity:.5}
+.rp-link:disabled{cursor:progress}
+.rp-made{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:8px;border:1px solid var(--green-border);background:var(--green-bg);font:400 13px 'JetBrains Mono',monospace;color:var(--green-text)}
+.rp-made-url{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp-made-note{font-family:Inter,sans-serif;font-size:12.5px;white-space:nowrap}
+.rp-fail{padding:9px 12px;border-radius:8px;border:1px solid var(--red);color:var(--red);font-size:13.5px}
 .rp-dl{display:flex;align-items:center;gap:8px;height:42px;padding:0 16px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font:500 14.5px Inter,sans-serif;cursor:pointer}
 .rp-dl.dim{opacity:.5}
 @media (prefers-reduced-motion:reduce){.rp-switch,.rp-knob,.rp-prev-tog svg{transition:none}}
+/* Shared report viewer (#/r/{id}): the panel's card, in the page instead of over it. */
+.rv{display:grid;place-items:start center;padding:32px 20px 60px}
+.rv-card{max-height:none;box-shadow:none}
+.rv-json{max-height:none}
+.rv-gone{color:var(--text)}

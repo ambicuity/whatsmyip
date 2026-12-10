@@ -1,0 +1,39 @@
+# Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+# Version: 0.1.0 · Updated: 2026-12-09
+# Copyright © 2026 Ritesh Rana. All rights reserved.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Cloudflare Worker in front of the site. Secret: `wrangler secret put ORIGIN_SECRET`
+# (the same value as the API's ORIGIN_SECRET). Only these paths run the Worker; every
+# other path goes straight to GitHub Pages.
+
+name = "whatsmyip-router"
+main = "build/worker/shim.mjs"
+compatibility_date = "2026-12-01"
+
+[build]
+command = "cargo install -q worker-build && worker-build --release"
+
+[vars]
+# The API host (DNS only, not proxied, so it is never routed back through this Worker).
+API_ORIGIN = "https://ipv4.whatsmyip.riteshrana.engineer"
+
+[[routes]]
+pattern = "whatsmyip.riteshrana.engineer/"
+zone_name = "riteshrana.engineer"
+
+[[routes]]
+pattern = "whatsmyip.riteshrana.engineer/ip"
+zone_name = "riteshrana.engineer"
+
+[[routes]]
+pattern = "whatsmyip.riteshrana.engineer/json"
+zone_name = "riteshrana.engineer"
+
+[[routes]]
+pattern = "whatsmyip.riteshrana.engineer/api*"
+zone_name = "riteshrana.engineer"
+
+[[routes]]
+pattern = "whatsmyip.riteshrana.engineer/r/*"
+zone_name = "riteshrana.engineer"

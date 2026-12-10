@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-09
+// Version: 0.1.5 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -114,7 +114,7 @@ async fn fps_stops_after_unmount() {
 
 // ---- Service Status & Browser Information ----
 
-use shared::api::{HeaderEcho, IpInfo};
+use shared::api::{HeaderEcho, IpInfo, Status, StatusBar};
 use web::pages::browser::{
     BROWSER, BrowserPage, HeadersCard, HeadersState, Health, HealthBuilds, ServiceCard,
     ServiceState, TlsCard, active_polls,
@@ -211,13 +211,105 @@ async fn service_card_operational_with_measured_latency() {
     let t = text(&el);
     assert!(t.contains("OPERATIONAL") && t.contains("4.2ms"), "{t}");
     assert!(t.contains("Synced (Updated 2026-12-01)"));
+    assert_eq!(
+        t.matches("not available").count(),
+        7,
+        "no /api/status yet: throughput, memory, GeoIP lookup, DNS anycast, both gateways, CLI: {t}"
+    );
     assert!(
-        t.contains("not available"),
-        "throughput and memory have no source yet"
+        !t.contains("OPERATIONAL ·"),
+        "no uptime without history: {t}"
+    );
+    assert_eq!(
+        el.query_selector_all(".br-bar.nodata").unwrap().length(),
+        60
     );
     assert_no_samples(&t);
     drop(handle);
     el.remove();
+}
+
+fn replace_fetch(js: &str) -> wasm_bindgen::JsValue {
+    let w: wasm_bindgen::JsValue = web_sys::window().unwrap().into();
+    let orig = js_sys::Reflect::get(&w, &"fetch".into()).unwrap();
+    let make = js_sys::Function::new_with_args("orig", &format!("return ({js});"));
+    let new = make.call1(&wasm_bindgen::JsValue::NULL, &orig).unwrap();
+    js_sys::Reflect::set(&w, &"fetch".into(), &new).unwrap();
+    orig
+}
+
+fn restore_fetch(orig: wasm_bindgen::JsValue) {
+    let w: wasm_bindgen::JsValue = web_sys::window().unwrap().into();
+    js_sys::Reflect::set(&w, &"fetch".into(), &orig).unwrap();
+}
+
+fn sample_status() -> Status {
+    let bar = |up: u8, hours: u8| StatusBar {
+        start: "2026-12-09 00:00".into(),
+        hours_up: up,
+        hours,
+    };
+    let mut bars = vec![bar(0, 0); 57];
+    bars.extend([bar(12, 12), bar(11, 12), bar(6, 6)]);
+    Status {
+        uptime_pct: Some(29.0 * 100.0 / 30.0),
+        hours_up: 29,
+        hours_since_first: 30,
+        memory_bytes: Some(23_592_960),
+        requests_per_s: Some(0.25),
+        bars,
+    }
+}
+
+#[wasm_bindgen_test]
+async fn service_card_reads_the_status_history() {
+    let state = ServiceState::new();
+    state.health.set(Query::Done(Health {
+        geoip: HealthBuilds { city: None },
+    }));
+    state.status.set(Query::Done(sample_status()));
+    let (el, handle) =
+        mount_with(move || view! { <ServiceCard state=state active=true /> }.into_any());
+    tick(20).await;
+    let t = text(&el);
+    assert!(t.contains("OPERATIONAL · 96.67%"), "{t}");
+    assert!(t.contains("0.25 req/s") && t.contains("22.5 MB"), "{t}");
+    let count = |sel: &str| el.query_selector_all(sel).unwrap().length();
+    assert_eq!(
+        (
+            count(".br-bar.up"),
+            count(".br-bar.part"),
+            count(".br-bar.nodata")
+        ),
+        (2, 1, 57)
+    );
+    let part = el.query_selector(".br-bar.part").unwrap().unwrap();
+    assert_eq!(
+        part.get_attribute("title").as_deref(),
+        Some("2026-12-09 00:00 UTC: up 11 of 12 hours")
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn page_chip_shows_api_uptime_only_from_history() {
+    // `fetch` answers /api/status with history and everything else with 404.
+    let body = serde_json::to_string(&sample_status()).unwrap();
+    let orig = replace_fetch(&format!(
+        r#"function(input) {{
+            const url = typeof input === "string" ? input : input.url;
+            if (url.endsWith("/api/status")) return Promise.resolve(new Response({body:?}, {{status: 200, headers: {{"content-type": "application/json"}}}}));
+            return Promise.resolve(new Response("{{}}", {{status: 404}}));
+        }}"#
+    ));
+    let (el, handle) = mount_with(|| view! { <BrowserPage tool=BROWSER.to_string() /> }.into_any());
+    tick(150).await;
+    let t = text(&el);
+    assert!(t.contains("API Uptime: 96.67%"), "{t}");
+    drop(handle);
+    el.remove();
+    restore_fetch(orig);
 }
 
 #[wasm_bindgen_test]
@@ -517,4 +609,29 @@ async fn atlas_toggles_rotation_label() {
     assert!(text(&el).contains("3D ROTATION: PAUSED"));
     drop(handle);
     el.remove();
+}
+
+#[wasm_bindgen_test]
+fn service_status_docs_describe_the_real_record() {
+    let doc = web::content::tools::find("Service Status").expect("doc");
+    assert_eq!(doc.endpoint, "status");
+    let sample = serde_json::to_value(sample_status()).unwrap();
+    for f in doc.fields {
+        assert!(
+            sample.get(f.0).is_some(),
+            "documents {}, not in /api/status",
+            f.0
+        );
+    }
+    let all = format!("{} {:?} {:?}", doc.summary, doc.how, doc.tips);
+    for claim in [
+        "30 seconds",
+        "multiple regions",
+        "Synthetic",
+        "ncident",
+        "degraded minutes",
+        "anycast",
+    ] {
+        assert!(!all.contains(claim), "claims {claim:?}: {all}");
+    }
 }

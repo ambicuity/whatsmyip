@@ -1,5 +1,5 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.4 · Updated: 2026-12-09
+# Version: 0.1.5 · Updated: 2026-12-09
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -26,9 +26,11 @@ RUN apt-get update \
  && chmod u-s /usr/bin/mtr-packet \
  && apt-get purge -y libcap2-bin \
  && rm -rf /var/lib/apt/lists/* \
- && useradd --uid 65532 --no-create-home --shell /usr/sbin/nologin nonroot
+ && useradd --uid 65532 --no-create-home --shell /usr/sbin/nologin nonroot \
+ && mkdir -p /data/db && chown 65532:65532 /data/db
 COPY --from=build /api /usr/local/bin/whatsmyip-api
-ENV BIND_ADDR=0.0.0.0:8090 GEOIP_DIR=/data/geoip OUI_PATH=/data/oui.csv MTR_BIN=/usr/bin/mtr
+# SQLite (status history, share links) lives in /data/db: mount a volume there.
+ENV BIND_ADDR=0.0.0.0:8090 GEOIP_DIR=/data/geoip OUI_PATH=/data/oui.csv MTR_BIN=/usr/bin/mtr DATA_DIR=/data/db
 # The DNS leak listener is off unless LEAK_ZONE, LEAK_NS and LEAK_DNS_ADDR are all set. It
 # listens on 5353 inside the container (a non-root user cannot bind 53, and no extra
 # capability is needed); publish it as port 53: -p 53:5353/udp -p 53:5353/tcp.

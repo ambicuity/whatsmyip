@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,7 +8,7 @@
 //! so nothing is ever fetched), which makes the visitor's resolvers query our DNS
 //! listener. The report then lists those resolvers. Stops as soon as the page closes.
 
-use super::{now_ms, sleep};
+use super::{sleep, timed_get};
 use crate::net::{get_json, post_json};
 use shared::api::{LeakReport, LeakStart};
 use shared::netstats::summary;
@@ -16,11 +16,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use wasm_bindgen::JsCast;
-use wasm_bindgen_futures::JsFuture;
-use web_sys::{
-    AbortController, Request, RequestCache, RequestCredentials, RequestInit, RequestMode,
-};
 
 /// Names looked up at once.
 pub const ROUND: usize = 4;
@@ -84,24 +79,6 @@ async fn lookups(names: &[String]) -> Vec<Option<f64>> {
 
 /// Time until the browser gave up on `https://{name}/`, which is the DNS answer time.
 async fn lookup(name: &str) -> Option<f64> {
-    let controller = AbortController::new().ok()?;
-    let init = RequestInit::new();
-    init.set_method("GET");
-    init.set_mode(RequestMode::NoCors);
-    init.set_cache(RequestCache::NoStore);
-    init.set_credentials(RequestCredentials::Omit);
-    init.set_signal(Some(&controller.signal()));
-    let request = Request::new_with_str_and_init(&format!("https://{name}/"), &init).ok()?;
-    let timer = controller.clone();
-    leptos::task::spawn_local(async move {
-        sleep(LOOKUP_WAIT_MS).await;
-        timer.abort();
-    });
-    let start = now_ms()?;
-    let fetch = web_sys::window()?.fetch_with_request(&request);
-    let _ = JsFuture::from(fetch)
-        .await
-        .map(|r| r.dyn_into::<web_sys::Response>());
-    let ms = now_ms()? - start;
-    (!controller.signal().aborted()).then_some(ms)
+    let t = timed_get(&format!("https://{name}/"), LOOKUP_WAIT_MS).await?;
+    (!t.cut_off).then_some(t.ms)
 }

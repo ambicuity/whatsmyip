@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -17,7 +17,6 @@ use leptos::prelude::*;
 use shared::connectivity::protocol_name;
 use shared::netstats::{bufferbloat_of, scaled};
 
-const LATER: &str = "Runs with the server-side tools (coming soon).";
 const NOT_RUN: &str = "Not run yet";
 
 /// The protocol of the last run, else of the page load.
@@ -144,7 +143,7 @@ fn on_off(on: RwSignal<bool>) -> &'static str {
     if on.get() { "ON" } else { "OFF" }
 }
 
-pub(crate) fn globe_panel() -> impl IntoView {
+pub(crate) fn globe_panel(targets: Signal<Vec<(f64, f64)>>) -> impl IntoView {
     let visitor = use_visitor();
     let (rotate, ping, arcs) = (
         RwSignal::new(true),
@@ -162,7 +161,7 @@ pub(crate) fn globe_panel() -> impl IntoView {
             <span class="sp-card-title"><Icon id="icon-globe" size=16 />"3D GLOBE LATENCY ARCS & VISUALIZER"</span>
             <div class="sp-globe-stage">
                 <div class="sp-globe-canvas">
-                    <Globe variant=GlobeVariant::Panel glass=true rotate=rotate satellite=false ping=ping arcs=arcs origin=origin targets=Signal::derive(Vec::new) />
+                    <Globe variant=GlobeVariant::Panel glass=true rotate=rotate satellite=false ping=ping arcs=arcs origin=origin targets=targets />
                 </div>
                 <div class="sp-globe-left">
                     <button class="sp-chip" on:click=move |_| rotate.update(|v| *v = !*v)>{move || format!("Rotation: Auto [Toggle {}]", on_off(rotate))}</button>
@@ -173,16 +172,6 @@ pub(crate) fn globe_panel() -> impl IntoView {
                     <button class="sp-chip" on:click=move |_| arcs.update(|v| *v = !*v)><Icon id="i-spline" size=14 />{move || format!("Arc Visualizer [{}]", on_off(arcs))}</button>
                 </div>
             </div>
-        </div>
-    }
-}
-
-pub(crate) fn edges(active: Signal<bool>) -> impl IntoView {
-    view! {
-        <div class="sp-card sp-edges" class:active=move || active.get() data-part="latency">
-            <span class="sp-card-title plain"><Icon id="i-clock" size=16 />"GLOBAL EDGE LATENCY MATRIX (CF ANYCAST)"</span>
-            <span class="sp-notrun"><Icon id="icon-shield" size=13 />"NOT RUN"</span>
-            <span class="sp-note">{LATER}</span>
         </div>
     }
 }
