@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.7 · Updated: 2026-12-09
+// Version: 0.1.8 · Updated: 2026-12-09
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -96,6 +96,10 @@ const LEAK = {
     { ip: '1.1.1.1', asn: 'AS13335', org: 'Cloudflare, Inc.', country_code: 'US', city: 'Los Angeles', kind: 'public', name: 'Cloudflare', queries: 2 },
     { ip: '1.0.0.1', asn: 'AS13335', org: 'Cloudflare, Inc.', country_code: 'US', city: 'Los Angeles', kind: 'public', name: 'Cloudflare', queries: 2 },
   ],
+};
+const STATUS = {
+  uptime_pct: 99.5, hours_up: 199, hours_since_first: 200, memory_bytes: 23_592_960, requests_per_s: 1.25,
+  bars: Array.from({ length: 60 }, (_, i) => ({ start: '2026-12-01 00:00', hours_up: i < 43 ? 0 : 12, hours: i < 43 ? 0 : 12 })),
 };
 const ASN = { asn: 'AS13335', name: 'Cloudflare, Inc.', prefixes_v4: 1842, prefixes_v6: 1124, ipv4_addresses: 14_800_000 };
 const MAC = { mac: '3C:D9:2B:1A:4F:02', prefix: '3C:D9:2B', vendor: 'Apple Inc.', address: '1 Infinite Loop, Cupertino, CA 95014, United States' };
@@ -237,7 +241,7 @@ const SCREENS: Screen[] = [
       await setTexts(page, '.br-chip-v', ['99.998%', '100%', 'TLS 1.3', 'Active', 'SFO-Edge']);
       await setTexts(page, '.br-badge', ['OPERATIONAL · 99.998%']);
     },
-    // Measured here or "not available" until Phase 4; the design shows samples. The header
+    // Measured here (/api/status fixture) or "not available"; the design shows samples. The header
     // echo, WebGL values and frame rate are this browser's own.
     cover: ['.br-chips', '.br-ipchip', '.br-badge-row, .br-badge', '.br-metrics', '.br-bars', '.br-db-text', '.br-gws',
       '[data-part=browser] .br-body', '[data-part=viewport] .br-body', '[data-part=webgl] .br-facts',
@@ -319,6 +323,17 @@ const SCREENS: Screen[] = [
     },
     // Throughput, latency and the tested host are this run's; the design shows its sample.
     cover: ['.sp-ident', '.sp-proto', '.sp-run', 'all:.sp-big', 'all:.sp-sub', 'all:.sp-stat-v', 'all:.sp-meter', '.sp-edges'],
+    matchZoom: true,
+  },
+  {
+    name: 'latency', hash: '#/tool/Global%20Latency%20Test', nav: 'ALL TOOLS', tool: 'Global Latency Test', ready: '.sp-page',
+    prepare: async page => {
+      await page.waitForSelector('.sp-run:has-text("RETEST NOW")', { timeout: 60_000 });
+    },
+    // Regions are AWS's, measured here (relabelled card title); values are this run's.
+    cover: ['.sp-ident', '.sp-proto', '.sp-run', 'all:.sp-big', 'all:.sp-sub', 'all:.sp-stat-v', 'all:.sp-meter',
+      '.sp-edges .sp-card-title', 'all:.sp-edge-code', 'all:.sp-edge-badge', 'all:.sp-edge-city', 'all:.sp-edge-ms',
+      'all:.sp-edge-stats', 'all:.sp-edge-spark'],
     matchZoom: true,
   },
   {
@@ -436,7 +451,7 @@ const SCREENS: Screen[] = [
         });
       });
     },
-    // Only tests this browser ran are selectable; share links wait for Phase 4; the expiry
+    // Only tests this browser ran are selectable; the link's state is this session's; the expiry
     // starts from Settings (default 30 days) where the design always opens at 15 mins.
     cover: ['.rp-count', '.rp-chips', '.rp-link', '.rp-select'],
   },
@@ -467,6 +482,9 @@ async function stubApi(page: Page) {
   await page.route('**/api/speed/up', r => r.fulfill({ json: { received: r.request().postDataBuffer()?.length ?? 0 } }));
   // Tracker rows and anything else off this host fail, as a blocker would make them.
   await page.route(url => !['127.0.0.1', 'localhost'].includes(url.hostname), r => r.abort());
+  // Global Latency's AWS regions answer at once (registered after the abort, so it wins).
+  await page.route(url => url.hostname.endsWith('.amazonaws.com'), r => r.fulfill({ status: 200, body: 'healthy: dynamodb' }));
+  await page.route('**/api/status', r => r.fulfill({ json: STATUS }));
 }
 
 async function hideCanvases(page: Page) {
