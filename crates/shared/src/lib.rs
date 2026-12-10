@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.10 · Updated: 2026-12-10
+// Version: 0.1.11 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -22,6 +22,7 @@ pub mod land;
 pub mod latency;
 pub mod leak;
 pub mod macfacts;
+pub mod mailhdr;
 pub mod mtr;
 pub mod netstats;
 pub mod ports;

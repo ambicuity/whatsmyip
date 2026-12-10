@@ -1,20 +1,23 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! "Page Whois ASN MAC": Whois Search, ASN Profile Lookup and MAC Lookup share one page.
 //! Opening it asks only our own API; Whois (RDAP, a third party) runs on a visitor query.
+//! The Email Header Analyzer has its own page here and reads the paste in the browser.
 
 mod asn;
 mod links;
 mod mac;
+mod mailhdr;
 mod query;
 mod whois;
 
 pub use asn::{AsnCard, AsnState, asn_rows, ip_space};
 pub use links::{LinksCard, average};
 pub use mac::{MacCard, MacResult, MacState, MacView, Tone, mac_view};
+pub use mailhdr::{EMAIL_HEADERS, MailPage, delay_text, hop_cells, place, summary_tiles};
 pub use query::{Query, Timings};
 pub use whois::{WhoisCard, WhoisState, excerpt, whois_view};
 
