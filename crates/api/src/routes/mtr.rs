@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -91,7 +91,7 @@ fn locate(st: &State, mut hop: MtrHop) -> MtrHop {
     if !is_public(ip) {
         return hop;
     }
-    let info = st.geo.lookup(ip);
+    let info = st.geo.lookup_geolite(ip);
     hop.asn = info.asn_number.map(|n| format!("AS{n}"));
     hop.org = info.org;
     hop.city = info.city;

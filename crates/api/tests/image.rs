@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -87,4 +87,40 @@ fn build_and_runtime_stages_use_the_same_debian_release() {
     assert_eq!(froms.len(), 2, "{froms:?}");
     assert!(froms[0].contains("-slim-bookworm "), "{}", froms[0]);
     assert!(froms[1].contains("debian:12-slim"), "{}", froms[1]);
+}
+
+/// One service's block of compose.yml: its name line and the lines indented under it.
+fn compose_service(name: &str) -> String {
+    let compose = std::fs::read_to_string("../../compose.yml").unwrap_or_default();
+    let header = format!("  {name}:");
+    let mut lines = compose.lines().skip_while(|l| *l != header);
+    let Some(first) = lines.next() else {
+        return String::new();
+    };
+    let body: Vec<&str> = lines
+        .take_while(|l| l.is_empty() || l.starts_with("    "))
+        .collect();
+    format!("{first}\n{}", body.join("\n"))
+}
+
+#[test]
+fn compose_has_a_dbip_downloader_on_the_geoip_volume() {
+    let dbip = compose_service("dbip");
+    for part in [
+        "image: curlimages/curl",
+        "- geoip:/data",
+        "read_only: true",
+        "https://download.db-ip.com/free/dbip-city-lite-$${month}.mmdb.gz",
+        "date -u +%Y-%m",
+        "> /data/dbip-city-lite.mmdb.tmp",
+        "mv /data/dbip-city-lite.mmdb.tmp /data/dbip-city-lite.mmdb",
+        "sleep 604800",
+    ] {
+        assert!(dbip.contains(part), "{part}: {dbip}");
+    }
+    assert!(!dbip.contains("ports:"), "{dbip}");
+    // The API reads the file by this name from the same volume.
+    assert_eq!(api::geo::FALLBACK_FILE, "dbip-city-lite.mmdb");
+    let api = compose_service("api");
+    assert!(api.contains("- geoip:/data/geoip:ro"), "{api}");
 }

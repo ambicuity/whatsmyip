@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,6 +7,7 @@
 //! `None` means the value is unknown and the page shows "not available".
 
 use crate::api::IpInfo;
+use crate::format::mark_location;
 
 /// `37.7749° N, 122.4194° W` (four decimals, hemisphere letters).
 pub fn coords(lat: f64, lng: f64) -> String {
@@ -15,17 +16,19 @@ pub fn coords(lat: f64, lng: f64) -> String {
     format!("{:.4}° {ns}, {:.4}° {ew}", lat.abs(), lng.abs())
 }
 
-/// `City, SUB, Country Name`: the API's location with the trailing ISO code spelled out.
+/// `City, SUB, Country Name`: the API's location with the trailing ISO code spelled out,
+/// and a city from DB-IP marked " (approximate)".
 pub fn place(info: &IpInfo) -> Option<String> {
     let location = info.location.as_deref()?;
+    let source = info.city_source.as_deref();
     let Some(country) = info.country.as_deref() else {
-        return Some(location.to_string());
+        return Some(mark_location(location, source));
     };
     let mut parts: Vec<&str> = location.split(", ").collect();
     if let Some(last) = parts.last_mut() {
         *last = country;
     }
-    Some(parts.join(", "))
+    Some(mark_location(&parts.join(", "), source))
 }
 
 /// `Org / AS13335`, when both are known.
@@ -81,6 +84,29 @@ mod tests {
             ..london()
         };
         assert_eq!(place(&no_name).as_deref(), Some("London, ENG, GB"));
+    }
+
+    #[test]
+    fn place_marks_a_dbip_city_as_approximate() {
+        let dbip = IpInfo {
+            location: Some("Amsterdam, NL".into()),
+            country: Some("The Netherlands".into()),
+            city: Some("Amsterdam".into()),
+            city_source: Some("dbip".into()),
+            ..IpInfo::new("193.0.6.139".into())
+        };
+        assert_eq!(
+            place(&dbip).as_deref(),
+            Some("Amsterdam (approximate), The Netherlands")
+        );
+        let no_name = IpInfo {
+            country: None,
+            ..dbip
+        };
+        assert_eq!(
+            place(&no_name).as_deref(),
+            Some("Amsterdam (approximate), NL")
+        );
     }
 
     #[test]

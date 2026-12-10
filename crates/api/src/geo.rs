@@ -1,13 +1,15 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! GeoLite2 City and ASN. Files are read from disk, re-read when their mtime changes
-//! (geoipupdate replaces them), and a file that fails to open never replaces good data.
+//! GeoLite2 City and ASN, plus DB-IP City Lite as a city fallback. Files are read from
+//! disk, re-read when their mtime changes (geoipupdate and the `dbip` service replace
+//! them), and a file that fails to open never replaces good data.
 
 use maxminddb::{Reader, geoip2};
 use shared::api::{AsnProfile, IpInfo};
+use shared::format::{SOURCE_DBIP, SOURCE_GEOLITE};
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -16,6 +18,8 @@ use std::time::SystemTime;
 
 pub const CITY_FILE: &str = "GeoLite2-City.mmdb";
 pub const ASN_FILE: &str = "GeoLite2-ASN.mmdb";
+/// DB-IP City Lite (CC BY 4.0), same GeoIP2 City layout; used only for a missing city.
+pub const FALLBACK_FILE: &str = "dbip-city-lite.mmdb";
 const SECS_PER_DAY: u64 = 86_400;
 
 /// ASN → (name, IPv4 prefixes, IPv6 prefixes, IPv4 addresses), built once per ASN file.
@@ -30,6 +34,7 @@ struct Source {
 struct Loaded {
     city: Option<Arc<Db>>,
     asn: Option<Arc<Db>>,
+    fallback: Option<Arc<Db>>,
     index: AsnIndex,
 }
 
@@ -38,7 +43,57 @@ type Db = Reader<Vec<u8>>;
 pub struct GeoDb {
     city: RwLock<Source>,
     asn: RwLock<Source>,
+    fallback: RwLock<Source>,
     data: RwLock<Arc<Loaded>>,
+}
+
+/// What the fallback database says about an address that has a city there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FallbackCity<'a> {
+    pub country_code: &'a str,
+    pub city: &'a str,
+    pub region: Option<&'a str>,
+    pub region_code: Option<&'a str>,
+    pub lat: Option<f64>,
+    pub lng: Option<f64>,
+}
+
+impl<'a> FallbackCity<'a> {
+    /// `None` unless the record names both a city and the country it is used in.
+    pub fn from_record(rec: &geoip2::City<'a>) -> Option<Self> {
+        let sub = rec.subdivisions.first();
+        Some(FallbackCity {
+            country_code: rec.country.iso_code?,
+            city: city_name(rec.city.names.english?)?,
+            region: sub.and_then(|s| s.names.english),
+            region_code: sub.and_then(|s| s.iso_code),
+            lat: rec.location.latitude,
+            lng: rec.location.longitude,
+        })
+    }
+}
+
+/// DB-IP names some cities with a district, `Amsterdam (Amsterdam-Centrum)`; an
+/// approximate place keeps only the city.
+fn city_name(raw: &str) -> Option<&str> {
+    let name = match raw.split_once(" (") {
+        Some((city, _)) if raw.ends_with(')') => city,
+        _ => raw,
+    }
+    .trim();
+    (!name.is_empty()).then_some(name)
+}
+
+/// The fallback city to show, if any: only when GeoLite2 has no city, GeoLite2 knows the
+/// country the address is used in (anycast addresses have none), and both name the same
+/// country. Two sources agreeing on the country is what lets the city be shown at all.
+pub fn fallback_city<'a, 'f>(
+    primary_cc: Option<&str>,
+    has_city: bool,
+    fb: Option<&'f FallbackCity<'a>>,
+) -> Option<&'f FallbackCity<'a>> {
+    let fb = fb?;
+    (!has_city && primary_cc? == fb.country_code).then_some(fb)
 }
 
 fn mtime(path: &Path) -> Option<SystemTime> {
@@ -96,27 +151,34 @@ pub fn epoch_date(secs: u64) -> String {
 }
 
 impl GeoDb {
-    /// `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` from `dir`; missing files start empty.
+    /// `GeoLite2-City.mmdb`, `GeoLite2-ASN.mmdb` and `dbip-city-lite.mmdb` from `dir`;
+    /// missing files start empty.
     pub fn open(dir: &Path) -> GeoDb {
-        Self::open_files(dir.join(CITY_FILE), dir.join(ASN_FILE))
+        Self::open_paths(
+            dir.join(CITY_FILE),
+            dir.join(ASN_FILE),
+            dir.join(FALLBACK_FILE),
+        )
     }
 
+    /// City and ASN files only, no fallback.
     pub fn open_files(city: PathBuf, asn: PathBuf) -> GeoDb {
+        Self::open_paths(city, asn, PathBuf::new())
+    }
+
+    pub fn open_paths(city: PathBuf, asn: PathBuf, fallback: PathBuf) -> GeoDb {
+        let first = |p: &Path| mtime(p).and_then(|_| open(p)).map(Arc::new);
         let loaded = Loaded {
-            city: mtime(&city).and_then(|_| open(&city)).map(Arc::new),
-            asn: mtime(&asn).and_then(|_| open(&asn)).map(Arc::new),
+            city: first(&city),
+            asn: first(&asn),
+            fallback: first(&fallback),
             index: AsnIndex::new(),
         };
         let index = loaded.asn.as_deref().map(build_index).unwrap_or_default();
         GeoDb {
-            city: RwLock::new(Source {
-                mtime: mtime(&city),
-                path: city,
-            }),
-            asn: RwLock::new(Source {
-                mtime: mtime(&asn),
-                path: asn,
-            }),
+            city: source(city),
+            asn: source(asn),
+            fallback: source(fallback),
             data: RwLock::new(Arc::new(Loaded { index, ..loaded })),
         }
     }
@@ -130,8 +192,19 @@ impl GeoDb {
         self.data.read().map(|d| Arc::clone(&d)).unwrap_or_default()
     }
 
-    /// Everything known about `ip`; unknown parts stay `None`.
+    /// Everything known about `ip`; unknown parts stay `None`. A missing city may come
+    /// from DB-IP ([`fallback_city`]), marked by `city_source`.
     pub fn lookup(&self, ip: IpAddr) -> IpInfo {
+        self.lookup_with(ip, true)
+    }
+
+    /// GeoLite2 only, for answers that cannot say where a city came from (trace hops,
+    /// DNS leak resolvers): there a DB-IP city could not be marked approximate.
+    pub fn lookup_geolite(&self, ip: IpAddr) -> IpInfo {
+        self.lookup_with(ip, false)
+    }
+
+    fn lookup_with(&self, ip: IpAddr, use_fallback: bool) -> IpInfo {
         let data = self.current();
         let mut info = IpInfo::new(ip.to_string());
         if let Some(r) = &data.asn
@@ -143,6 +216,12 @@ impl GeoDb {
             && let Ok(Some(rec)) = r.lookup(ip).and_then(|l| l.decode::<geoip2::City>())
         {
             fill_city(&mut info, &rec);
+            if use_fallback
+                && info.city.is_none()
+                && let Some(fb) = &data.fallback
+            {
+                fill_fallback(&mut info, fb, ip, rec.country.iso_code);
+            }
         }
         info
     }
@@ -176,36 +255,55 @@ impl GeoDb {
         (date(&data.city), date(&data.asn))
     }
 
+    /// Build date of the DB-IP fallback file, when loaded.
+    pub fn fallback_build(&self) -> Option<String> {
+        let data = self.current();
+        data.fallback
+            .as_ref()
+            .map(|r| epoch_date(r.metadata().build_epoch))
+    }
+
     /// Re-opens files whose mtime changed. True when new data was swapped in.
     pub fn reload_if_changed(&self) -> bool {
         let city = changed(&self.city);
         let asn = changed(&self.asn);
-        if city.is_none() && asn.is_none() {
+        let fallback = changed(&self.fallback);
+        if city.is_none() && asn.is_none() && fallback.is_none() {
             return false;
         }
         let old = self.current();
-        let new_city = city.as_ref().map(|(p, _)| open(p));
-        let new_asn = asn.as_ref().map(|(p, _)| open(p));
-        if matches!(new_city, Some(None)) || matches!(new_asn, Some(None)) {
+        let reopen = |c: &Option<(PathBuf, Option<SystemTime>)>| c.as_ref().map(|(p, _)| open(p));
+        let fresh = [reopen(&city), reopen(&asn), reopen(&fallback)];
+        if fresh.iter().any(|f| matches!(f, Some(None))) {
             return false; // keep the old data; try again when the file changes next
         }
-        self.swap(old, new_city.flatten(), new_asn.flatten());
+        let [new_city, new_asn, new_fallback] = fresh.map(Option::flatten);
+        self.swap(old, new_city, new_asn, new_fallback);
         mark(&self.city, city);
         mark(&self.asn, asn);
+        mark(&self.fallback, fallback);
         true
     }
 
-    fn swap(&self, old: Arc<Loaded>, city: Option<Db>, asn: Option<Db>) {
+    fn swap(&self, old: Arc<Loaded>, city: Option<Db>, asn: Option<Db>, fallback: Option<Db>) {
         let index = asn.as_ref().map(build_index);
         let next = Loaded {
             city: city.map(Arc::new).or_else(|| old.city.clone()),
             asn: asn.map(Arc::new).or_else(|| old.asn.clone()),
+            fallback: fallback.map(Arc::new).or_else(|| old.fallback.clone()),
             index: index.unwrap_or_else(|| old.index.clone()),
         };
         if let Ok(mut d) = self.data.write() {
             *d = Arc::new(next);
         }
     }
+}
+
+fn source(path: PathBuf) -> RwLock<Source> {
+    RwLock::new(Source {
+        mtime: mtime(&path),
+        path,
+    })
 }
 
 /// `Some((path, new mtime))` when the file exists and its mtime differs from the last load.
@@ -245,6 +343,7 @@ fn country_or_registered<'a>(used: Country<'a>, registered: Country<'a>) -> Coun
 fn fill_city(info: &mut IpInfo, rec: &geoip2::City) {
     let sub = rec.subdivisions.first();
     info.city = rec.city.names.english.map(str::to_string);
+    info.city_source = info.city.as_ref().map(|_| SOURCE_GEOLITE.to_string());
     info.region = sub.and_then(|s| s.names.english).map(str::to_string);
     let (country, code) = country_or_registered(
         (rec.country.names.english, rec.country.iso_code),
@@ -258,14 +357,86 @@ fn fill_city(info: &mut IpInfo, rec: &geoip2::City) {
     info.lat = rec.location.latitude;
     info.lng = rec.location.longitude;
     info.timezone = rec.location.time_zone.map(str::to_string);
-    let parts = [rec.city.names.english, sub.and_then(|s| s.iso_code), code];
+    info.location = location([rec.city.names.english, sub.and_then(|s| s.iso_code), code]);
+}
+
+/// `City, SUB, CC` from whichever parts are known.
+fn location(parts: [Option<&str>; 3]) -> Option<String> {
     let known: Vec<&str> = parts.into_iter().flatten().collect();
-    info.location = (!known.is_empty()).then(|| known.join(", "));
+    (!known.is_empty()).then(|| known.join(", "))
+}
+
+/// City, region and coordinates from DB-IP when [`fallback_city`] allows it; the country
+/// and time zone stay GeoLite2's.
+fn fill_fallback(info: &mut IpInfo, fb: &Db, ip: IpAddr, used_cc: Option<&str>) {
+    let Ok(Some(rec)) = fb.lookup(ip).and_then(|l| l.decode::<geoip2::City>()) else {
+        return;
+    };
+    let found = FallbackCity::from_record(&rec);
+    let Some(f) = fallback_city(used_cc, info.city.is_some(), found.as_ref()) else {
+        return;
+    };
+    info.city = Some(f.city.to_string());
+    info.city_source = Some(SOURCE_DBIP.to_string());
+    info.region = f.region.map(str::to_string);
+    info.lat = f.lat;
+    info.lng = f.lng;
+    info.location = location([Some(f.city), f.region_code, Some(f.country_code)]);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn amsterdam() -> FallbackCity<'static> {
+        FallbackCity {
+            country_code: "NL",
+            city: "Amsterdam",
+            region: Some("North Holland"),
+            region_code: None,
+            lat: Some(52.37),
+            lng: Some(4.89),
+        }
+    }
+
+    #[test]
+    fn fallback_fills_city_only_when_countries_agree() {
+        let fb = amsterdam();
+        assert_eq!(fallback_city(Some("NL"), false, Some(&fb)), Some(&fb));
+        assert_eq!(fallback_city(Some("DE"), false, Some(&fb)), None);
+        assert_eq!(fallback_city(Some("NL"), false, None), None);
+    }
+
+    #[test]
+    fn anycast_without_country_keeps_no_city() {
+        // GeoLite2 has no country of use for 1.1.1.1 and 9.9.9.9; DB-IP names one anyway.
+        assert_eq!(fallback_city(None, false, Some(&amsterdam())), None);
+    }
+
+    #[test]
+    fn geolite_city_is_never_replaced() {
+        assert_eq!(fallback_city(Some("NL"), true, Some(&amsterdam())), None);
+    }
+
+    #[test]
+    fn district_is_dropped_from_a_fallback_city_name() {
+        assert_eq!(
+            city_name("Amsterdam (Amsterdam-Centrum)"),
+            Some("Amsterdam")
+        );
+        assert_eq!(city_name("Frankfurt am Main"), Some("Frankfurt am Main"));
+        assert_eq!(city_name("Odd (name"), Some("Odd (name"));
+        assert_eq!(city_name("  "), None);
+    }
+
+    #[test]
+    fn location_joins_known_parts() {
+        assert_eq!(
+            location([Some("Amsterdam"), None, Some("NL")]).as_deref(),
+            Some("Amsterdam, NL")
+        );
+        assert_eq!(location([None, None, None]), None);
+    }
 
     #[test]
     fn anycast_addresses_fall_back_to_the_registered_country() {

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-10
+// Version: 0.1.6 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -586,6 +586,10 @@ async fn docs_content_follows_the_product_rules() {
         "credits what the API ships"
     );
     assert!(!ack.contains("country databases") && !ack.contains("DNSSEC validation"));
+    assert!(
+        ack.contains("DB-IP City Lite") && ack.contains("CC BY 4.0"),
+        "{ack}"
+    );
     // Sponsor strip restored with real partners (Ritesh, 2026-12-10): never the design's
     // made-up sponsors.
     let about = docs_text("About").await;
@@ -705,5 +709,20 @@ async fn status_pages_show_no_made_up_output() {
     assert!(!page.contains("curl"), "no invented curl output");
     fire("online");
     tick().await;
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn acknowledgements_link_the_db_ip_credit() {
+    let root = mount_app(&docs_hash("Acknowledgements"));
+    tick().await;
+    let link = root
+        .query_selector("main a[href='https://db-ip.com']")
+        .unwrap()
+        .expect("a link to db-ip.com");
+    assert_eq!(
+        link.text_content().unwrap_or_default(),
+        "IP Geolocation by DB-IP"
+    );
     root.remove();
 }

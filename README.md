@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.9 · **Updated:** 2026-12-10\
+**Version:** 0.1.10 · **Updated:** 2026-12-10\
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -48,7 +48,7 @@ The Global Latency Test has no API call: it times AWS regions from your own brow
 
 ## Privacy
 
-- Location and network data come from a local GeoLite2 database, not an outside API.
+- Location and network data come from local GeoLite2 and DB-IP City Lite databases, not an outside API. A city from DB-IP, used only where GeoLite2 has none and both agree on the country, is marked "(approximate)" and `city_source: dbip`.
 - Visitor IPs are not logged or sold.
 - Outside services are contacted only by tools you run yourself (for example Whois or a blocklist check).
 - The DNS leak test keeps the addresses of the resolvers that looked up its test names for 2 minutes, then deletes them (your own address only if you run your own resolver).
@@ -77,3 +77,5 @@ cargo test --manifest-path crates/worker/Cargo.toml   # the Worker builds on its
 AGPL-3.0-or-later. See `LICENSE`.
 
 This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com.
+
+IP Geolocation by DB-IP (https://db-ip.com), DB-IP City Lite, licensed CC BY 4.0.

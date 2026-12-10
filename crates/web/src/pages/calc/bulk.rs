@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-08
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -13,6 +13,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shared::api::BulkItem;
 use shared::batch::{self, BulkRow};
+use shared::format::mark_location;
 use wasm_bindgen::JsCast;
 
 const EMPTY: &str = "No results yet. Paste IPs and analyze the batch.";
@@ -85,7 +86,13 @@ fn row(i: BulkItem) -> BulkRow {
     let ok = i.error.is_none();
     BulkRow {
         cc: i.country.unwrap_or_else(|| NO_CC.to_string()),
-        loc: i.error.or(i.location).unwrap_or_else(na),
+        loc: i
+            .error
+            .or_else(|| {
+                let source = i.city_source.as_deref();
+                i.location.as_deref().map(|l| mark_location(l, source))
+            })
+            .unwrap_or_else(na),
         asn: i
             .asn
             .as_deref()
@@ -252,6 +259,7 @@ mod tests {
             error: None,
             org: Some("Telstra Pty Ltd".into()),
             network: None,
+            city_source: None,
         };
         let bad = BulkItem::failed("10.0.0.1".into(), "Private address".into());
         let r = rows(vec![ok, bad]);

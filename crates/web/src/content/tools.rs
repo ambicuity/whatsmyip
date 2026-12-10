@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.7 · Updated: 2026-12-10
+// Version: 0.1.8 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -41,6 +41,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
         how: &[
             "The edge reads your address from the CF-Connecting-IP header. Nothing runs in your browser to find it.",
             "The Rust backend looks the address up in a local MaxMind database held in memory.",
+            "Where MaxMind has no city, a city from a local DB-IP City Lite database is used only if both name the same country; it is shown as \"(approximate)\". Anycast addresses get no city.",
             "ASN, ISP, city and timezone are returned in under a millisecond, with no third-party calls.",
         ],
         endpoint: "ip",
@@ -49,6 +50,11 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
             ("ipv6", "string", "Public IPv6 address, if dual-stack"),
             ("asn", "string", "Autonomous system number and name"),
             ("location", "object", "City, region, country, lat/lng"),
+            (
+                "city_source",
+                "string",
+                "geolite2, or dbip when the city is approximate",
+            ),
         ],
         tips: &[
             "Location is approximate, usually city-level, sometimes only country.",

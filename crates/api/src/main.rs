@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.7 · Updated: 2026-12-10
+// Version: 0.2.8 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -45,7 +45,8 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
     let geo = GeoDb::open(&c.geoip_dir);
     let (city, asn) = geo.builds();
     eprintln!(
-        "geoip: city {city:?}, asn {asn:?} from {}",
+        "geoip: city {city:?}, asn {asn:?}, dbip {:?} from {}",
+        geo.fallback_build(),
         c.geoip_dir.display()
     );
     let oui = OuiTable::load(&c.oui_path).unwrap_or_else(|e| {
@@ -80,7 +81,8 @@ fn spawn_geo_reload(geo: Arc<GeoDb>) {
             tick.tick().await;
             if geo.reload_if_changed() {
                 let (city, asn) = geo.builds();
-                eprintln!("geoip: reloaded, city {city:?}, asn {asn:?}");
+                let dbip = geo.fallback_build();
+                eprintln!("geoip: reloaded, city {city:?}, asn {asn:?}, dbip {dbip:?}");
             }
         }
     });

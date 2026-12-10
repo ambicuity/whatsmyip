@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -80,7 +80,7 @@ pub async fn report(
 }
 
 fn resolver(st: &State, ip: IpAddr, queries: u32, mine: Option<u32>) -> (LeakResolver, Kind) {
-    let info = st.geo.lookup(ip);
+    let info = st.geo.lookup_geolite(ip);
     let kind = classify(info.asn_number, mine);
     let name = match kind {
         Kind::Public(n) => Some(n.to_string()),

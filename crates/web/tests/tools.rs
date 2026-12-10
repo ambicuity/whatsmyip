@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -245,6 +245,17 @@ async fn bulk_table_renders_preset_rows() {
                 error: None,
                 org: Some("Andrews & Arnold Ltd".into()),
                 network: Some("81.2.69.128/26".into()),
+                city_source: None,
+            },
+            BulkItem {
+                ip: "193.0.6.139".into(),
+                country: Some("NL".into()),
+                asn: Some("AS3333 (RIPE NCC)".into()),
+                location: Some("Amsterdam, NL".into()),
+                error: None,
+                org: Some("RIPE NCC".into()),
+                network: Some("193.0.0.0/21".into()),
+                city_source: Some("dbip".into()),
             },
             BulkItem::failed("nope".into(), "Not a valid IP address".into()),
         ]));
@@ -258,6 +269,7 @@ async fn bulk_table_renders_preset_rows() {
         "AS20712",
         "Andrews & Arnold Ltd",
         "81.2.69.128/26",
+        "Amsterdam (approximate), NL",
         "Not a valid IP address",
         "✓",
         "!",

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-08
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -402,6 +402,46 @@ async fn ip_info_summary_bar_live_values() {
     ] {
         assert!(bar.contains(want), "missing {want:?} in {bar}");
     }
+    el.remove();
+}
+
+/// An address whose city came from DB-IP, as `/api/ip` sends it.
+fn amsterdam_dbip() -> IpInfo {
+    IpInfo {
+        ip: "193.0.6.139".into(),
+        location: Some("Amsterdam, NL".into()),
+        city: Some("Amsterdam".into()),
+        city_source: Some("dbip".into()),
+        region: Some("North Holland".into()),
+        country: Some("The Netherlands".into()),
+        country_code: Some("NL".into()),
+        lat: Some(52.3717),
+        lng: Some(4.8852),
+        ..london()
+    }
+}
+
+#[wasm_bindgen_test]
+async fn dbip_city_is_shown_as_approximate() {
+    let want = "Amsterdam (approximate), The Netherlands";
+    let (el, _h) = mount_live(Load::Ready(amsterdam_dbip()), || {
+        view! { <IpInfoView /> }.into_any()
+    });
+    tick(30).await;
+    let bar = part(&el, "summary");
+    assert!(bar.contains(want), "IP Info: {bar}");
+    el.remove();
+    let (el, _h) = mount_home(Load::Ready(amsterdam_dbip()));
+    tick(30).await;
+    let t = text(&el);
+    assert!(t.contains(want), "Home: {t}");
+    el.remove();
+    let (el, _h) = mount_home(Load::Ready(london()));
+    tick(30).await;
+    assert!(
+        !text(&el).contains("approximate"),
+        "a GeoLite2 city is not marked"
+    );
     el.remove();
 }
 

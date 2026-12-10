@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -14,6 +14,7 @@ use crate::pages::values::{NA, copy_flash};
 use leptos::prelude::*;
 use shared::api::IpInfo;
 use shared::connectivity::protocol_name;
+use shared::format::city_label;
 use shared::netstats::{bars, scaled};
 
 const CLI: &str = "curl whatsmyip.riteshrana.engineer";
@@ -48,7 +49,8 @@ fn copy_button(key: &'static str, text: Signal<Option<String>>, size: u32) -> im
 }
 
 fn geo(i: &IpInfo) -> Option<String> {
-    let place: Vec<&str> = [&i.city, &i.region, &i.country]
+    let city = city_label(i);
+    let place: Vec<&str> = [&city, &i.region, &i.country]
         .into_iter()
         .flatten()
         .map(String::as_str)
