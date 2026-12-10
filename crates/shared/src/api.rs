@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.7 · Updated: 2026-12-09
+// Version: 0.1.8 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -81,9 +81,11 @@ impl BulkItem {
 pub struct AsnProfile {
     pub asn: String,
     pub name: String,
+    /// Blocks the GeoLite2 ASN database maps to this AS. Not the number of prefixes the
+    /// AS announces in BGP: the database splits and merges ranges its own way.
     pub prefixes_v4: u32,
     pub prefixes_v6: u32,
-    /// IPv4 addresses in the announced prefixes.
+    /// IPv4 addresses in those blocks.
     pub ipv4_addresses: u64,
 }
 

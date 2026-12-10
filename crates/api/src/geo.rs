@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -234,20 +234,48 @@ fn fill_asn(info: &mut IpInfo, rec: &geoip2::Asn) {
     info.org = org;
 }
 
+type Country<'a> = (Option<&'a str>, Option<&'a str>);
+
+/// The country (name, ISO code) an address is used in; for anycast addresses, which have
+/// none (1.1.1.1, 9.9.9.9), the country the block is registered in.
+fn country_or_registered<'a>(used: Country<'a>, registered: Country<'a>) -> Country<'a> {
+    if used.1.is_some() { used } else { registered }
+}
+
 fn fill_city(info: &mut IpInfo, rec: &geoip2::City) {
     let sub = rec.subdivisions.first();
     info.city = rec.city.names.english.map(str::to_string);
     info.region = sub.and_then(|s| s.names.english).map(str::to_string);
-    info.country = rec.country.names.english.map(str::to_string);
-    info.country_code = rec.country.iso_code.map(str::to_string);
+    let (country, code) = country_or_registered(
+        (rec.country.names.english, rec.country.iso_code),
+        (
+            rec.registered_country.names.english,
+            rec.registered_country.iso_code,
+        ),
+    );
+    info.country = country.map(str::to_string);
+    info.country_code = code.map(str::to_string);
     info.lat = rec.location.latitude;
     info.lng = rec.location.longitude;
     info.timezone = rec.location.time_zone.map(str::to_string);
-    let parts = [
-        rec.city.names.english,
-        sub.and_then(|s| s.iso_code),
-        rec.country.iso_code,
-    ];
+    let parts = [rec.city.names.english, sub.and_then(|s| s.iso_code), code];
     let known: Vec<&str> = parts.into_iter().flatten().collect();
     info.location = (!known.is_empty()).then(|| known.join(", "));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn anycast_addresses_fall_back_to_the_registered_country() {
+        let au = (Some("Australia"), Some("AU"));
+        let us = (Some("United States"), Some("US"));
+        assert_eq!(country_or_registered((None, None), au), au);
+        assert_eq!(country_or_registered(us, au), us, "where it is used wins");
+        assert_eq!(
+            country_or_registered((None, None), (None, None)),
+            (None, None)
+        );
+    }
 }

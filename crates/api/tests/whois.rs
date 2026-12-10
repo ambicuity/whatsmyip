@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -49,6 +49,7 @@ impl Rdap for FakeRdap {
 fn with(reply: Reply) -> State {
     State {
         rdap: Arc::new(FakeRdap(reply)),
+        whois43: Arc::new(FakeWhois43),
         upstream_timeout: Duration::from_millis(50),
         ..common::state()
     }
@@ -105,4 +106,41 @@ async fn whois_keeps_new_keys_when_unknown() {
     let v = json(&body);
     assert!(v.get("dnssec").is_some() && v["dnssec"].is_null());
     assert!(v.get("registrant").is_some() && v["registrant"].is_null());
+}
+
+struct FakeWhois43;
+
+impl api::whois43::Whois43 for FakeWhois43 {
+    fn ask<'a>(
+        &'a self,
+        server: &'a str,
+        query: &'a str,
+    ) -> BoxFut<'a, Result<String, api::whois43::Whois43Error>> {
+        Box::pin(async move {
+            match (server, query) {
+                ("whois.iana.org", "me") => Ok("whois:        whois.nic.me\n".to_string()),
+                ("whois.iana.org", _) => Ok("status: ACTIVE\n".to_string()),
+                ("whois.nic.me", "proton.me") => Ok("Creation Date: 2010-10-10T21:20:51Z\n\
+Registrar: MarkMonitor Inc.\nName Server: ns1.proton.me\n"
+                    .to_string()),
+                _ => Ok("Domain not found.\n".to_string()),
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn tld_without_rdap_is_answered_from_the_registry_whois_server() {
+    let st = with(Reply::NoServer);
+    let (status, _, body) = get(st.clone(), "/api/whois/proton.me", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v = json(&body);
+    assert_eq!(v["domain"], "proton.me");
+    assert_eq!(v["created"], "2010-10-10");
+    assert_eq!(v["registrar"], "MarkMonitor Inc.");
+    assert_eq!(v["nameservers"][0], "ns1.proton.me");
+    let (status, _, _) = get(st.clone(), "/api/whois/free-name-zz9.me", &[]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, body) = get(st, "/api/whois/a.zz", &[]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 }

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -12,18 +12,32 @@ use std::net::{IpAddr, Ipv4Addr};
 pub const TEST_IP: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 2);
 
 /// Name, zone, and whether the list answers for IPv6 addresses. Free to query at low volume;
-/// lists that need an account (AbuseIPDB, Project Honey Pot) are not used.
-pub const LISTS: [(&str, &str, bool); 10] = [
+/// lists that need an account (AbuseIPDB, Project Honey Pot) are not used, nor are lists
+/// that block whole providers or countries (UCEPROTECT L2/L3) or that have closed (CBL,
+/// Manitu). Each was checked from the server on 2026-12-10: it lists 127.0.0.2 and not 127.0.0.1.
+pub const LISTS: [(&str, &str, bool); 22] = [
     ("Spamhaus ZEN", "zen.spamhaus.org", true),
     ("SpamCop", "bl.spamcop.net", false),
     ("Barracuda BRBL", "b.barracudacentral.org", false),
-    ("CBL", "cbl.abuseat.org", false),
     ("PSBL", "psbl.surriel.com", false),
     ("UCEPROTECT L1", "dnsbl-1.uceprotect.net", false),
     ("DroneBL", "dnsbl.dronebl.org", false),
     ("Mailspike", "bl.mailspike.net", false),
     ("s5h", "all.s5h.net", false),
-    ("Manitu", "ix.dnsbl.manitu.net", false),
+    ("blocklist.de", "bl.blocklist.de", false),
+    ("SPFBL", "dnsbl.spfbl.net", false),
+    ("InterServer", "rbl.interserver.net", false),
+    ("NordSpam", "bl.nordspam.com", false),
+    ("Spam Eating Monkey", "bl.spameatingmonkey.net", false),
+    ("GBUdb Truncate", "truncate.gbudb.net", false),
+    ("0spam", "bl.0spam.org", false),
+    ("TTK PTE", "singular.ttk.pte.hu", false),
+    ("Schulte", "rbl.schulte.org", false),
+    ("JustSpam", "dnsbl.justspam.org", false),
+    ("Kempt", "dnsbl.kempt.net", false),
+    ("Fabel", "spamsources.fabel.dk", false),
+    ("Scientific Spam", "bl.scientificspam.net", false),
+    ("ZapBL", "dnsbl.zapbl.net", false),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

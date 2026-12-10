@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.6 · Updated: 2026-12-09
+// Version: 0.1.7 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -443,7 +443,11 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
         endpoint: "asn/{asn}",
         fields: &[
             ("name", "string", "Organisation"),
-            ("prefixes_v4", "number", "Announced IPv4 prefixes"),
+            (
+                "prefixes_v4",
+                "number",
+                "IPv4 blocks GeoLite2 maps to the AS (not the BGP count)",
+            ),
             ("ixps", "number", "Exchange presence"),
             ("upstreams", "array", "Transit providers"),
         ],
