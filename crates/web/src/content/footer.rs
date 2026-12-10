@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -25,6 +25,9 @@ pub struct Partner {
     pub name: &'static str,
     pub tagline: &'static str,
     pub url: &'static str,
+    /// The partner's own mark, shipped with this site (never fetched from theirs); `None`
+    /// draws the letter tile instead.
+    pub logo: Option<&'static str>,
     pub letter: &'static str,
     /// Tile colour, from the design's sponsor palette.
     pub tile: &'static str,
@@ -35,6 +38,7 @@ pub const PARTNERS: [Partner; 4] = [
         name: "New Grad Jobs",
         tagline: "New grad and entry-level jobs, updated every 30 minutes.",
         url: "https://jobs.riteshrana.engineer/",
+        logo: Some("partners/new-grad-jobs.png"),
         letter: "N",
         tile: "#2563EB",
     },
@@ -42,6 +46,7 @@ pub const PARTNERS: [Partner; 4] = [
         name: "Utilio",
         tagline: "546 free online tools that run in your browser.",
         url: "https://utilio.riteshrana.engineer/",
+        logo: Some("partners/utilio.png"),
         letter: "U",
         tile: "#14B8A6",
     },
@@ -49,6 +54,7 @@ pub const PARTNERS: [Partner; 4] = [
         name: "ExpertEdge",
         tagline: "DevOps Engineer role.",
         url: "https://www.expertedge.org/roles/devops-engineer?utm_source=riteshrana&utm_medium=newsletter&utm_campaign=team-partner",
+        logo: None,
         letter: "E",
         tile: "#F38020",
     },
@@ -56,6 +62,7 @@ pub const PARTNERS: [Partner; 4] = [
         name: "Tailr",
         tagline: "Truthful, ATS-ready resumes tailored to every job.",
         url: "https://tailr.uk/",
+        logo: Some("partners/tailr.png"),
         letter: "T",
         tile: "#0F172A",
     },
@@ -143,6 +150,29 @@ mod tests {
         let repo: Vec<&str> = outside().filter(|u| u.contains("github.com")).collect();
         assert!(!repo.is_empty());
         assert!(repo.iter().all(|u| u.starts_with(REPO_URL)), "{repo:?}");
+    }
+
+    #[test]
+    fn partner_logos_ship_with_the_site_as_small_pngs() {
+        let public = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("public");
+        let logos: Vec<&str> = PARTNERS.iter().filter_map(|p| p.logo).collect();
+        assert_eq!(
+            logos.len(),
+            3,
+            "New Grad Jobs, Utilio and Tailr have their own marks"
+        );
+        for path in logos {
+            assert!(
+                path.starts_with("partners/") && path.ends_with(".png"),
+                "{path}"
+            );
+            let bytes = std::fs::read(public.join(path)).unwrap_or_default();
+            assert!(
+                bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+                "{path} is not a PNG"
+            );
+            assert!(bytes.len() < 16 * 1024, "{path} is {} bytes", bytes.len());
+        }
     }
 
     #[test]

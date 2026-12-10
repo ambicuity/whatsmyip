@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -11,6 +11,20 @@ use crate::components::icon::Icon;
 use crate::content::footer::{CONTACT_MAIL, PARTNER_REL, PARTNERS, Partner};
 use leptos::prelude::*;
 
+/// The partner's own logo when it ships with the site, else the design's letter tile.
+fn mark(p: Partner) -> AnyView {
+    match p.logo {
+        Some(src) => view! {
+            <img class="spons-logo" src=src alt="" width="32" height="32" decoding="async" />
+        }
+        .into_any(),
+        None => view! {
+            <span class="spons-tile" style=format!("background:{}", p.tile)>{p.letter}</span>
+        }
+        .into_any(),
+    }
+}
+
 fn card(p: Partner, copy: bool) -> impl IntoView {
     view! {
         <a
@@ -20,7 +34,7 @@ fn card(p: Partner, copy: bool) -> impl IntoView {
             rel=PARTNER_REL
             tabindex=copy.then_some("-1")
         >
-            <span class="spons-tile" style=format!("background:{}", p.tile)>{p.letter}</span>
+            {mark(p)}
             <span class="spons-text">
                 <span class="spons-name">{p.name}</span>
                 <span class="spons-tag">{p.tagline}</span>

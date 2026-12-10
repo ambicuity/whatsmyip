@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -122,6 +122,36 @@ async fn strip_lists_each_partner_once_for_readers_and_opens_it_safely() {
     assert!(text.contains("SPONSORED BY"), "{text}");
     for p in PARTNERS {
         assert!(text.contains(p.name) && text.contains(p.tagline), "{text}");
+    }
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn strip_shows_each_partners_own_logo_served_by_this_site() {
+    let (el, _h) = mount_strip(false);
+    tick().await;
+    let cards = all(&el, ".spons-copy:not([aria-hidden]) a.spons-card");
+    assert_eq!(cards.len(), PARTNERS.len());
+    for (a, p) in cards.iter().zip(PARTNERS) {
+        let img = a.query_selector("img.spons-logo").unwrap();
+        match p.logo {
+            Some(path) => {
+                let img = img.unwrap_or_else(|| panic!("{} has no logo", p.name));
+                // Same-origin file: no request to the partner's site when the page opens.
+                assert_eq!(img.get_attribute("src").as_deref(), Some(path));
+                assert!(!path.contains("://"), "{path}");
+                // The name is printed next to it, so the image is decorative.
+                assert_eq!(img.get_attribute("alt").as_deref(), Some(""));
+                assert_eq!(img.get_attribute("width").as_deref(), Some("32"));
+                assert_eq!(img.get_attribute("height").as_deref(), Some("32"));
+                assert!(a.query_selector(".spons-tile").unwrap().is_none());
+            }
+            None => {
+                assert!(img.is_none(), "{}", p.name);
+                let tile = a.query_selector(".spons-tile").unwrap().unwrap();
+                assert_eq!(tile.text_content().as_deref(), Some(p.letter));
+            }
+        }
     }
     el.remove();
 }
