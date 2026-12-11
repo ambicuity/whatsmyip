@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -271,7 +271,7 @@ mod tests {
     }
 
     #[test]
-    fn privacy_names_tor_hosting_and_residential() {
+    fn privacy_names_tor_hosting_and_other_networks() {
         let anon = Anon::new(HashSet::from([16509]));
         assert!(anon.set_exits(HashSet::from([ip("185.220.101.1")])));
         let tor = anon.privacy(ip("185.220.101.1"), Some(60729)).unwrap();

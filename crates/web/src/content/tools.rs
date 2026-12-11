@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.12 · Updated: 2026-12-10
+// Version: 0.1.13 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -41,9 +41,9 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
         how: &[
             "The edge reads your address from the CF-Connecting-IP header. Nothing runs in your browser to find it.",
             "The Rust backend looks the address up in a local MaxMind database held in memory.",
-            "Where MaxMind has no city, a city from a local DB-IP City Lite database is used only if both name the same country; it is shown as \"(approximate)\". Anycast addresses get no city.",
+            "Where MaxMind has no city, a city from a local DB-IP City Lite database is used only if both name the same country; that city, its region and its coordinates are shown as \"(approximate)\". Anycast addresses get no city.",
             "ASN, ISP, city and timezone are returned in under a millisecond, with no third-party calls.",
-            "Network type says whether the address is a Tor exit (in the Tor Project's public exit list, downloaded hourly) or belongs to a hosting, cloud or VPN provider's network (its ASN is on our list); otherwise it reads residential or business ISP. It does not detect a VPN on its own.",
+            "Network type reads \"Tor exit\" (the address is in the Tor Project's public exit list, downloaded hourly), \"Hosting or VPN network\" (its ASN is on our list of hosting, cloud and VPN providers) or \"Not a known hosting network\". With no exit list under 24 hours old, only a hosting network can be named; otherwise it reads \"not available\". It does not detect a VPN on its own.",
         ],
         endpoint: "ip",
         fields: &[
@@ -750,5 +750,16 @@ mod tests {
             doc.summary
         );
         assert!(doc.fields.iter().any(|f| f.0 == "tier"));
+    }
+
+    #[test]
+    fn ip_info_docs_use_the_network_type_words_the_page_shows() {
+        let d = find("IP Infos & Network").expect("doc");
+        let how = d.how.join(" ");
+        for phrase in shared::privacy::NETWORK_TYPES {
+            assert!(how.contains(phrase), "{phrase}: {how}");
+        }
+        assert!(how.contains("not available"), "{how}");
+        assert!(!how.to_lowercase().contains("residential"), "{how}");
     }
 }

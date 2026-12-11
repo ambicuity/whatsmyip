@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -34,6 +34,8 @@ const CHANGED_MAIN = new Set([
   // Rewritten to describe what the build measures (Phases 4a-4d).
   'docs:Rule / Routing Test', 'docs:DNS Resolution', 'docs:Censorship Check', 'docs:IP Blocklist Check',
   'docs:DNS Leak Test', 'docs:In-depth DNS Leak Test', 'docs:Global Latency Test', 'docs:Service Status',
+  // Phase 6 explains the DB-IP city and the network type.
+  'docs:IP Infos & Network',
   'settings:General', 'settings:Privacy', 'settings:Network Tests', 'settings:Data & Reset',
 ]);
 
