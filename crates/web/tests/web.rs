@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.12 · Updated: 2026-12-10
+// Version: 0.1.13 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -565,9 +565,10 @@ async fn docs_text(page: &str) -> String {
 }
 
 #[wasm_bindgen_test]
-async fn changelog_lists_the_next_release_as_unreleased() {
+async fn changelog_marks_1_0_0_as_the_latest_release() {
     let text = docs_text("Changelog").await;
-    assert!(text.contains("NextUnreleased"), "{text}");
+    assert!(text.contains("1.0.0Dec 10, 2026"), "{text}");
+    assert!(!text.contains("Unreleased"), "it is deployed: {text}");
     for tool in [
         "Ping Test",
         "SSL / TLS Checker",
@@ -576,11 +577,13 @@ async fn changelog_lists_the_next_release_as_unreleased() {
     ] {
         assert!(text.contains(tool), "{tool}: {text}");
     }
+    assert!(text.contains("Not a known hosting network"), "{text}");
+    assert!(!text.contains("ordinary ISP"), "{text}");
     assert_eq!(text.matches("LATEST").count(), 1, "{text}");
     let latest = text.find("LATEST").unwrap();
     assert!(
-        latest > text.find("Project start").unwrap(),
-        "LATEST stays on the newest real release: {text}"
+        latest < text.find("Project start").unwrap(),
+        "LATEST is on 1.0.0, the newest release: {text}"
     );
 }
 
@@ -595,7 +598,7 @@ async fn docs_content_follows_the_product_rules() {
         about.contains("29Network & privacy tools"),
         "the tool count comes from the catalogue: {about}"
     );
-    assert!(docs_text("Changelog").await.contains("0.1.0"));
+    assert!(docs_text("Changelog").await.contains("1.0.0"));
     let privacy = docs_text("Privacy Policy").await;
     assert!(privacy.contains("2026"));
     assert!(privacy.contains("STUN"));

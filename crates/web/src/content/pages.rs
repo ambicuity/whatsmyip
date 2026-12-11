@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.13 · Updated: 2026-12-10
+// Version: 0.1.14 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -205,10 +205,14 @@ pub type Release = (
 
 pub const RELEASES: [Release; 2] = [
     (
-        "Next",
-        UNRELEASED,
-        "More tools and wider checks",
+        "1.0.0",
+        "Dec 10, 2026",
+        "First public release",
         &[
+            (
+                "NEW",
+                "29 network and privacy tools at whatsmyip.riteshrana.engineer, from curl and in the browser, with no ads, analytics or cookies.",
+            ),
             (
                 "NEW",
                 "Ping Test: loss and round-trip times from our server to a host (IPv4).",
@@ -227,11 +231,11 @@ pub const RELEASES: [Release; 2] = [
             ),
             (
                 "IMPROVED",
-                "A city from DB-IP City Lite where GeoLite2 has none and both agree on the country, marked (approximate).",
+                "A city from DB-IP City Lite where GeoLite2 has none and both agree on the country; the place is marked (approximate).",
             ),
             (
                 "IMPROVED",
-                "Network type on Your IP Info: Tor exit (from the Tor Project's list), hosting or VPN network, or an ordinary ISP.",
+                "Network type on Your IP Info: Tor exit (from the Tor Project's list), Hosting or VPN network, or Not a known hosting network; not available without a current exit list.",
             ),
             (
                 "IMPROVED",
@@ -437,7 +441,17 @@ pub const CLI_FLAGS: [(&str, &str, &str); 5] = [
 
 #[cfg(test)]
 mod tests {
-    use super::{ACK_GROUPS, DBIP_CREDIT, PRIVACY_SECTIONS, about_stats};
+    use super::{ACK_GROUPS, DBIP_CREDIT, PRIVACY_SECTIONS, RELEASES, UNRELEASED, about_stats};
+
+    #[test]
+    fn the_newest_release_is_the_version_the_api_reports() {
+        // /api/health reports the crate version; the changelog must not say otherwise.
+        let newest = RELEASES
+            .iter()
+            .find(|r| r.1 != UNRELEASED)
+            .expect("a release");
+        assert_eq!(newest.0, env!("CARGO_PKG_VERSION"));
+    }
 
     #[test]
     fn about_counts_the_tools_from_the_catalogue() {

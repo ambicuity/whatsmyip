@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.13 · **Updated:** 2026-12-10
+**Version:** 0.1.14 · **Updated:** 2026-12-10
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -10,7 +10,7 @@ A privacy-first network toolkit written in Rust. See your IP and what your conne
 curl whatsmyip.riteshrana.engineer
 ```
 
-**Status:** in development; not yet live.
+**Status:** live at https://whatsmyip.riteshrana.engineer (1.0.0).
 
 ## Tools
 
