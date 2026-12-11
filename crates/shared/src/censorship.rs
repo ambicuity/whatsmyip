@@ -1,12 +1,14 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Censorship verdicts. Answers are compared by network (ASN), not by address: CDNs answer
 //! with different addresses in different places, but from the same networks. An answer is
-//! flagged when it is not public (a common block page / sinkhole), when a vantage point gets
-//! NXDOMAIN while others get answers, or when none of its networks match the consensus.
+//! flagged when it is a non-public address the other vantage points did not agree on (a
+//! common block page / sinkhole), when a vantage point gets NXDOMAIN while others get
+//! answers, or when none of its networks match the consensus. A name that resolves to a
+//! private address everywhere (`localtest.me` → 127.0.0.1) is a match, not tampering.
 
 use crate::api::Vantage;
 use crate::validate::is_public;
@@ -27,35 +29,61 @@ impl Verdict {
     }
 }
 
-/// ASNs seen by more than half of the server vantage points that got answers.
-pub fn consensus(vs: &[Vantage]) -> Vec<String> {
-    let answered: Vec<&Vantage> = vs
+fn is_private(answer: &str) -> bool {
+    answer.parse::<IpAddr>().map_or(true, |ip| !is_public(ip))
+}
+
+/// Items of `each` (per server vantage point that got answers) seen by more than half.
+fn majority(vs: &[Vantage], each: impl Fn(&Vantage) -> Vec<String>) -> Vec<String> {
+    let answered: Vec<Vec<String>> = vs
         .iter()
         .filter(|v| v.place == "server" && v.outcome == "answers")
+        .map(each)
         .collect();
-    let mut seen: Vec<String> = answered.iter().flat_map(|v| v.asns.clone()).collect();
+    let mut seen: Vec<String> = answered.iter().flatten().cloned().collect();
     seen.sort();
     seen.dedup();
     seen.into_iter()
-        .filter(|asn| answered.iter().filter(|v| v.asns.contains(asn)).count() * 2 > answered.len())
+        .filter(|x| answered.iter().filter(|a| a.contains(x)).count() * 2 > answered.len())
         .collect()
 }
 
-/// The verdict for one vantage point; `any_answers`: some vantage point got answers.
-pub fn verdict(v: &Vantage, consensus: &[String], any_answers: bool) -> Verdict {
+/// ASNs seen by more than half of the server vantage points that got answers.
+pub fn consensus(vs: &[Vantage]) -> Vec<String> {
+    majority(vs, |v| v.asns.clone())
+}
+
+/// Non-public answers seen by more than half of the server vantage points that got
+/// answers: what the name really resolves to, not a block page.
+pub fn private_consensus(vs: &[Vantage]) -> Vec<String> {
+    majority(vs, |v| {
+        v.answers
+            .iter()
+            .filter(|a| is_private(a))
+            .cloned()
+            .collect()
+    })
+}
+
+/// The verdict for one vantage point; `agreed_private`: from `private_consensus`;
+/// `any_answers`: some vantage point got answers.
+pub fn verdict(
+    v: &Vantage,
+    consensus: &[String],
+    agreed_private: &[String],
+    any_answers: bool,
+) -> Verdict {
     match v.outcome.as_str() {
         "nxdomain" if any_answers => Verdict::InjectedNx,
         "nxdomain" => Verdict::Match,
         // An empty answer where others got addresses is how some censors hide a site.
         "answers" if v.answers.is_empty() && any_answers => Verdict::Differs,
         "answers" => {
-            let bogus = v
-                .answers
-                .iter()
-                .any(|a| a.parse::<IpAddr>().map_or(true, |ip| !is_public(ip)));
-            if bogus {
+            let private: Vec<&String> = v.answers.iter().filter(|a| is_private(a)).collect();
+            if private.iter().any(|a| !agreed_private.contains(a)) {
                 Verdict::Bogus
-            } else if consensus.is_empty()
+            } else if private.len() == v.answers.len()
+                || consensus.is_empty()
                 || v.asns.is_empty()
                 || v.asns.iter().any(|a| consensus.contains(a))
             {
@@ -105,38 +133,76 @@ mod tests {
         let c = consensus(&server);
         assert_eq!(c, vec!["AS13335".to_string()]);
         let browser = v("browser", "answers", &["172.67.1.1"], &["AS13335"]);
-        assert_eq!(verdict(&browser, &c, true), Verdict::Match);
-        assert_eq!(verdict(&server[2], &c, true), Verdict::Differs);
+        assert_eq!(verdict(&browser, &c, &[], true), Verdict::Match);
+        assert_eq!(verdict(&server[2], &c, &[], true), Verdict::Differs);
     }
 
     #[test]
     fn censorship_private_answer_is_bogus() {
         let c = vec!["AS13335".to_string()];
         let sink = v("browser", "answers", &["10.10.34.35"], &[]);
-        assert_eq!(verdict(&sink, &c, true), Verdict::Bogus);
+        assert_eq!(verdict(&sink, &c, &[], true), Verdict::Bogus);
         let zero = v("browser", "answers", &["0.0.0.0"], &["AS13335"]);
-        assert_eq!(verdict(&zero, &c, true), Verdict::Bogus);
+        assert_eq!(verdict(&zero, &c, &[], true), Verdict::Bogus);
+    }
+
+    #[test]
+    fn private_answer_everyone_agrees_on_is_a_match() {
+        // localtest.me resolves to 127.0.0.1 at every resolver: not tampering.
+        let server: Vec<Vantage> = (0..6)
+            .map(|_| v("server", "answers", &["127.0.0.1"], &[]))
+            .collect();
+        let agreed = private_consensus(&server);
+        assert_eq!(agreed, vec!["127.0.0.1".to_string()]);
+        let c = consensus(&server);
+        let browser = v("browser", "answers", &["127.0.0.1"], &[]);
+        assert_eq!(verdict(&browser, &c, &agreed, true), Verdict::Match);
+        assert_eq!(verdict(&server[0], &c, &agreed, true), Verdict::Match);
+        // A different private answer than the agreed one is still tampering.
+        let sink = v("browser", "answers", &["10.10.34.35"], &[]);
+        assert_eq!(verdict(&sink, &c, &agreed, true), Verdict::Bogus);
+    }
+
+    #[test]
+    fn private_answer_against_public_consensus_is_bogus() {
+        let server = [
+            v("server", "answers", &["104.16.1.1"], &["AS13335"]),
+            v("server", "answers", &["104.16.1.2"], &["AS13335"]),
+            v("server", "answers", &["10.10.34.35"], &[]),
+        ];
+        let agreed = private_consensus(&server);
+        assert!(agreed.is_empty());
+        assert_eq!(
+            verdict(&server[2], &consensus(&server), &agreed, true),
+            Verdict::Bogus
+        );
     }
 
     #[test]
     fn censorship_nxdomain_when_others_answer_is_injected() {
         let nx = v("browser", "nxdomain", &[], &[]);
-        assert_eq!(verdict(&nx, &["AS1".into()], true), Verdict::InjectedNx);
-        assert_eq!(verdict(&nx, &[], false), Verdict::Match);
+        assert_eq!(
+            verdict(&nx, &["AS1".into()], &[], true),
+            Verdict::InjectedNx
+        );
+        assert_eq!(verdict(&nx, &[], &[], false), Verdict::Match);
     }
 
     #[test]
     fn censorship_empty_answer_when_others_have_addresses_differs() {
         let empty = v("browser", "answers", &[], &[]);
-        assert_eq!(verdict(&empty, &["AS1".into()], true), Verdict::Differs);
-        assert_eq!(verdict(&empty, &[], false), Verdict::Match);
+        assert_eq!(
+            verdict(&empty, &["AS1".into()], &[], true),
+            Verdict::Differs
+        );
+        assert_eq!(verdict(&empty, &[], &[], false), Verdict::Match);
     }
 
     #[test]
     fn censorship_unchecked_network_is_not_a_match() {
         let unknown = v("browser", "unchecked", &["104.16.1.1"], &[]);
         assert_eq!(
-            verdict(&unknown, &["AS13335".into()], true),
+            verdict(&unknown, &["AS13335".into()], &[], true),
             Verdict::NoAnswer
         );
     }
@@ -144,7 +210,7 @@ mod tests {
     #[test]
     fn censorship_failed_is_no_answer_and_not_counted() {
         let f = v("server", "failed", &[], &[]);
-        assert_eq!(verdict(&f, &["AS1".into()], true), Verdict::NoAnswer);
+        assert_eq!(verdict(&f, &["AS1".into()], &[], true), Verdict::NoAnswer);
         let (flagged, answered, pct) = risk(&[Verdict::NoAnswer, Verdict::Match]);
         assert_eq!((flagged, answered), (0, 1));
         assert_eq!(pct, 0.0);
@@ -167,7 +233,7 @@ mod tests {
         // No ASN data at all (empty GeoIP): nothing can differ.
         let a = v("server", "answers", &["104.16.132.229"], &[]);
         assert_eq!(
-            verdict(&a, &consensus(std::slice::from_ref(&a)), true),
+            verdict(&a, &consensus(std::slice::from_ref(&a)), &[], true),
             Verdict::Match
         );
     }

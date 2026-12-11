@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.15 · Updated: 2026-12-11
+// Version: 0.1.16 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -300,7 +300,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
         how: &[
             "Our server asks five public resolvers over DoH and Cloudflare over plain DNS.",
             "Your browser asks Cloudflare and Google over DoH; each answer is matched to its network (ASN).",
-            "An answer is flagged when it is a private address, an NXDOMAIN others did not get, or from networks no other vantage point saw.",
+            "An answer is flagged when it is a private address the other vantage points did not agree on, an NXDOMAIN others did not get, or from networks no other vantage point saw. A name that resolves to the same private address everywhere is a match, and the page says so.",
         ],
         endpoint: "censorship/{domain}",
         fields: &[
@@ -323,7 +323,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
             "The page reads /api/health for the API version and GeoIP build, and times it every 5 seconds from your browser for the average latency.",
             "The API records each UTC hour it runs (no addresses, no requests) and keeps 30 days; /api/status turns that into 60 bars of 12 hours.",
             "Uptime counts the hours recorded since the first record; an hour with no record means the API was not there to write it.",
-            "Throughput is the API's requests per second over the last full minute; memory is its resident size.",
+            "Throughput is the API's requests per second over the last full minute; memory is its resident size, in MiB.",
         ],
         endpoint: "status",
         fields: &[

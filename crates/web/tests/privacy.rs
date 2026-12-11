@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.7 · Updated: 2026-12-10
+// Version: 0.1.8 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -273,7 +273,7 @@ async fn service_card_reads_the_status_history() {
     tick(20).await;
     let t = text(&el);
     assert!(t.contains("OPERATIONAL · 96.67%"), "{t}");
-    assert!(t.contains("0.25 req/s") && t.contains("22.5 MB"), "{t}");
+    assert!(t.contains("0.25 req/s") && t.contains("22.5 MiB"), "{t}");
     let count = |sel: &str| el.query_selector_all(sel).unwrap().length();
     assert_eq!(
         (
