@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.10 · Updated: 2026-12-10
+// Version: 0.1.11 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -262,7 +262,23 @@ const SCREENS: Screen[] = [
       await page.locator('.tr-run').click(STEP);
       await page.waitForSelector('.tr-run:not([disabled])', { timeout: 60_000 });
     },
-    equalise: async page => {
+    equalise: async (page, design) => {
+      // The summary banner above the card is covered (its text differs on purpose) but can
+      // wrap to a different height. Give ours the height that puts the card where the
+      // design's is, as a style rule, since the page re-renders the banner element.
+      const title = 'AD, TRACKER & TELEMETRY BLOCKING TEST';
+      const cardTop = (p: Page) => p.getByText(title, { exact: true }).first()
+        .evaluate(e => e.getBoundingClientRect().top);
+      const delta = (await cardTop(design)) - (await cardTop(page));
+      const box = await page.evaluate(() => {
+        const b = document.querySelector<HTMLElement>('.tr > .ii-summary');
+        return b ? { h: b.offsetHeight, scale: (b.getBoundingClientRect().height / b.offsetHeight) || 1 } : null;
+      });
+      if (box && Math.abs(delta) >= 1) {
+        const h = box.h + delta / box.scale;
+        await page.addStyleTag({ content: `.tr > .ii-summary{box-sizing:border-box !important;height:${h}px !important;min-height:${h}px !important;max-height:${h}px !important;overflow:hidden !important}` });
+        await page.waitForTimeout(200);
+      }
       await page.evaluate(() => {
         const t = document.querySelector('.tr-total');
         const ring = t?.querySelector('.tr-ring');
@@ -405,11 +421,20 @@ const SCREENS: Screen[] = [
         while (e && !isCard(e)) e = e.parentElement;
         return e ? e.getBoundingClientRect().height : null;
       });
-      await page.evaluate(h => {
+      // A style rule, not an inline style, and a fixed height, not a minimum: the card's own
+      // content can arrive after this step (later in dark runs) and would grow it again.
+      const scale = await page.evaluate(() => {
         const card = document.querySelector<HTMLElement>('[data-part=webrtc]');
-        if (card && h) card.style.minHeight = `${h / ((card.getBoundingClientRect().height / card.offsetHeight) || 1)}px`;
+        return card ? (card.getBoundingClientRect().height / card.offsetHeight) || 1 : 1;
+      });
+      if (h) {
+        const css = h / scale;
+        await page.addStyleTag({ content: `[data-part=webrtc]{box-sizing:border-box !important;height:${css}px !important;min-height:${css}px !important;max-height:${css}px !important;overflow:hidden !important}` });
+      }
+      await page.evaluate(() => {
         document.querySelectorAll<HTMLElement>('.lk-tile-text').forEach(t => { t.style.flex = '1'; });
-      }, h);
+      });
+      await page.waitForTimeout(200);
     },
     cover: ['[data-part=webrtc]', '.lk-head', 'all:.lk-status-v', 'all:.lk-tile-text', 'all:.lk-table', '.lk-legend', '.lk-score'],
     matchZoom: true,
