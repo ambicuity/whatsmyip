@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -27,7 +27,8 @@ const NETWORK_FAIL = /Failed to load resource|net::ERR_|NetworkError|Cross-Origi
 /// Pages that run the DNS leak probe: it asks for random names on its own zone that never
 /// resolve (by design, see crates/web/src/probe/leak.rs), so the browser logs each failure.
 const LEAK_TOOLS = ['WebRTC Leak Test', 'DNS Leak Test', 'Invisibility Test', 'In-depth DNS Leak Test', 'IP Blocklist Check', 'In-depth Persona Check', 'Security Checklist', 'Cyber Archetype Atlas'];
-const LEAK_NOISE = /ERR_NAME_NOT_RESOLVED|NS_ERROR_UNKNOWN_HOST|NetworkError when attempting to fetch/;
+// The leak tests look up random names that never resolve, by design; each browser words it differently.
+const LEAK_NOISE = /ERR_NAME_NOT_RESOLVED|NS_ERROR_UNKNOWN_HOST|NetworkError when attempting to fetch|Error resolving .*\.leak\.whatsmyip\.riteshrana\.engineer/;
 const WEBRTC_NOISE = /STUN|TURN|ICE|WebRTC|RTCPeerConnection|stun:|candidate/i;
 
 /// Email headers in the shape Gmail writes (documentation names, a MaxMind test address).
