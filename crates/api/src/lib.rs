@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.23 · Updated: 2026-12-10
+// Version: 0.1.24 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -29,6 +29,7 @@ pub mod rdap;
 pub mod reach;
 pub mod reports;
 pub mod resolvers;
+pub mod ripe;
 mod routes;
 pub mod speed;
 pub mod status;
@@ -53,6 +54,8 @@ pub struct State {
     pub rdap: Arc<dyn rdap::Rdap>,
     /// WHOIS over port 43, for top-level domains with no RDAP service.
     pub whois43: Arc<dyn whois43::Whois43>,
+    /// Announced prefixes from RIPEstat, for ASN Profile Lookup.
+    pub ripe: Arc<ripe::Ripe>,
     /// IANA referrals per top-level domain, remembered for a day.
     pub whois_referrals: Arc<whois43::Referrals>,
     /// One port-43 lookup per visitor at a time.
@@ -130,6 +133,7 @@ impl State {
             dns: Arc::new(dns::NoDns),
             rdap: Arc::new(rdap::NoRdap),
             whois43: Arc::new(whois43::NoWhois43),
+            ripe: Arc::new(ripe::Ripe::new(Arc::new(ripe::NoRipe))),
             whois_referrals: Arc::new(whois43::Referrals::default()),
             whois_visitors: Arc::new(busy::Visitors::default()),
             oui: Arc::new(oui::OuiTable::empty()),

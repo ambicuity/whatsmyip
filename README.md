@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.14 · **Updated:** 2026-12-10
+**Version:** 0.1.15 · **Updated:** 2026-12-10
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -89,3 +89,5 @@ AGPL-3.0-or-later. See `LICENSE`.
 This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com.
 
 IP Geolocation by DB-IP (https://db-ip.com), DB-IP City Lite, licensed CC BY 4.0.
+
+IP address data powered by IPinfo (https://ipinfo.io), IPinfo Lite, licensed CC BY-SA 4.0: a third country source that breaks ties between GeoLite2 and DB-IP.

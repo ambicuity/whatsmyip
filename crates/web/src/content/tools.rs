@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.13 · Updated: 2026-12-10
+// Version: 0.1.14 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -41,7 +41,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
         how: &[
             "The edge reads your address from the CF-Connecting-IP header. Nothing runs in your browser to find it.",
             "The Rust backend looks the address up in a local MaxMind database held in memory.",
-            "Where MaxMind has no city, a city from a local DB-IP City Lite database is used only if both name the same country; that city, its region and its coordinates are shown as \"(approximate)\". Anycast addresses get no city.",
+            "Where MaxMind has no city, a city from a local DB-IP City Lite database is used only if both name the same country; that city, its region and its coordinates are shown as \"(approximate)\". When IPinfo Lite is also loaded and it agrees with DB-IP on a country MaxMind does not, two of three sources win: that country is shown, with DB-IP's city, and the time zone reads not available. Anycast addresses get no city.",
             "ASN, ISP, city and timezone are returned in under a millisecond, with no third-party calls.",
             "Network type reads \"Tor exit\" (the address is in the Tor Project's public exit list, downloaded hourly), \"Hosting or VPN network\" (its ASN is on our list of hosting, cloud and VPN providers) or \"Not a known hosting network\". With no exit list under 24 hours old, only a hosting network can be named; otherwise it reads \"not available\". It does not detect a VPN on its own.",
         ],
@@ -446,26 +446,36 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
     },
     ToolDoc {
         name: "ASN Profile Lookup",
-        summary: "Profiles an autonomous system: owner, prefixes, IP space, peering and upstreams.",
+        summary: "Profiles an autonomous system: owner, the prefixes it announces and its address space.",
         how: &[
-            "Reads prefix announcements from RouteViews collectors.",
-            "Combines with registry data and PeeringDB.",
-            "Counts peers, upstreams, IXPs and customers.",
+            "The name, address blocks and IPv4 address space come from the local GeoLite2 ASN database.",
+            "Announced prefixes come from RIPEstat (RIPE NCC) for the current hour, asked only when you run the lookup; only the AS number is sent.",
+            "Answers are kept for an hour. When RIPEstat is slow the row reads not available, and the next lookup has it.",
+            "Registry, headquarters, peering and transit are not measured here and read not available.",
         ],
         endpoint: "asn/{asn}",
         fields: &[
             ("name", "string", "Organisation"),
             (
+                "announced_v4",
+                "number",
+                "IPv4 prefixes announced now (RIPEstat), null if unknown",
+            ),
+            (
+                "announced_v6",
+                "number",
+                "IPv6 prefixes announced now (RIPEstat), null if unknown",
+            ),
+            (
                 "prefixes_v4",
                 "number",
                 "IPv4 blocks GeoLite2 maps to the AS (not the BGP count)",
             ),
-            ("ixps", "number", "Exchange presence"),
-            ("upstreams", "array", "Transit providers"),
+            ("ipv4_addresses", "number", "IPv4 addresses in those blocks"),
         ],
         tips: &[
-            "Many IXPs usually means good global performance.",
-            "Zero upstreams indicates a Tier-1 or settlement-free network.",
+            "Announced prefixes change as networks reroute; the count is for the current hour.",
+            "A large network can take several seconds to count; run it again if it reads not available.",
             "Use with MTR to identify who owns a slow hop.",
         ],
         related: &[
@@ -761,5 +771,18 @@ mod tests {
         }
         assert!(how.contains("not available"), "{how}");
         assert!(!how.to_lowercase().contains("residential"), "{how}");
+    }
+
+    #[test]
+    fn asn_docs_claim_only_what_the_lookup_measures() {
+        let d = find("ASN Profile Lookup").expect("doc");
+        let all = format!("{} {:?} {:?} {:?}", d.summary, d.how, d.fields, d.tips);
+        for claim in ["PeeringDB", "RouteViews", "IXPs", "upstreams", "Upstream"] {
+            assert!(!all.contains(claim), "{claim}: {all}");
+        }
+        assert!(
+            all.contains("RIPEstat") && all.contains("announced_v4"),
+            "{all}"
+        );
     }
 }

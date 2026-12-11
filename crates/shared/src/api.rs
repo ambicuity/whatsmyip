@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.14 · Updated: 2026-12-10
+// Version: 0.1.15 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -105,6 +105,12 @@ pub struct AsnProfile {
     pub prefixes_v6: u32,
     /// IPv4 addresses in those blocks.
     pub ipv4_addresses: u64,
+    /// Prefixes the AS announces in BGP now, from RIPEstat; `None` when RIPEstat did not
+    /// answer in time.
+    #[serde(default)]
+    pub announced_v4: Option<u32>,
+    #[serde(default)]
+    pub announced_v6: Option<u32>,
 }
 
 /// `GET /api/whois/{domain}`; dates are `YYYY-MM-DD`.
@@ -426,6 +432,8 @@ mod tests {
             prefixes_v4: 1,
             prefixes_v6: 0,
             ipv4_addresses: 256,
+            announced_v4: Some(2731),
+            announced_v6: None,
         })
         .unwrap();
         assert_eq!(asn["prefixes_v4"], 1);

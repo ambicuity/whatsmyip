@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-10
+// Version: 0.1.6 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -20,6 +20,9 @@ pub const CITY_FILE: &str = "GeoLite2-City.mmdb";
 pub const ASN_FILE: &str = "GeoLite2-ASN.mmdb";
 /// DB-IP City Lite (CC BY 4.0), same GeoIP2 City layout; used only for a missing city.
 pub const FALLBACK_FILE: &str = "dbip-city-lite.mmdb";
+/// IPinfo Lite (country and ASN, CC BY-SA 4.0), read from the DB-IP directory. It only votes
+/// on the country; no visitor data is sent anywhere.
+pub const IPINFO_FILE: &str = "ipinfo_lite.mmdb";
 const SECS_PER_DAY: u64 = 86_400;
 
 /// ASN → (name, IPv4 prefixes, IPv6 prefixes, IPv4 addresses), built once per ASN file.
@@ -35,6 +38,7 @@ struct Loaded {
     city: Option<Arc<Db>>,
     asn: Option<Arc<Db>>,
     fallback: Option<Arc<Db>>,
+    ipinfo: Option<Arc<Db>>,
     index: AsnIndex,
 }
 
@@ -44,6 +48,7 @@ pub struct GeoDb {
     city: RwLock<Source>,
     asn: RwLock<Source>,
     fallback: RwLock<Source>,
+    ipinfo: RwLock<Source>,
     data: RwLock<Arc<Loaded>>,
 }
 
@@ -94,6 +99,39 @@ pub fn fallback_city<'a, 'f>(
 ) -> Option<&'f FallbackCity<'a>> {
     let fb = fb?;
     (!has_city && primary_cc? == fb.country_code).then_some(fb)
+}
+
+/// The country that outvotes GeoLite2's: DB-IP and IPinfo both name it and GeoLite2 names
+/// another. `None` when GeoLite2 agrees with either, all three differ, a source is missing,
+/// or GeoLite2 has no country of use (anycast stays unplaced).
+pub fn majority_country<'a>(
+    geolite: Option<&str>,
+    dbip: Option<&'a str>,
+    ipinfo: Option<&'a str>,
+) -> Option<&'a str> {
+    let (g, d, i) = (geolite?, dbip?, ipinfo?);
+    (d == i && d != g).then_some(d)
+}
+
+/// Moves `info` to the country `code`: GeoLite2's city, region, coordinates and time zone
+/// belonged to the outvoted country, so they go; DB-IP may give a city afterwards.
+pub fn move_country(info: &mut IpInfo, code: &str, name: Option<&str>) {
+    info.country_code = Some(code.to_string());
+    info.country = Some(name.unwrap_or(code).to_string());
+    info.city = None;
+    info.city_source = None;
+    info.region = None;
+    info.lat = None;
+    info.lng = None;
+    info.timezone = None;
+    info.location = Some(code.to_string());
+}
+
+/// The fields of an IPinfo Lite record this module reads.
+#[derive(serde::Deserialize)]
+struct Lite<'a> {
+    country_code: Option<&'a str>,
+    country: Option<&'a str>,
 }
 
 fn mtime(path: &Path) -> Option<SystemTime> {
@@ -159,10 +197,11 @@ impl GeoDb {
 
     /// GeoLite2 files from `geoip`, the DB-IP fallback from `dbip` (its own volume).
     pub fn open_dirs(geoip: &Path, dbip: &Path) -> GeoDb {
-        Self::open_paths(
+        Self::open_all(
             geoip.join(CITY_FILE),
             geoip.join(ASN_FILE),
             dbip.join(FALLBACK_FILE),
+            dbip.join(IPINFO_FILE),
         )
     }
 
@@ -172,11 +211,16 @@ impl GeoDb {
     }
 
     pub fn open_paths(city: PathBuf, asn: PathBuf, fallback: PathBuf) -> GeoDb {
+        Self::open_all(city, asn, fallback, PathBuf::new())
+    }
+
+    pub fn open_all(city: PathBuf, asn: PathBuf, fallback: PathBuf, ipinfo: PathBuf) -> GeoDb {
         let first = |p: &Path| mtime(p).and_then(|_| open(p)).map(Arc::new);
         let loaded = Loaded {
             city: first(&city),
             asn: first(&asn),
             fallback: first(&fallback),
+            ipinfo: first(&ipinfo),
             index: AsnIndex::new(),
         };
         let index = loaded.asn.as_deref().map(build_index).unwrap_or_default();
@@ -184,6 +228,7 @@ impl GeoDb {
             city: source(city),
             asn: source(asn),
             fallback: source(fallback),
+            ipinfo: source(ipinfo),
             data: RwLock::new(Arc::new(Loaded { index, ..loaded })),
         }
     }
@@ -221,11 +266,8 @@ impl GeoDb {
             && let Ok(Some(rec)) = r.lookup(ip).and_then(|l| l.decode::<geoip2::City>())
         {
             fill_city(&mut info, &rec);
-            if use_fallback
-                && info.city.is_none()
-                && let Some(fb) = &data.fallback
-            {
-                fill_fallback(&mut info, fb, ip, rec.country.iso_code);
+            if use_fallback {
+                fill_fallbacks(&mut info, &data, ip, rec.country.iso_code);
             }
         }
         info
@@ -250,6 +292,8 @@ impl GeoDb {
             prefixes_v4: *v4,
             prefixes_v6: *v6,
             ipv4_addresses: *addresses,
+            announced_v4: None,
+            announced_v6: None,
         })
     }
 
@@ -268,34 +312,52 @@ impl GeoDb {
             .map(|r| epoch_date(r.metadata().build_epoch))
     }
 
+    /// Build date of the IPinfo Lite file, when loaded.
+    pub fn ipinfo_build(&self) -> Option<String> {
+        let data = self.current();
+        data.ipinfo
+            .as_ref()
+            .map(|r| epoch_date(r.metadata().build_epoch))
+    }
+
     /// Re-opens files whose mtime changed. True when new data was swapped in.
     pub fn reload_if_changed(&self) -> bool {
         let city = changed(&self.city);
         let asn = changed(&self.asn);
         let fallback = changed(&self.fallback);
-        if city.is_none() && asn.is_none() && fallback.is_none() {
+        let ipinfo = changed(&self.ipinfo);
+        if city.is_none() && asn.is_none() && fallback.is_none() && ipinfo.is_none() {
             return false;
         }
         let old = self.current();
         let reopen = |c: &Option<(PathBuf, Option<SystemTime>)>| c.as_ref().map(|(p, _)| open(p));
-        let fresh = [reopen(&city), reopen(&asn), reopen(&fallback)];
+        let fresh = [
+            reopen(&city),
+            reopen(&asn),
+            reopen(&fallback),
+            reopen(&ipinfo),
+        ];
         if fresh.iter().any(|f| matches!(f, Some(None))) {
             return false; // keep the old data; try again when the file changes next
         }
-        let [new_city, new_asn, new_fallback] = fresh.map(Option::flatten);
-        self.swap(old, new_city, new_asn, new_fallback);
+        let [new_city, new_asn, new_fallback, new_ipinfo] = fresh.map(Option::flatten);
+        self.swap(old, [new_city, new_asn, new_fallback, new_ipinfo]);
         mark(&self.city, city);
         mark(&self.asn, asn);
         mark(&self.fallback, fallback);
+        mark(&self.ipinfo, ipinfo);
         true
     }
 
-    fn swap(&self, old: Arc<Loaded>, city: Option<Db>, asn: Option<Db>, fallback: Option<Db>) {
+    /// `fresh` is `[city, asn, fallback, ipinfo]`; a `None` keeps the old file.
+    fn swap(&self, old: Arc<Loaded>, fresh: [Option<Db>; 4]) {
+        let [city, asn, fallback, ipinfo] = fresh;
         let index = asn.as_ref().map(build_index);
         let next = Loaded {
             city: city.map(Arc::new).or_else(|| old.city.clone()),
             asn: asn.map(Arc::new).or_else(|| old.asn.clone()),
             fallback: fallback.map(Arc::new).or_else(|| old.fallback.clone()),
+            ipinfo: ipinfo.map(Arc::new).or_else(|| old.ipinfo.clone()),
             index: index.unwrap_or_else(|| old.index.clone()),
         };
         if let Ok(mut d) = self.data.write() {
@@ -389,6 +451,37 @@ fn fill_fallback(info: &mut IpInfo, fb: &Db, ip: IpAddr, used_cc: Option<&str>) 
     info.location = location([Some(f.city), f.region_code, Some(f.country_code)]);
 }
 
+/// IPinfo's country for `ip`, with its name.
+fn ipinfo_country(db: &Db, ip: IpAddr) -> Option<(&str, Option<&str>)> {
+    let rec = db.lookup(ip).ok()?.decode::<Lite>().ok()??;
+    Some((rec.country_code?, rec.country))
+}
+
+/// DB-IP's country of use for `ip`.
+fn dbip_country(db: &Db, ip: IpAddr) -> Option<&str> {
+    let rec = db.lookup(ip).ok()?.decode::<geoip2::City>().ok()??;
+    rec.country.iso_code
+}
+
+/// The country vote (when IPinfo is there), then DB-IP's city where GeoLite2 has none.
+fn fill_fallbacks(info: &mut IpInfo, data: &Loaded, ip: IpAddr, geolite_cc: Option<&str>) {
+    let Some(fb) = &data.fallback else {
+        return;
+    };
+    let ipinfo = data.ipinfo.as_deref().and_then(|db| ipinfo_country(db, ip));
+    let winner = majority_country(geolite_cc, dbip_country(fb, ip), ipinfo.map(|i| i.0));
+    let used_cc = match winner {
+        Some(code) => {
+            move_country(info, code, ipinfo.and_then(|i| i.1));
+            Some(code)
+        }
+        None => geolite_cc,
+    };
+    if info.city.is_none() {
+        fill_fallback(info, fb, ip, used_cc);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -453,5 +546,81 @@ mod tests {
             country_or_registered((None, None), (None, None)),
             (None, None)
         );
+    }
+
+    #[test]
+    fn two_sources_agreeing_outvote_geolite_on_the_country() {
+        // Seen on production: Wikimedia's 91.198.174.192, MaxMind US, DB-IP and IPinfo NL.
+        assert_eq!(
+            majority_country(Some("US"), Some("NL"), Some("NL")),
+            Some("NL")
+        );
+        assert_eq!(
+            majority_country(Some("FR"), Some("SE"), Some("SE")),
+            Some("SE")
+        );
+        // GeoLite2 agrees with one of them: it stands.
+        assert_eq!(majority_country(Some("US"), Some("CA"), Some("US")), None);
+        assert_eq!(majority_country(Some("US"), Some("US"), Some("NL")), None);
+        // All three differ, or a source is missing: no majority, nothing changes.
+        assert_eq!(majority_country(Some("NL"), Some("GB"), Some("CZ")), None);
+        assert_eq!(majority_country(Some("US"), Some("NL"), None), None);
+        assert_eq!(majority_country(Some("US"), None, Some("NL")), None);
+        // Anycast (no country of use in GeoLite2) is never moved to one place.
+        assert_eq!(majority_country(None, Some("AU"), Some("AU")), None);
+    }
+
+    #[test]
+    fn an_outvoted_country_drops_what_belonged_to_it() {
+        let mut info = IpInfo {
+            country: Some("United States".into()),
+            country_code: Some("US".into()),
+            city: Some("Ashburn".into()),
+            city_source: Some(SOURCE_GEOLITE.into()),
+            region: Some("Virginia".into()),
+            lat: Some(39.0),
+            lng: Some(-77.5),
+            timezone: Some("America/New_York".into()),
+            location: Some("Ashburn, VA, US".into()),
+            ..IpInfo::new("91.198.174.192".into())
+        };
+        move_country(&mut info, "NL", Some("Netherlands"));
+        assert_eq!(info.country_code.as_deref(), Some("NL"));
+        assert_eq!(info.country.as_deref(), Some("Netherlands"));
+        assert_eq!(
+            (info.city.as_deref(), info.city_source.as_deref()),
+            (None, None)
+        );
+        assert_eq!(
+            (info.region.as_deref(), info.lat, info.lng),
+            (None, None, None)
+        );
+        assert_eq!(
+            info.timezone, None,
+            "a time zone for the wrong country is not shown"
+        );
+        assert_eq!(info.location.as_deref(), Some("NL"));
+        // Without a country name, the code stands in for it.
+        let mut bare = IpInfo::new("1.2.3.4".into());
+        move_country(&mut bare, "SE", None);
+        assert_eq!(bare.country.as_deref(), Some("SE"));
+    }
+
+    /// Real file: `IPINFO_LITE=<path to ipinfo_lite.mmdb> cargo test -p api real_ipinfo
+    /// -- --ignored --nocapture` (IPinfo's public sample works).
+    #[test]
+    #[ignore = "needs an IPinfo Lite file"]
+    fn real_ipinfo() {
+        let path = std::env::var("IPINFO_LITE").expect("IPINFO_LITE");
+        let db = open(Path::new(&path)).expect("opens");
+        let mut seen = 0;
+        for item in db.networks(Default::default()).unwrap().flatten().take(5) {
+            let net = item.network().unwrap();
+            let (code, name) = ipinfo_country(&db, net.ip()).expect("country_code decodes");
+            println!("{net} -> {code} {name:?}");
+            assert_eq!(code.len(), 2);
+            seen += 1;
+        }
+        assert!(seen > 0);
     }
 }

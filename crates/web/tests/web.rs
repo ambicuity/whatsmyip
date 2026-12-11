@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.13 · Updated: 2026-12-10
+// Version: 0.1.14 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -786,5 +786,20 @@ async fn the_four_added_tools_are_in_the_sidebar_and_all_four_are_built() {
     web::router::navigate(&Route::Tool("Port Check".into()));
     tick().await;
     assert!(text_of(&root, "main h1").contains("PORT CHECK"));
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn acknowledgements_link_the_ipinfo_credit() {
+    let root = mount_app(&docs_hash("Acknowledgements"));
+    tick().await;
+    let link = root
+        .query_selector("a[href='https://ipinfo.io']")
+        .unwrap()
+        .expect("IPinfo credit link");
+    assert_eq!(
+        link.text_content().as_deref(),
+        Some("IP address data powered by IPinfo")
+    );
     root.remove();
 }

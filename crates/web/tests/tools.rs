@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -384,6 +384,8 @@ async fn asn_card_from_profile() {
             prefixes_v4: 1842,
             prefixes_v6: 12,
             ipv4_addresses: 14_800_000,
+            announced_v4: Some(1900),
+            announced_v6: Some(30),
         }));
         view! { <AsnCard state=state active=true /> }.into_any()
     });
@@ -391,7 +393,7 @@ async fn asn_card_from_profile() {
     let t = text(&el);
     for want in [
         "AS1221 · TELSTRA PTY LTD",
-        "IPv4: 1,842 blocks  |  IPv6: 12 blocks",
+        "Announced Prefixes:IPv4: 1,900 prefixes  |  IPv6: 30 prefixes",
         "~14.8M IPv4 addresses",
         "GeoLite2 ASN",
     ] {
@@ -680,5 +682,27 @@ async fn search_while_on_the_tool_applies_at_once() {
     );
     assert!(text(&el).contains("Locally Administered (Randomized)"));
     assert_eq!(pending.get_untracked(), None, "taken once");
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn asn_card_without_ripestat_says_not_available() {
+    let (el, _h) = mount_card(|| {
+        let state = AsnState::default();
+        state.query.set(Query::Done(AsnProfile {
+            asn: "AS1221".into(),
+            name: "Telstra Pty Ltd".into(),
+            prefixes_v4: 1842,
+            prefixes_v6: 12,
+            ipv4_addresses: 14_800_000,
+            announced_v4: None,
+            announced_v6: None,
+        }));
+        view! { <AsnCard state=state active=true /> }.into_any()
+    });
+    tick(20).await;
+    let t = text(&el);
+    assert!(t.contains("Announced Prefixes:not available"), "{t}");
+    assert!(!t.contains("blocks"), "{t}");
     el.remove();
 }
