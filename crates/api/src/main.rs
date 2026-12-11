@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.14 · Updated: 2026-12-10
+// Version: 0.2.15 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -118,8 +118,10 @@ fn spawn_geo_reload(geo: Arc<GeoDb>) {
             tick.tick().await;
             if geo.reload_if_changed() {
                 let (city, asn) = geo.builds();
-                let dbip = geo.fallback_build();
-                eprintln!("geoip: reloaded, city {city:?}, asn {asn:?}, dbip {dbip:?}");
+                let (dbip, ipinfo) = (geo.fallback_build(), geo.ipinfo_build());
+                eprintln!(
+                    "geoip: reloaded, city {city:?}, asn {asn:?}, dbip {dbip:?}, ipinfo {ipinfo:?}"
+                );
             }
         }
     });
