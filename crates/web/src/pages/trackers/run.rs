@@ -1,11 +1,13 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! One run of the blocking test. Each network row is a single credential-less, opaque
 //! request to the tracker host: a failure to connect means something (an extension, a DNS
-//! filter, a firewall) blocked it. Requests leave only when the visitor presses Run.
+//! filter, a firewall) blocked it. That holds only while the network works, so the run
+//! first asks this site's own `/api/health`; if that fails too, no row is judged. Requests
+//! leave only when the visitor presses Run.
 
 use crate::pages::values::Latest;
 use crate::probe::fingerprint;
@@ -21,13 +23,30 @@ use wasm_bindgen_futures::JsFuture;
 /// How long one host may take before it counts as timed out.
 const DEADLINE_MS: i32 = 4000;
 
+/// The control request: this site's own origin, never cached.
+const CONTROL_URL: &str = "/api/health";
+
 thread_local! {
     static BASE_OVERRIDE: RefCell<Option<String>> = const { RefCell::new(None) };
+    static CONTROL_OVERRIDE: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 /// Tests only: send every network row to `base` instead of the tracker host.
 pub fn set_base_override(base: Option<String>) {
     BASE_OVERRIDE.with(|b| *b.borrow_mut() = base);
+}
+
+/// Tests only: send the control request to `url` instead of `/api/health`.
+pub fn set_control_override(url: Option<String>) {
+    CONTROL_OVERRIDE.with(|c| *c.borrow_mut() = url);
+}
+
+/// Whether this site itself answers; any HTTP answer counts.
+async fn control_ok() -> bool {
+    let url = CONTROL_OVERRIDE
+        .with(|c| c.borrow().clone())
+        .unwrap_or_else(|| CONTROL_URL.to_string());
+    probe(&url).await == Outcome::Allowed
 }
 
 fn target(url: &str) -> String {
@@ -124,9 +143,11 @@ impl TrackerState {
             if let Some(r) = results {
                 let _ = r.fingerprint.try_set(Some(probe_fp));
             }
+            let online = control_ok().await;
             for (i, t) in CATALOGUE.iter().enumerate() {
                 let outcome = match t.kind {
-                    Kind::Network { url } => probe(&target(url)).await,
+                    Kind::Network { url } if online => probe(&target(url)).await,
+                    Kind::Network { .. } => Outcome::Unmeasured,
                     Kind::Canvas => from_reading(probe_fp.canvas.0),
                     Kind::Audio => from_reading(probe_fp.audio.0),
                 };

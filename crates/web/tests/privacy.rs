@@ -358,7 +358,9 @@ async fn health_polling_stops_on_unmount() {
 // ---- Ad & Tracker Blocking ----
 
 use shared::trackers::{CATALOGUE, Kind, Outcome};
-use web::pages::trackers::{TRACKERS, TrackerState, TrackersPage, set_base_override};
+use web::pages::trackers::{
+    TRACKERS, TrackerState, TrackersPage, set_base_override, set_control_override,
+};
 
 fn resource_hosts() -> Vec<String> {
     let perf = web_sys::window().unwrap().performance().unwrap();
@@ -420,9 +422,46 @@ async fn trackers_unreachable_hosts_count_blocked() {
     assert!(net.iter().all(|o| *o == Outcome::Blocked), "{net:?}");
     let t = text(&el);
     assert!(t.contains("8 / 8 BLOCKED"), "{t}");
-    assert!(t.contains("100.0% Protection · SECURE"));
+    assert!(t.contains("100.0% requests blocked"), "{t}");
+    assert!(!t.contains("Protection"), "{t}");
+    // SECURE only when the fingerprint probes also read protected.
+    let fp_protected = outcomes
+        .iter()
+        .filter(|o| **o == Outcome::Protected)
+        .count()
+        == 2;
+    assert_eq!(t.contains("· SECURE"), fp_protected, "{t}");
+    assert_eq!(t.contains("· PARTIAL"), !fp_protected, "{t}");
     assert!(t.contains("Re-run blocking test"));
     set_base_override(None);
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn trackers_not_available_when_this_site_cannot_be_reached() {
+    // Offline: the control request to our own origin fails too, so a failed tracker
+    // request proves nothing.
+    set_base_override(Some("http://127.0.0.1:9".into()));
+    set_control_override(Some("http://127.0.0.1:9/api/health".into()));
+    let state = TrackerState::new();
+    let (el, handle) = mount_with(move || {
+        view! { <TrackersPage tool=TRACKERS.to_string() state=state /> }.into_any()
+    });
+    state.run();
+    for _ in 0..60 {
+        if !state.running.get_untracked() {
+            break;
+        }
+        tick(100).await;
+    }
+    let outcomes = state.outcomes.get_untracked();
+    assert!(!outcomes.contains(&Outcome::Blocked), "{outcomes:?}");
+    let t = text(&el);
+    assert!(!t.contains("BLOCKED"), "{t}");
+    assert!(t.contains("Requests blocked: not available"), "{t}");
+    set_base_override(None);
+    set_control_override(None);
     drop(handle);
     el.remove();
 }

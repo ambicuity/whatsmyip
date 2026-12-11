@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -47,7 +47,11 @@ const fn row(r: Row, kind: Kind, script: bool) -> Tracker {
     }
 }
 
-/// The design's rows, in its order. Network URLs are the host's root.
+/// The design's rows, in its order. Each network URL is on the listed host and, where one
+/// was found, answers with a script, an image or no body: a no-cors request for those is
+/// handed to the page even by browsers with Opaque Response Blocking (Firefox rejects the
+/// request outright when an HTML or JSON error page comes back, which would otherwise read
+/// as blocked). Mixpanel has no such URL; its root is used.
 pub const CATALOGUE: [Tracker; 10] = [
     row(
         [
@@ -59,7 +63,7 @@ pub const CATALOGUE: [Tracker; 10] = [
             "G",
         ],
         Kind::Network {
-            url: "https://googleads.g.doubleclick.net/",
+            url: "https://googleads.g.doubleclick.net/favicon.ico",
         },
         false,
     ),
@@ -73,7 +77,7 @@ pub const CATALOGUE: [Tracker; 10] = [
             "T",
         ],
         Kind::Network {
-            url: "https://trc.taboola.com/",
+            url: "https://trc.taboola.com/favicon.ico",
         },
         false,
     ),
@@ -87,7 +91,7 @@ pub const CATALOGUE: [Tracker; 10] = [
             "f",
         ],
         Kind::Network {
-            url: "https://connect.facebook.net/",
+            url: "https://connect.facebook.net/en_US/fbevents.js",
         },
         true,
     ),
@@ -101,7 +105,7 @@ pub const CATALOGUE: [Tracker; 10] = [
             "A",
         ],
         Kind::Network {
-            url: "https://region1.google-analytics.com/",
+            url: "https://region1.google-analytics.com/g/collect",
         },
         false,
     ),
@@ -115,7 +119,7 @@ pub const CATALOGUE: [Tracker; 10] = [
             "T",
         ],
         Kind::Network {
-            url: "https://analytics.tiktok.com/",
+            url: "https://analytics.tiktok.com/i18n/pixel/events.js",
         },
         true,
     ),
@@ -129,7 +133,7 @@ pub const CATALOGUE: [Tracker; 10] = [
             "H",
         ],
         Kind::Network {
-            url: "https://static.hotjar.com/",
+            url: "https://static.hotjar.com/c/hotjar-1.js",
         },
         true,
     ),
@@ -167,7 +171,7 @@ pub const CATALOGUE: [Tracker; 10] = [
             "a",
         ],
         Kind::Network {
-            url: "https://aax-us-east.amazon-adsystem.com/",
+            url: "https://aax-us-east.amazon-adsystem.com/e/dtb/bid",
         },
         false,
     ),
@@ -222,7 +226,9 @@ pub struct Tally {
     pub scripts: usize,
     /// Fingerprinting rows protected.
     pub fingerprint: usize,
-    /// Blocked ÷ network rows that answered (not timed out), in percent; `None` if none did.
+    /// Network rows measured (blocked or allowed; not timed out or unmeasured).
+    pub answered: usize,
+    /// Blocked ÷ answered, in percent; `None` if no row was measured.
     pub percent: Option<f64>,
 }
 
@@ -243,19 +249,33 @@ pub fn tally(outcomes: &[Outcome]) -> Tally {
             .filter(|(t, o)| t.script && *o == Outcome::Blocked)
             .count(),
         fingerprint: rows().filter(|(_, o)| *o == Outcome::Protected).count(),
+        answered,
         percent: (answered > 0).then(|| blocked as f64 * 100.0 / answered as f64),
     }
 }
 
-/// `SECURE` (≥ 80 %), `PARTIAL` (≥ 50 %) or `EXPOSED`.
-pub fn verdict(percent: f64) -> &'static str {
-    if percent >= 80.0 {
-        "SECURE"
-    } else if percent >= 50.0 {
-        "PARTIAL"
-    } else {
-        "EXPOSED"
-    }
+/// Fingerprinting rows in the catalogue.
+fn fingerprint_rows() -> usize {
+    CATALOGUE
+        .iter()
+        .filter(|t| matches!(t.kind, Kind::Canvas | Kind::Audio))
+        .count()
+}
+
+/// `SECURE` only when every request was blocked and every fingerprint probe read protected;
+/// `PARTIAL` from half of the measured requests blocked; else `EXPOSED`. `None` when no
+/// request was measured.
+pub fn verdict(t: &Tally) -> Option<&'static str> {
+    let percent = t.percent?;
+    Some(
+        if t.blocked == t.network && t.fingerprint == fingerprint_rows() {
+            "SECURE"
+        } else if percent >= 50.0 {
+            "PARTIAL"
+        } else {
+            "EXPOSED"
+        },
+    )
 }
 
 #[cfg(test)]
@@ -281,9 +301,10 @@ mod tests {
                 "Mixpanel",
             ]
         );
+        // Each request stays on the host the design lists.
         for t in CATALOGUE {
             if let Kind::Network { url } = t.kind {
-                assert_eq!(url, format!("https://{}/", t.domain));
+                assert!(url.starts_with(&format!("https://{}/", t.domain)), "{url}");
             }
         }
         let network = CATALOGUE
@@ -303,17 +324,39 @@ mod tests {
         assert_eq!((t.blocked, t.network, t.fingerprint), (5, 8, 1));
         // Blocked script hosts: Meta Pixel and Hotjar (TikTok timed out).
         assert_eq!(t.scripts, 2);
+        // The percent and the "n / m" beside it share one denominator.
+        assert_eq!(t.answered, 7);
         let pct = t.percent.unwrap();
-        assert!((pct - 5.0 * 100.0 / 7.0).abs() < 1e-9);
+        assert!((pct - t.blocked as f64 * 100.0 / t.answered as f64).abs() < 1e-9);
         assert_eq!(tally(&[Unmeasured; 10]).percent, None);
+    }
+
+    fn with(net: Outcome, fp: Outcome) -> [Outcome; 10] {
+        let mut o = [net; 10];
+        (o[6], o[7]) = (fp, fp);
+        o
+    }
+
+    #[test]
+    fn secure_only_when_everything_was_blocked_and_fingerprints_protected() {
+        assert_eq!(verdict(&tally(&with(Blocked, Protected))), Some("SECURE"));
+        // All requests blocked, but both fingerprint probes read EXPOSED.
+        assert_eq!(verdict(&tally(&with(Blocked, Exposed))), Some("PARTIAL"));
+        // One request timed out: not every request was blocked.
+        let mut o = with(Blocked, Protected);
+        o[0] = TimedOut;
+        assert_eq!(tally(&o).percent, Some(100.0));
+        assert_eq!(verdict(&tally(&o)), Some("PARTIAL"));
+        let mut half = with(Allowed, Protected);
+        (half[0], half[1], half[2], half[3]) = (Blocked, Blocked, Blocked, Blocked);
+        assert_eq!(verdict(&tally(&half)), Some("PARTIAL"));
+        half[3] = Allowed;
+        assert_eq!(verdict(&tally(&half)), Some("EXPOSED"));
+        assert_eq!(verdict(&tally(&[Unmeasured; 10])), None);
     }
 
     #[test]
     fn verdicts_and_labels() {
-        assert_eq!(
-            (verdict(80.0), verdict(79.9), verdict(50.0), verdict(49.9)),
-            ("SECURE", "PARTIAL", "PARTIAL", "EXPOSED")
-        );
         assert_eq!(Unmeasured.label(), "not available");
         assert_eq!(TimedOut.label(), "TIMEOUT");
     }

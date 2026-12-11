@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.16 · Updated: 2026-12-11
+// Version: 0.1.17 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -377,18 +377,19 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
     },
     ToolDoc {
         name: "Ad & Tracker Blocking",
-        summary: "Loads 120 known ad, analytics and fingerprinting endpoints to see how many your setup blocks.",
+        summary: "Sends one request to each of 8 known ad, analytics and tracking hosts, and runs canvas and audio fingerprint probes, to see what your setup blocks.",
         how: &[
-            "Requests bait resources from known tracker domains.",
-            "Runs canvas, audio and font fingerprint probes.",
-            "Counts what loaded versus what was blocked.",
+            "First asks this site's own /api/health; if that fails (for example, you are offline), the result reads not available.",
+            "Then sends one request without cookies to each tracker host listed; a request that cannot connect (as DNS and sinkhole blockers make it) counts as blocked, one that gets any answer as allowed.",
+            "Runs canvas and audio fingerprint probes in your browser.",
+            "SECURE only when every request was blocked and both probes read protected; PARTIAL from half the requests blocked.",
         ],
         endpoint: "trackers",
         fields: &[
-            ("blocked", "number", "Endpoints that failed to load"),
-            ("total", "number", "Endpoints tested"),
+            ("blocked", "number", "Requests that could not connect"),
+            ("total", "number", "Requests measured (not timed out)"),
             ("fingerprinting", "object", "Probe results"),
-            ("score", "number", "Protection percentage"),
+            ("score", "number", "Requests blocked, in percent"),
         ],
         tips: &[
             "Above 90% means your blocker covers the big networks.",
@@ -749,6 +750,28 @@ pub fn cli_line(doc: &ToolDoc) -> String {
 mod tests {
     use super::find;
     use shared::dnsbl::{LISTS, Tier};
+
+    #[test]
+    fn tracker_docs_say_what_the_test_does() {
+        use shared::trackers::{CATALOGUE, Kind};
+        let hosts = CATALOGUE
+            .iter()
+            .filter(|t| matches!(t.kind, Kind::Network { .. }))
+            .count();
+        let doc = find("Ad & Tracker Blocking").unwrap();
+        assert!(
+            doc.summary.contains(&format!(" {hosts} known ")),
+            "{}",
+            doc.summary
+        );
+        let all = [doc.summary]
+            .iter()
+            .chain(doc.how)
+            .copied()
+            .collect::<String>();
+        assert!(!all.contains("font") && !all.contains("120"), "{all}");
+        assert!(all.contains("canvas and audio"), "{all}");
+    }
 
     #[test]
     fn blocklist_docs_count_the_lists_that_are_asked() {
