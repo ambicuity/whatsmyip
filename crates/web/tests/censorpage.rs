@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -104,13 +104,19 @@ fn all(el: &web_sys::HtmlElement, sel: &str) -> Vec<web_sys::HtmlElement> {
         .collect()
 }
 
+/// A server vantage; a private answer has no network, as the API reports it.
 fn vantage(name: &str, ip: &str) -> String {
+    let asns = if ip.starts_with("104.") {
+        r#"["AS13335"]"#
+    } else {
+        "[]"
+    };
     format!(
-        r#"{{"name":"{name}","place":"server","outcome":"answers","answers":["{ip}"],"asns":["AS13335"],"ms":12.0}}"#
+        r#"{{"name":"{name}","place":"server","outcome":"answers","answers":["{ip}"],"asns":{asns},"ms":12.0}}"#
     )
 }
 
-fn censorship_json() -> String {
+fn censorship_json_for(ip: &str) -> String {
     let names = [
         "Cloudflare DoH",
         "Google DoH",
@@ -119,7 +125,7 @@ fn censorship_json() -> String {
         "OpenDNS DoH",
         "Cloudflare UDP",
     ];
-    let list: Vec<String> = names.iter().map(|n| vantage(n, "104.16.1.1")).collect();
+    let list: Vec<String> = names.iter().map(|n| vantage(n, ip)).collect();
     format!(
         r#"{{"domain":"riteshrana.engineer","server":[{}],"reach":{{"ok":true,"status":200,"detail":"HTTP 200","ms":120.0}}}}"#,
         list.join(",")
@@ -128,6 +134,11 @@ fn censorship_json() -> String {
 
 /// `google`: the A record dns.google gives the browser. `reach_ok`: the site answers.
 fn api(google: &str, reach_ok: bool) -> String {
+    api_full("104.16.1.1", "104.16.1.1", google, reach_ok)
+}
+
+/// `server`: every server vantage's answer; `cf` and `google`: the browser's answers.
+fn api_full(server: &str, cf: &str, google: &str, reach_ok: bool) -> String {
     let doh = |ip: &str| {
         format!(
             r#"{{"Status":0,"Answer":[{{"name":"riteshrana.engineer.","type":1,"TTL":60,"data":"{ip}"}}]}}"#
@@ -149,8 +160,8 @@ fn api(google: &str, reach_ok: bool) -> String {
             if (url.includes('/api/dns/') || url.includes('/api/resolvers/')) return later('{{"error":{{"code":"x","message":"x"}}}}', 503);
             return later('{{}}', 404);
         }}"#,
-        cen = censorship_json(),
-        cf = doh("104.16.1.1"),
+        cen = censorship_json_for(server),
+        cf = doh(cf),
         gg = doh(google),
         bulk = r#"[{"ip":"104.16.1.1","country":"US","asn":"AS13335 (Cloudflare)","location":null,"error":null,"org":null,"network":null}]"#,
         reach = if reach_ok { "true" } else { "false" },
@@ -263,6 +274,35 @@ async fn censorship_flags_private_answer() {
     assert!(t.contains("1/8"), "{t}");
     assert!(
         t.contains("12.5%") && t.contains("(1 of 8 vantage points)"),
+        "{t}"
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn censorship_private_answer_everyone_agrees_on_is_not_tampering() {
+    // localtest.me: 127.0.0.1 from every resolver, server and browser alike.
+    let fetch = replace(
+        "fetch",
+        &api_full("127.0.0.1", "127.0.0.1", "127.0.0.1", true),
+    );
+    let (el, handle) = mount(CENSORSHIP, None);
+    settle(&el).await;
+    restore("fetch", fetch);
+    let tiles = all(&el, ".dn-node");
+    for t in &tiles {
+        assert!(text(t).contains("Match"), "{}", text(t));
+    }
+    let t = text(&el);
+    assert!(!t.contains("Bogus"), "{t}");
+    assert!(t.contains("0/8"), "{t}");
+    assert!(
+        t.contains("0.0%") && t.contains("(0 of 8 vantage points)"),
+        "{t}"
+    );
+    assert!(
+        t.contains("resolves to a private address (127.0.0.1)"),
         "{t}"
     );
     drop(handle);

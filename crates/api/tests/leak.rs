@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -185,7 +185,15 @@ async fn one_client_holds_at_most_four_live_runs() {
     for _ in 0..api::leak::MAX_RUNS_PER_CLIENT {
         assert_eq!(start(st.clone()).await.0, StatusCode::OK);
     }
-    let (status, v) = start(st.clone()).await;
-    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{v}");
+    let req = Request::post("/api/leak").body(Body::empty()).unwrap();
+    let (status, headers, body) = send(st, req, PEER).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(v["error"]["code"], "rate_limited");
+    // Nothing is running: the visitor has to wait, not "wait for it to finish".
+    let message = v["error"]["message"].as_str().unwrap();
+    assert!(!message.contains("already running"), "{message}");
+    assert!(message.contains("Try again in"), "{message}");
+    let retry: u64 = headers["retry-after"].to_str().unwrap().parse().unwrap();
+    assert!((1..=api::leak::TTL.as_secs()).contains(&retry), "{retry}");
 }

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-09
+// Version: 0.1.6 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -309,15 +309,16 @@ async fn webrtc_rows_from_gathered_candidates() {
     for want in [
         "WEBRTC & DNS LEAK TEST",
         "YOUR PUBLIC IDENTIFIER",
-        "SECURE · 0 LEAKS DETECTED",
-        "No Leak Detected",
+        "EXPOSED · LOCAL IP VISIBLE",
+        "Local IP Exposed",
+        "(1 local address visible)",
         "host / udp",
         "Hidden (mDNS)",
         "host / tcp",
         "TCP",
         "192.168.1.20",
         "Local Private LAN",
-        "(Private IP)",
+        "EXPOSED(Local IP)",
         "srflx / stun",
         "53412",
         "Public IP (Matches HTTP)",
@@ -331,9 +332,31 @@ async fn webrtc_rows_from_gathered_candidates() {
     for s in LEAK_SAMPLES {
         assert!(!t.contains(s), "design sample {s:?}: {t}");
     }
+    // A real LAN address in a host candidate is not "secure" or "no leak".
+    for not in ["SECURE · 0 LEAKS", "No Leak Detected", "(Private IP)"] {
+        assert!(!t.contains(not), "{not:?} in {t}");
+    }
     let leak = results.leak.get_untracked().expect("written");
     assert_eq!(leak.webrtc_leak, Some(false));
     assert_eq!(leak.local_ip.as_deref(), Some("192.168.1.20"));
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn webrtc_secure_when_local_address_hidden_by_mdns() {
+    let lines = vec![MDNS_LINE.to_string(), srflx("81.2.69.142")];
+    let (el, handle, results) = mount_with(leak_page(WEBRTC, Some(leak_state(lines, true))));
+    tick(30).await;
+    let t = text(&el);
+    assert!(t.contains("SECURE · 0 LEAKS DETECTED"), "{t}");
+    assert!(
+        t.contains("No Leak Detected") && t.contains("(Safe)"),
+        "{t}"
+    );
+    assert!(!t.contains("EXPOSED"), "{t}");
+    let leak = results.leak.get_untracked().expect("written");
+    assert_eq!((leak.webrtc_leak, leak.local_ip), (Some(false), None));
     drop(handle);
     el.remove();
 }

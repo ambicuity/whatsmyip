@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -53,7 +53,10 @@ fn trackers(o: &[Outcome]) -> Value {
         .zip(o)
         .map(|(c, o)| (c.name.to_string(), json!(o.label())))
         .collect();
-    json!({ "blocked": t.blocked, "network": t.network, "protection_pct": t.percent, "results": rows })
+    json!({
+        "blocked": t.blocked, "measured": t.answered, "network": t.network,
+        "requests_blocked_pct": t.percent, "results": rows,
+    })
 }
 
 fn reading_text(r: Reading) -> &'static str {

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-10
+// Version: 0.1.5 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -96,6 +96,8 @@ pub(crate) enum Verdict {
     Secure,
     /// No leak found, but a public candidate had no HTTP address of its family to compare.
     Unverified,
+    /// No public leak, but this many host candidates show the real local address.
+    LocalExposed(usize),
     Leaking(usize),
 }
 
@@ -108,6 +110,29 @@ pub(crate) struct Facts {
     pub stun_rtt_ms: Option<f64>,
     pub info: Option<IpInfo>,
     pub v6: Option<String>,
+}
+
+/// A public leak first, then an exposed local address, then what could not be compared.
+fn judge(cands: &[Candidate], http: &[IpAddr]) -> Verdict {
+    let count = |want: Status| cands.iter().filter(|c| status(c, http) == want).count();
+    match (leak_count(cands, http), count(Status::Exposed)) {
+        (0, 0) if count(Status::Unchecked) > 0 => Verdict::Unverified,
+        (0, 0) => Verdict::Secure,
+        (0, n) => Verdict::LocalExposed(n),
+        (n, _) => Verdict::Leaking(n),
+    }
+}
+
+/// Whether the verdict is settled enough to keep as this visit's result.
+fn publishable(f: &Facts) -> bool {
+    match f.verdict {
+        Verdict::Secure | Verdict::Leaking(_) => true,
+        Verdict::LocalExposed(_) => !f
+            .cands
+            .iter()
+            .any(|c| status(c, &f.http) == Status::Unchecked),
+        _ => false,
+    }
 }
 
 fn facts(state: LeakState, visitor: VisitorCtx) -> Facts {
@@ -135,11 +160,7 @@ fn facts(state: LeakState, visitor: VisitorCtx) -> Facts {
         (_, true) => Verdict::Scanning,
         (None, false) => Verdict::NotRun,
         (Some(g), _) if !g.supported => Verdict::Unsupported,
-        _ => match leak_count(&cands, &http) {
-            0 if cands.iter().any(|c| status(c, &http) == Status::Unchecked) => Verdict::Unverified,
-            0 => Verdict::Secure,
-            n => Verdict::Leaking(n),
-        },
+        _ => judge(&cands, &http),
     };
     let stun_rtt_ms = gathered.and_then(|g| g.stun_rtt_ms);
     Facts {
@@ -246,7 +267,7 @@ pub fn LeakPage(
     let facts = Memo::new(move |_| facts(state, visitor));
     Effect::new(move |_| {
         facts.with(|f| {
-            if matches!(f.verdict, Verdict::Secure | Verdict::Leaking(_)) {
+            if publishable(f) {
                 let mut found = verdict(&f.cands, &f.http);
                 if let Some(old) = results.leak.get_untracked() {
                     (found.dns_servers, found.dns_leaks) = (old.dns_servers, old.dns_leaks);

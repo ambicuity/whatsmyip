@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-09
+// Version: 0.1.6 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -14,6 +14,7 @@ use leptos::prelude::*;
 use shared::api::IpInfo;
 use shared::results::LeakResult;
 use shared::route::Route;
+use shared::webrtc::{Exposure, exposure};
 use std::time::Duration;
 
 /// Shown for anything this visit could not measure or look up.
@@ -132,12 +133,14 @@ pub fn dns_text(leak: Option<&LeakResult>) -> &'static str {
     }
 }
 
-/// WebRTC result: `Secure`, `Leaking`, or not available before the test ran.
+/// WebRTC result: `Secure`, `Local IP exposed`, `Leaking`, or not available before the
+/// test ran.
 pub fn webrtc_text(leak: Option<&LeakResult>) -> &'static str {
-    match leak.and_then(|l| l.webrtc_leak) {
+    match leak.and_then(exposure) {
         None => NA,
-        Some(false) => "Secure",
-        Some(true) => "Leaking",
+        Some(Exposure::Hidden) => "Secure",
+        Some(Exposure::LocalIp) => "Local IP exposed",
+        Some(Exposure::PublicIp) => "Leaking",
     }
 }
 
@@ -181,6 +184,11 @@ mod tests {
         assert_eq!(dns_text(Some(&leak(false, Some(2)))), "Leaking");
         assert_eq!(webrtc_text(Some(&leak(false, None))), "Secure");
         assert_eq!(webrtc_text(Some(&leak(true, None))), "Leaking");
+        let local = LeakResult {
+            local_ip: Some("192.168.254.56".into()),
+            ..leak(false, None)
+        };
+        assert_eq!(webrtc_text(Some(&local)), "Local IP exposed");
     }
 
     #[test]

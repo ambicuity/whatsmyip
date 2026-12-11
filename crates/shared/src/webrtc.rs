@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -157,6 +157,9 @@ pub fn classify(addr: &str) -> Option<Class> {
 pub enum Status {
     /// Not a leak, with the reason shown beside it.
     Secure(&'static str),
+    /// A host candidate showing the real local address (private, unique-local, carrier
+    /// NAT or link-local): the browser is not hiding it behind an mDNS name.
+    Exposed,
     /// A public address the website did not see over HTTP.
     Leak,
     /// A public address of a family the website has no HTTP address for.
@@ -181,8 +184,13 @@ pub fn status(c: &Candidate, http_ips: &[IpAddr]) -> Status {
     let Ok(ip) = c.addr.parse::<IpAddr>() else {
         return Status::Secure("(Hidden by mDNS)");
     };
-    if classify_ip(ip) != Class::Public {
-        return Status::Secure("(Private IP)");
+    match classify_ip(ip) {
+        Class::Public => {}
+        Class::Loopback => return Status::Secure("(Loopback)"),
+        Class::Private | Class::Cgnat | Class::LinkLocal if c.kind == Kind::Host => {
+            return Status::Exposed;
+        }
+        _ => return Status::Secure("(Private IP)"),
     }
     let same_family: Vec<IpAddr> = http_ips
         .iter()
@@ -245,7 +253,7 @@ pub fn net_label(c: &Candidate, s: Status) -> &'static str {
     match (classify(&c.addr), s) {
         (Some(Class::Public), Status::Secure(_)) => "Public IP (Matches HTTP)",
         (Some(Class::Public), Status::Leak) => "Public IP (Differs from HTTP)",
-        (Some(Class::Public), Status::Unchecked) => "Public IP",
+        (Some(Class::Public), Status::Unchecked | Status::Exposed) => "Public IP",
         (Some(Class::Mdns), _) => "Hidden (mDNS)",
         (Some(Class::Private), _) if v6 => "IPv6 Unique-Local",
         (Some(Class::Private), _) => "Local Private LAN",
@@ -266,18 +274,40 @@ pub fn leak_count(list: &[Candidate], http_ips: &[IpAddr]) -> usize {
 
 /// The WebRTC half of a leak result; the DNS fields stay empty.
 pub fn verdict(list: &[Candidate], http_ips: &[IpAddr]) -> LeakResult {
-    let local = list.iter().find(|c| {
-        matches!(
-            classify(&c.addr),
-            Some(Class::Private | Class::Cgnat | Class::LinkLocal)
-        )
-    });
+    let local = list.iter().find(|c| status(c, http_ips) == Status::Exposed);
     LeakResult {
         webrtc_leak: Some(list.iter().any(|c| status(c, http_ips) == Status::Leak)),
         local_ip: local.map(|c| c.addr.clone()),
         dns_servers: None,
         dns_leaks: None,
     }
+}
+
+/// What WebRTC gave away, worst first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exposure {
+    /// A public address other than the one seen over HTTP.
+    PublicIp,
+    /// No public leak, but a host candidate showed the real local address.
+    LocalIp,
+    /// Neither: local addresses hidden (mDNS) and public ones matched.
+    Hidden,
+}
+
+impl Exposure {
+    /// No public leak and no local address exposed.
+    pub fn shielded(self) -> bool {
+        self == Exposure::Hidden
+    }
+}
+
+/// The WebRTC exposure in a leak result; `None` until the WebRTC test ran.
+pub fn exposure(l: &LeakResult) -> Option<Exposure> {
+    Some(match l.webrtc_leak? {
+        true => Exposure::PublicIp,
+        false if l.local_ip.is_some() => Exposure::LocalIp,
+        false => Exposure::Hidden,
+    })
 }
 
 #[cfg(test)]
@@ -374,16 +404,56 @@ mod tests {
     }
 
     #[test]
-    fn mdns_and_private_are_secure() {
+    fn mdns_is_secure_but_a_real_lan_address_is_exposed() {
         let http = ips(&["81.2.69.142"]);
         assert_eq!(
             status(&parse(MDNS).unwrap(), &http),
             Status::Secure("(Hidden by mDNS)")
         );
+        // mDNS hiding off: the host candidate is the real local address.
+        for addr in [
+            "192.168.254.56",
+            "fd74::1",
+            "100.64.3.4",
+            "169.254.9.9",
+            "fe80::1",
+        ] {
+            let line = format!("candidate:7 1 udp 2122260223 {addr} 50000 typ host");
+            assert_eq!(
+                status(&parse(&line).unwrap(), &http),
+                Status::Exposed,
+                "{addr}"
+            );
+        }
+        assert_eq!(status(&parse(HOST_TCP).unwrap(), &http), Status::Exposed);
+        // A relay's address is the TURN server's, never the visitor's.
+        let relay = parse("candidate:9 1 udp 1 10.0.0.9 443 typ relay").unwrap();
+        assert_eq!(status(&relay, &http), Status::Secure("(Relay IP)"));
+        let lo = parse("candidate:9 1 udp 1 127.0.0.1 5000 typ host").unwrap();
+        assert_eq!(status(&lo, &http), Status::Secure("(Loopback)"));
+    }
+
+    #[test]
+    fn exposure_ranks_public_leak_over_local_address() {
+        let r = |leak: Option<bool>, local: Option<&str>| LeakResult {
+            webrtc_leak: leak,
+            local_ip: local.map(str::to_string),
+            dns_servers: None,
+            dns_leaks: None,
+        };
+        assert_eq!(exposure(&r(None, None)), None);
+        assert_eq!(exposure(&r(Some(false), None)), Some(Exposure::Hidden));
         assert_eq!(
-            status(&parse(HOST_TCP).unwrap(), &http),
-            Status::Secure("(Private IP)")
+            exposure(&r(Some(false), Some("192.168.1.2"))),
+            Some(Exposure::LocalIp)
         );
+        assert_eq!(
+            exposure(&r(Some(true), Some("192.168.1.2"))),
+            Some(Exposure::PublicIp)
+        );
+        assert!(Exposure::Hidden.shielded());
+        assert!(!Exposure::LocalIp.shielded());
+        assert!(!Exposure::PublicIp.shielded());
     }
 
     #[test]
@@ -408,6 +478,9 @@ mod tests {
         let v = verdict(&list, &ips(&["81.2.69.142"]));
         assert_eq!(v.webrtc_leak, Some(false));
         assert_eq!(v.local_ip.as_deref(), Some("192.168.1.20"));
+        // Only a host candidate exposes the local address; a relay's never does.
+        let relay = parse("candidate:9 1 udp 1 10.0.0.9 443 typ relay").unwrap();
+        assert_eq!(verdict(&[relay], &[]).local_ip, None);
         assert_eq!((v.dns_servers, v.dns_leaks), (None, None));
         assert_eq!(verdict(&list, &ips(&["81.2.69.1"])).webrtc_leak, Some(true));
         assert_eq!(verdict(&[parse(MDNS).unwrap()], &[]).local_ip, None);

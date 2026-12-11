@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -148,9 +148,9 @@ pub fn rate(per_s: Option<f64>) -> String {
     }
 }
 
-/// `22.5 MB` (MiB) of resident memory, or "not available".
+/// `22.5 MiB` of resident memory, or "not available".
 pub fn memory(bytes: Option<u64>) -> String {
-    bytes.map_or_else(|| NA.to_string(), |b| format!("{:.1} MB", b as f64 / MIB))
+    bytes.map_or_else(|| NA.to_string(), |b| format!("{:.1} MiB", b as f64 / MIB))
 }
 
 fn metric(k: &'static str, v: impl IntoView + 'static) -> impl IntoView {
@@ -282,5 +282,14 @@ pub fn ServiceCard(
                 </div>
             </div>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn memory_is_labelled_in_the_unit_it_is_counted_in() {
+        assert_eq!(super::memory(Some(23_592_960)), "22.5 MiB");
+        assert_eq!(super::memory(None), super::NA);
     }
 }

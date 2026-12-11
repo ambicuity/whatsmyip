@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -22,6 +22,8 @@ fn leak_text(v: Verdict) -> String {
         Verdict::Unsupported => NA.into(),
         Verdict::Secure => "SECURE · 0 LEAKS DETECTED".into(),
         Verdict::Unverified => "UNVERIFIED · NOTHING TO COMPARE".into(),
+        Verdict::LocalExposed(1) => "EXPOSED · LOCAL IP VISIBLE".into(),
+        Verdict::LocalExposed(n) => format!("EXPOSED · {n} LOCAL IPS VISIBLE"),
         Verdict::Leaking(1) => "LEAKING · 1 LEAK DETECTED".into(),
         Verdict::Leaking(n) => format!("LEAKING · {n} LEAKS DETECTED"),
     }
@@ -34,6 +36,8 @@ fn webrtc_text(v: Verdict) -> (&'static str, String) {
         Verdict::Unsupported => ("Not Supported", "(WebRTC unavailable)".into()),
         Verdict::Secure => ("No Leak Detected", "(Safe)".into()),
         Verdict::Unverified => ("Unverified", "(No HTTP address of the same family)".into()),
+        Verdict::LocalExposed(1) => ("Local IP Exposed", "(1 local address visible)".into()),
+        Verdict::LocalExposed(n) => ("Local IP Exposed", format!("({n} local addresses visible)")),
         Verdict::Leaking(1) => ("Leak Detected", "(1 public address exposed)".into()),
         Verdict::Leaking(n) => ("Leak Detected", format!("({n} public addresses exposed)")),
     }
@@ -72,7 +76,7 @@ pub(crate) fn tiles(f: Memo<Facts>, d: DnsLeak) -> impl IntoView {
         <div class="lk-tiles">
             <div class="lk-status" class:secure=move || v() == Verdict::Secure class:leak=move || matches!(v(), Verdict::Leaking(_))>
                 <span class="lk-status-icon">
-                    {move || if matches!(v(), Verdict::Leaking(_)) { view! { <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"></path></svg> }.into_any() } else { view! { <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg> }.into_any() }}
+                    {move || if matches!(v(), Verdict::Leaking(_) | Verdict::LocalExposed(_)) { view! { <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"></path></svg> }.into_any() } else { view! { <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg> }.into_any() }}
                 </span>
                 <div class="lk-tile-text"><span class="lk-status-k">"LEAK STATUS"</span><span class="lk-status-v">{move || leak_text(v())}</span></div>
             </div>
@@ -86,6 +90,7 @@ pub(crate) fn tiles(f: Memo<Facts>, d: DnsLeak) -> impl IntoView {
 fn pill(s: Status) -> impl IntoView {
     let (class, word, note) = match s {
         Status::Secure(n) => ("lk-pill", "SECURE", n),
+        Status::Exposed => ("lk-pill warn", "EXPOSED", "(Local IP)"),
         Status::Leak => ("lk-pill leak", "LEAK", "(Not seen over HTTP)"),
         Status::Unchecked => ("lk-pill warn", "UNVERIFIED", "(Nothing to compare)"),
     };

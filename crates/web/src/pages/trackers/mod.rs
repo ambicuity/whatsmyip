@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -8,7 +8,7 @@
 
 mod run;
 
-pub use run::{TrackerState, set_base_override};
+pub use run::{TrackerState, set_base_override, set_control_override};
 
 use crate::components::fit;
 use crate::components::icon::Icon;
@@ -65,13 +65,16 @@ fn live_tally(state: TrackerState) -> Option<Tally> {
 fn head_total(state: TrackerState) -> impl IntoView {
     move || match live_tally(state) {
         None => view! { <span class="tr-total">"Not run yet"</span> }.into_any(),
+        Some(t) if t.answered == 0 && !state.running.get() => {
+            view! { <span class="tr-total">{format!("Requests blocked: {NA}")}</span> }.into_any()
+        }
         Some(t) => {
-            let pct = t.percent.map_or_else(
-                || format!("({NA})"),
-                |p| format!("({p:.1}% Protection · {})", verdict(p)),
-            );
+            let pct = match (t.percent, verdict(&t)) {
+                (Some(p), Some(v)) => format!("({p:.1}% requests blocked · {v})"),
+                _ => format!("({NA})"),
+            };
             view! {
-                <span class="tr-total"><span class="tr-ring"></span>{format!("{} / {} BLOCKED", t.blocked, t.network)}" "<span class="tr-pct">{pct}</span></span>
+                <span class="tr-total"><span class="tr-ring"></span>{format!("{} / {} BLOCKED", t.blocked, t.answered)}" "<span class="tr-pct">{pct}</span></span>
             }
             .into_any()
         }
@@ -86,6 +89,14 @@ fn side(state: TrackerState) -> impl IntoView {
     let count = move |f: fn(&Tally) -> usize| {
         move || live_tally(state).map_or_else(|| NA.to_string(), |t| f(&t).to_string())
     };
+    // Request counts mean nothing when no request could be judged.
+    let requests = move |f: fn(&Tally) -> usize| {
+        move || {
+            live_tally(state)
+                .filter(|t| t.answered > 0)
+                .map_or_else(|| NA.to_string(), |t| f(&t).to_string())
+        }
+    };
     let label = move || {
         let n = state.shown.get();
         match (state.running.get(), n) {
@@ -96,8 +107,8 @@ fn side(state: TrackerState) -> impl IntoView {
     };
     view! {
         <div class="tr-side">
-            {tile("Trackers Intercepted", count(|t| t.blocked))}
-            {tile("Scripts Blocked", count(|t| t.scripts))}
+            {tile("Trackers Intercepted", requests(|t| t.blocked))}
+            {tile("Scripts Blocked", requests(|t| t.scripts))}
             {tile("Fingerprint Attempts Neutralized", count(|t| t.fingerprint))}
             <button class="tr-run" disabled=move || state.running.get() on:click=move |_| state.run()>
                 <Icon id="i-refresh" size=15 />{label}

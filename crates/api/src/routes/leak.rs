@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -37,7 +37,10 @@ pub async fn start(
         .register(caller, Instant::now())
         .map_err(|r| match r {
             Refused::Full => ApiError::ChecksBusy,
-            Refused::Yours => ApiError::CheckRunning,
+            // A limit on runs, not a run in progress: say how long to wait.
+            Refused::Yours { retry_after_s } => ApiError::RateLimited {
+                retry_after: retry_after_s,
+            },
         })?;
     let names = (0..LOOKUPS)
         .map(|n| lookup_name(n, &token, &zone.zone_text))

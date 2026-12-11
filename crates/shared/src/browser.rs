@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -11,7 +11,7 @@
 pub struct BrowserFacts {
     pub os: String,
     pub arch: String,
-    /// `Google Chrome v131.0.0.0`.
+    /// `Chrome or Chromium-based v131.0.0.0`.
     pub browser: String,
     /// `Chrome`, for the "Verified … Client" pill.
     pub short: String,
@@ -27,12 +27,24 @@ fn version_after(ua: &str, marker: &str) -> Option<String> {
     (!v.is_empty()).then_some(v)
 }
 
+/// Chromium-based browsers that name themselves in the User-Agent: (marker, name, short).
+/// Others (Brave, Arc, …) send Chrome's exact string and cannot be told apart from it.
+const CHROMIUM_NAMED: [(&str, &str, &str); 4] = [
+    ("Edg/", "Microsoft Edge", "Edge"),
+    ("OPR/", "Opera", "Opera"),
+    ("Vivaldi/", "Vivaldi", "Vivaldi"),
+    ("SamsungBrowser/", "Samsung Internet", "Samsung"),
+];
+
 fn browser_of(ua: &str) -> (String, &'static str) {
-    if let Some(v) = version_after(ua, "Edg/") {
-        return (format!("Microsoft Edge v{v}"), "Edge");
+    let named = CHROMIUM_NAMED
+        .iter()
+        .find_map(|(marker, name, short)| Some((version_after(ua, marker)?, *name, *short)));
+    if let Some((v, name, short)) = named {
+        return (format!("{name} v{v}"), short);
     }
     if let Some(v) = version_after(ua, "Chrome/") {
-        return (format!("Google Chrome v{v}"), "Chrome");
+        return (format!("Chrome or Chromium-based v{v}"), "Chrome");
     }
     if let Some(v) = version_after(ua, "Firefox/") {
         return (format!("Firefox v{v}"), "Firefox");
@@ -66,8 +78,9 @@ fn arch_of(ua: &str, platform: &str) -> String {
     let lower = ua.to_ascii_lowercase();
     if both.contains("arm") || both.contains("aarch") {
         "ARM64".to_string()
-    } else if platform.contains("Mac") {
-        "Apple / x86-64".to_string()
+    } else if platform.contains("Mac") || ua.contains("Mac OS X") {
+        // Apple Silicon Macs report `MacIntel` and "Intel Mac OS X" too.
+        "not available".to_string()
     } else if ["win64", "x86_64", "x64", "amd64"]
         .iter()
         .any(|k| lower.contains(k))
@@ -98,7 +111,7 @@ pub fn ua_match(ua: &str, ch_platform: &str, brands: &[String]) -> bool {
         || (ch_platform.ends_with("OS") && ch_platform.contains("Chrom") && ua.contains("CrOS"));
     let brand_ok = brands
         .iter()
-        .any(|b| b.contains(&f.short) || (f.short == "Chrome" && b == "Chromium"));
+        .any(|b| b.contains(&f.short) || (ua.contains("Chrome/") && b == "Chromium"));
     platform_ok && brand_ok
 }
 
@@ -223,11 +236,11 @@ mod tests {
         assert_eq!((e.short.as_str(), e.os.as_str()), ("Edge", "Windows"));
         assert_eq!(e.arch, "x86-64");
         let c = facts(CHROME_MAC, "MacIntel");
-        assert_eq!(c.browser, "Google Chrome v131.0.0.0");
-        assert_eq!(
-            (c.os.as_str(), c.arch.as_str()),
-            ("macOS", "Apple / x86-64")
-        );
+        // Brave, Arc and others send Chrome's exact User-Agent.
+        assert_eq!(c.browser, "Chrome or Chromium-based v131.0.0.0");
+        // Apple Silicon Macs also report MacIntel and "Intel Mac OS X".
+        assert_eq!((c.os.as_str(), c.arch.as_str()), ("macOS", "not available"));
+        assert_eq!(facts(SAFARI, "MacIntel").arch, "not available");
         let s = facts(SAFARI, "MacIntel");
         assert_eq!(
             (s.browser.as_str(), s.short.as_str()),
@@ -245,6 +258,28 @@ mod tests {
                 u.arch.as_str()
             ),
             ("Unknown", "Browser", "Unknown", "Unknown")
+        );
+    }
+
+    #[test]
+    fn chromium_browsers_named_only_when_the_ua_says_so() {
+        let ua = |tail: &str| format!("{CHROME_MAC} {tail}");
+        assert_eq!(
+            facts(&ua("OPR/115.0.0.0"), "MacIntel").browser,
+            "Opera v115.0.0.0"
+        );
+        assert_eq!(
+            facts(&ua("Vivaldi/7.0.3495.18"), "MacIntel").browser,
+            "Vivaldi v7.0.3495.18"
+        );
+        let samsung = ANDROID.replace("Chrome/", "SamsungBrowser/27.0 Chrome/");
+        assert_eq!(
+            facts(&samsung, "Linux armv81").browser,
+            "Samsung Internet v27.0"
+        );
+        assert_eq!(
+            facts(ANDROID, "").browser,
+            "Chrome or Chromium-based v131.0.0.0"
         );
     }
 

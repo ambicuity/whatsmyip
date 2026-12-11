@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -14,7 +14,7 @@ use crate::probe::doh;
 use crate::visitor::{Load, VisitorCtx};
 use leptos::prelude::*;
 use shared::api::{BulkItem, CensorshipReport, Vantage};
-use shared::censorship::{Verdict, consensus, risk, verdict};
+use shared::censorship::{Verdict, consensus, private_consensus, risk, verdict};
 
 /// Tiles before results arrive, in the order the server and browser report them.
 const NAMES: [&str; 8] = [
@@ -146,22 +146,27 @@ async fn browser_vantages(page: DnsState, name: &str) -> Option<Vec<Vantage>> {
     Some(tagged)
 }
 
-/// Every vantage point with its verdict, server first.
-fn judged(state: CensorState) -> Option<Vec<(Vantage, Verdict)>> {
-    let server = state.server.with(|s| {
+fn server_vantages(state: CensorState) -> Option<Vec<Vantage>> {
+    state.server.with(|s| {
         s.as_ref()
             .and_then(|r| r.as_ref().ok())
             .map(|r| r.server.clone())
-    })?;
+    })
+}
+
+/// Every vantage point with its verdict, server first.
+fn judged(state: CensorState) -> Option<Vec<(Vantage, Verdict)>> {
+    let server = server_vantages(state)?;
     let all: Vec<Vantage> = server.iter().cloned().chain(state.browser.get()).collect();
     let agreed = consensus(&server);
+    let private = private_consensus(&server);
     let any = all
         .iter()
         .any(|v| v.outcome == "answers" && !v.answers.is_empty());
     Some(
         all.into_iter()
             .map(|v| {
-                let verdict = verdict(&v, &agreed, any);
+                let verdict = verdict(&v, &agreed, &private, any);
                 (v, verdict)
             })
             .collect(),
@@ -309,30 +314,48 @@ fn rows(state: CensorState) -> Vec<(&'static str, String, String)> {
         }
         return out;
     };
+    out.extend(tampering_rows(state, &j));
+    out
+}
+
+/// The four tampering rows from every vantage point's verdict.
+fn tampering_rows(
+    state: CensorState,
+    j: &[(Vantage, Verdict)],
+) -> Vec<(&'static str, String, String)> {
     let verdicts: Vec<Verdict> = j.iter().map(|(_, v)| *v).collect();
     let (flagged, answered, pct) = risk(&verdicts);
     let count = |want: Verdict| verdicts.iter().filter(|v| **v == want).count().to_string();
-    out.push((
-        "DNS answers tampered",
-        format!("{flagged}/{answered}"),
-        "Vantage Points".into(),
-    ));
-    out.push((
-        "Private or bogus answers",
-        count(Verdict::Bogus),
-        "Vantage Points".into(),
-    ));
-    out.push((
-        "Injected NXDOMAIN",
-        count(Verdict::InjectedNx),
-        "Vantage Points".into(),
-    ));
-    out.push((
-        "Censorship Risk Index",
-        format!("{pct:.1}%"),
-        format!("({flagged} of {answered} vantage points)"),
-    ));
-    out
+    // A private address the vantage points agree on is what the name is, not tampering.
+    let private = server_vantages(state)
+        .map(|s| private_consensus(&s))
+        .unwrap_or_default();
+    let note = if private.is_empty() {
+        "Vantage Points".to_string()
+    } else {
+        format!(
+            "Vantage Points · the name resolves to a private address ({})",
+            private.join(", ")
+        )
+    };
+    vec![
+        (
+            "DNS answers tampered",
+            format!("{flagged}/{answered}"),
+            "Vantage Points".into(),
+        ),
+        ("Private or bogus answers", count(Verdict::Bogus), note),
+        (
+            "Injected NXDOMAIN",
+            count(Verdict::InjectedNx),
+            "Vantage Points".into(),
+        ),
+        (
+            "Censorship Risk Index",
+            format!("{pct:.1}%"),
+            format!("({flagged} of {answered} vantage points)"),
+        ),
+    ]
 }
 
 pub fn card(page: DnsState, active: Signal<bool>) -> impl IntoView {

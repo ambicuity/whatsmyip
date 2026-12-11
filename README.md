@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.15 · **Updated:** 2026-12-10
+**Version:** 0.1.16 · **Updated:** 2026-12-11
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -27,7 +27,7 @@ The Email Header Analyzer runs entirely in your browser: pasted headers are neve
 
 ## API
 
-Base URL `https://whatsmyip.riteshrana.engineer/api`. No key needed, 60 requests per minute per IP, formats `json · text · yaml · csv`. The speed endpoints have their own budget of 200 MB per IP per minute. Traces: at most two run at a time (a third gets `503` `busy`) and one per visitor (a second gets `429` `rate_limited`), both with `Retry-After: 15`; a trace past 60 s answers `504` `timeout`. The resolver, censorship and blocklist checks work the same way: six at a time across all visitors, one of each kind per visitor, 10 s each. Ping shares the trace limits; the TLS check shares the six check slots, one per visitor, 8 s; the port check runs one at a time per visitor, 2 s per port.
+Base URL `https://whatsmyip.riteshrana.engineer/api`. No key needed, 60 requests per minute per IP, formats `json · text · yaml · csv`. The speed endpoints have their own budget of 200 MB per IP per minute. Traces: at most two run at a time (a third gets `503` `busy`) and one per visitor (a second gets `429` `rate_limited`), both with `Retry-After: 15`; a trace past 60 s answers `504` `timeout`. The resolver, censorship and blocklist checks work the same way: six at a time across all visitors, one of each kind per visitor, 10 s each. A visitor may hold four DNS leak runs at a time (each lasts 2 minutes); a fifth gets `429` `rate_limited` with `Retry-After` set to when the oldest ends. Ping shares the trace limits; the TLS check shares the six check slots, one per visitor, 8 s; the port check runs one at a time per visitor, 2 s per port.
 
 ```bash
 curl -H 'Accept: application/json' https://whatsmyip.riteshrana.engineer/api/ip

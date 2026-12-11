@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -19,6 +19,7 @@ use leptos::prelude::*;
 use shared::labels;
 use shared::privacy::network_type;
 use shared::route::Route;
+use shared::webrtc::{Exposure, exposure};
 
 /// What the loading state says while `/api/ip` is pending.
 const LOADING_STEP: &str = "Contacting the API…";
@@ -111,10 +112,11 @@ pub(crate) fn summary(ctx: VisitorCtx) -> impl IntoView {
             .map_or_else(|| NA.to_string(), |ms| format!("{}ms", ms.round()))
     };
     let webrtc = move || {
-        leak.with(|l| match l.as_ref().and_then(|l| l.webrtc_leak) {
+        leak.with(|l| match l.as_ref().and_then(exposure) {
             None => NA.to_string(),
-            Some(false) => "Safe".into(),
-            Some(true) => "Leaking".into(),
+            Some(Exposure::Hidden) => "Safe".into(),
+            Some(Exposure::LocalIp) => "Local IP exposed".into(),
+            Some(Exposure::PublicIp) => "Leaking".into(),
         })
     };
     let dns = move || {

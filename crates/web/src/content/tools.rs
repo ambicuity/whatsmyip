@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.14 · Updated: 2026-12-10
+// Version: 0.1.18 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -124,7 +124,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
         ],
         tips: &[
             "A srflx candidate that differs from your VPN IP is a real leak.",
-            "Private 192.168.x.x host candidates are low risk but fingerprintable.",
+            "A host candidate with your real LAN address (no .local name) reads EXPOSED (Local IP): not a public leak, but it identifies your network.",
             "Disable WebRTC or use a browser extension if a leak appears.",
         ],
         related: &["DNS Leak Test", "Invisibility Test", "Browser Information"],
@@ -136,6 +136,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
             "Our server issues 12 random names on a zone only it answers for.",
             "Your browser asks for each name; your resolvers then query our DNS server, which notes their addresses for 2 minutes.",
             "Each resolver is matched to its network (ASN) and compared with the network of your IP.",
+            "One address may hold four runs at a time, each kept 2 minutes; a fifth answers 429 rate_limited with Retry-After saying when the oldest one ends.",
         ],
         endpoint: "leak",
         fields: &[
@@ -300,7 +301,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
         how: &[
             "Our server asks five public resolvers over DoH and Cloudflare over plain DNS.",
             "Your browser asks Cloudflare and Google over DoH; each answer is matched to its network (ASN).",
-            "An answer is flagged when it is a private address, an NXDOMAIN others did not get, or from networks no other vantage point saw.",
+            "An answer is flagged when it is a private address the other vantage points did not agree on, an NXDOMAIN others did not get, or from networks no other vantage point saw. A name that resolves to the same private address everywhere is a match, and the page says so.",
         ],
         endpoint: "censorship/{domain}",
         fields: &[
@@ -323,7 +324,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
             "The page reads /api/health for the API version and GeoIP build, and times it every 5 seconds from your browser for the average latency.",
             "The API records each UTC hour it runs (no addresses, no requests) and keeps 30 days; /api/status turns that into 60 bars of 12 hours.",
             "Uptime counts the hours recorded since the first record; an hour with no record means the API was not there to write it.",
-            "Throughput is the API's requests per second over the last full minute; memory is its resident size.",
+            "Throughput is the API's requests per second over the last full minute; memory is its resident size, in MiB.",
         ],
         endpoint: "status",
         fields: &[
@@ -353,6 +354,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
         summary: "Shows what your browser reveals: user agent, platform, screen, WebGL renderer, TLS fingerprint and headers.",
         how: &[
             "Reads navigator, screen and WebGL properties locally.",
+            "Edge, Opera, Vivaldi and Samsung Internet name themselves in the User-Agent; any other Chromium browser (Brave, Arc, …) reads \"Chrome or Chromium-based\". Architecture reads not available on a Mac: Apple Silicon Macs report Intel too.",
             "The server echoes your request headers and TLS JA3/JA4 hashes.",
             "Nothing is stored; everything is computed per request.",
         ],
@@ -376,18 +378,19 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
     },
     ToolDoc {
         name: "Ad & Tracker Blocking",
-        summary: "Loads 120 known ad, analytics and fingerprinting endpoints to see how many your setup blocks.",
+        summary: "Sends one request to each of 8 known ad, analytics and tracking hosts, and runs canvas and audio fingerprint probes, to see what your setup blocks.",
         how: &[
-            "Requests bait resources from known tracker domains.",
-            "Runs canvas, audio and font fingerprint probes.",
-            "Counts what loaded versus what was blocked.",
+            "First asks this site's own /api/health; if that fails (for example, you are offline), the result reads not available.",
+            "Then sends one request without cookies to each tracker host listed; a request that cannot connect (as DNS and sinkhole blockers make it) counts as blocked, one that gets any answer as allowed.",
+            "Runs canvas and audio fingerprint probes in your browser.",
+            "SECURE only when every request was blocked and both probes read protected; PARTIAL from half the requests blocked.",
         ],
         endpoint: "trackers",
         fields: &[
-            ("blocked", "number", "Endpoints that failed to load"),
-            ("total", "number", "Endpoints tested"),
+            ("blocked", "number", "Requests that could not connect"),
+            ("total", "number", "Requests measured (not timed out)"),
             ("fingerprinting", "object", "Probe results"),
-            ("score", "number", "Protection percentage"),
+            ("score", "number", "Requests blocked, in percent"),
         ],
         tips: &[
             "Above 90% means your blocker covers the big networks.",
@@ -748,6 +751,28 @@ pub fn cli_line(doc: &ToolDoc) -> String {
 mod tests {
     use super::find;
     use shared::dnsbl::{LISTS, Tier};
+
+    #[test]
+    fn tracker_docs_say_what_the_test_does() {
+        use shared::trackers::{CATALOGUE, Kind};
+        let hosts = CATALOGUE
+            .iter()
+            .filter(|t| matches!(t.kind, Kind::Network { .. }))
+            .count();
+        let doc = find("Ad & Tracker Blocking").unwrap();
+        assert!(
+            doc.summary.contains(&format!(" {hosts} known ")),
+            "{}",
+            doc.summary
+        );
+        let all = [doc.summary]
+            .iter()
+            .chain(doc.how)
+            .copied()
+            .collect::<String>();
+        assert!(!all.contains("font") && !all.contains("120"), "{all}");
+        assert!(all.contains("canvas and audio"), "{all}");
+    }
 
     #[test]
     fn blocklist_docs_count_the_lists_that_are_asked() {

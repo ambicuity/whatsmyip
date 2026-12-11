@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -19,6 +19,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::Notify;
 use tokio::time::Instant;
+
+/// As a `FakeProbe` answer: every DoH resolver says the name does not exist.
+const NX: &str = "NXDOMAIN";
 
 /// Every DoH resolver answers `answer`, plain UDP answers `udp`; records who was asked.
 struct FakeProbe {
@@ -55,6 +58,9 @@ impl ResolverProbe for FakeProbe {
             if t.proto == Proto::Udp {
                 let udp = self.udp.lock().unwrap().clone();
                 return vec![udp.unwrap_or((Outcome::Failed, None)); n];
+            }
+            if self.answer == NX {
+                return vec![(Outcome::NxDomain, Some(12.0)); n];
             }
             vec![(Outcome::Answers(vec![self.answer.into()]), Some(12.0)); n]
         })
@@ -182,6 +188,16 @@ async fn censorship_private_answer_not_contacted() {
         reach.0.lock().unwrap().is_empty(),
         "never connects to a private address"
     );
+}
+
+#[tokio::test]
+async fn censorship_nxdomain_everywhere_says_the_name_does_not_exist() {
+    let (st, reach) = with(FakeProbe::new(NX), Err(DnsError::NxDomain));
+    let (_, _, body) = get(st, "/api/censorship/example.com", &[]).await;
+    let v = json(&body);
+    assert_eq!(v["reach"]["ok"], false);
+    assert_eq!(v["reach"]["detail"], "the name does not exist (NXDOMAIN)");
+    assert!(reach.0.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

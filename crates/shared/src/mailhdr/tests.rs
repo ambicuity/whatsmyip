@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -162,7 +162,8 @@ fn forwarded_body_is_ignored_and_names_are_case_insensitive() {
     assert_eq!(t.hops[0].ip, ip("10.0.0.5"));
     assert_eq!(t.hops[1].ip, ip("81.2.69.160"));
     assert_eq!(t.hops[1].delay_s, Some(2));
-    assert_eq!(t.origin_ip, ip("81.2.69.160"), "private address skipped");
+    // The oldest hop has only a private address: no public origin is known.
+    assert_eq!(t.origin_ip, None, "never taken from a newer hop");
     assert_eq!(t.auth, MailAuth::default(), "body's results not read");
     assert_eq!(t.subject.as_deref(), Some("Fwd: report"));
     assert_eq!(t.from, None);
@@ -199,12 +200,31 @@ fn authentication_results_with_and_without_each_mechanism() {
 }
 
 #[test]
-fn the_topmost_authentication_results_wins() {
-    let text = "Authentication-Results: mine; spf=pass\nAuthentication-Results: theirs; spf=fail; dkim=pass\nReceived: from a by b; x\n";
+fn only_the_topmost_authentication_results_is_read() {
+    // The lower one could have been written by the sender; it is never read.
+    let text = "Authentication-Results: mine; spf=pass\nAuthentication-Results: theirs; spf=fail; dkim=pass; dmarc=pass\nReceived: from a by b; x\n";
     let t = parse(text).unwrap();
     assert_eq!(t.auth.spf.as_deref(), Some("pass"));
-    assert_eq!(t.auth.dkim.as_deref(), Some("pass"), "first that has it");
+    assert_eq!(t.auth.dkim, None, "not in the topmost header");
+    assert_eq!(t.auth.dmarc, None, "not in the topmost header");
     assert_eq!(t.hops[0].time, None, "an unreadable date is not guessed");
+}
+
+#[test]
+fn disagreeing_results_for_one_mechanism_read_mixed() {
+    // RFC 8601 B.6: two signatures, one good and one bad.
+    let text = "Authentication-Results: mx.example; dkim=pass header.d=a.example; dkim=fail (bad) header.d=b.example; spf=pass; spf=pass\nReceived: from a by b; x\n";
+    let t = parse(text).unwrap();
+    assert_eq!(t.auth.dkim.as_deref(), Some("mixed"));
+    assert_eq!(t.auth.spf.as_deref(), Some("pass"), "agreeing results stay");
+}
+
+#[test]
+fn origin_comes_only_from_the_oldest_hop() {
+    let text = "Received: from relay ([81.2.69.160]) by mx; Thu, 10 Dec 2026 09:00:02 +0000\nReceived: from laptop ([10.0.0.5]) by relay; Thu, 10 Dec 2026 09:00:00 +0000\n";
+    assert_eq!(parse(text).unwrap().origin_ip, None);
+    let text = "Received: from relay ([81.2.69.160]) by mx; Thu, 10 Dec 2026 09:00:02 +0000\nReceived: from laptop ([81.2.69.142]) by relay; Thu, 10 Dec 2026 09:00:00 +0000\n";
+    assert_eq!(parse(text).unwrap().origin_ip, ip("81.2.69.142"));
 }
 
 #[test]

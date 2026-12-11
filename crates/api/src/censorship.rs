@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -108,6 +108,11 @@ pub async fn check(st: State, domain: String) -> CensorshipReport {
         Some(ip) => tokio::time::timeout(left(end), st.reach.https(&domain, ip))
             .await
             .unwrap_or_else(|_| failed_reach("timed out")),
+        None if server.iter().any(|v| v.outcome == "nxdomain")
+            && !server.iter().any(|v| v.outcome == "answers") =>
+        {
+            failed_reach("the name does not exist (NXDOMAIN)")
+        }
         None => failed_reach("no public address to connect to"),
     };
     CensorshipReport {
