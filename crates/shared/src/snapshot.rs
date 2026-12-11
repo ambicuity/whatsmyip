@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -107,7 +107,12 @@ pub fn ip_group(info: &IpInfo) -> Vec<Group> {
     let rows = [
         ("IP", Some(info.ip.clone())),
         ("Country", info.country.clone()),
-        ("Region", info.region.clone()),
+        (
+            "Region",
+            info.region
+                .clone()
+                .map(|r| crate::format::mark_if_approximate(r, info)),
+        ),
         ("City", crate::format::city_label(info)),
         ("Time zone", info.timezone.clone()),
         ("ASN", info.asn_number.map(|n| format!("AS{n}"))),

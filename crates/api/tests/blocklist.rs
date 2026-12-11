@@ -282,3 +282,44 @@ async fn spamhaus_uses_the_public_zone_without_a_key() {
         "{seen:?}"
     );
 }
+
+/// Spamhaus (through DQS) answers its policy code for the address; another list lists it.
+struct PolicyLists;
+
+impl DnsLookup for PolicyLists {
+    fn lookup<'a>(
+        &'a self,
+        name: &'a str,
+        _: RecordType,
+        _: Resolver,
+    ) -> BoxFut<'a, Result<Vec<String>, DnsError>> {
+        Box::pin(async move {
+            let test = name.starts_with("2.0.0.127.");
+            let zone = name.splitn(5, '.').nth(4).unwrap_or_default();
+            match (zone, test) {
+                (z, true) if z.ends_with(".zen.dq.spamhaus.net") => Ok(vec!["127.0.0.2".into()]),
+                (z, false) if z.ends_with(".zen.dq.spamhaus.net") => Ok(vec!["127.0.0.11".into()]),
+                ("bl.spamcop.net", true) => Ok(vec!["127.0.0.2".into()]),
+                ("bl.spamcop.net", false) => Err(DnsError::NxDomain),
+                _ => Err(DnsError::Upstream),
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_spamhaus_policy_listing_is_answered_but_not_listed() {
+    let st = State {
+        dnsbl: Arc::new(PolicyLists),
+        dnsbl_dqs_key: Some(api::dnsbl::DqsKey::parse("abcdefghij0123456789").unwrap()),
+        ..common::state()
+    };
+    let (status, _, body) = get(st, "/api/blocklist/1.2.3.4", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v = json(&body);
+    assert_eq!(v["lists"][0]["name"], "Spamhaus ZEN");
+    assert_eq!(v["lists"][0]["state"], "policy");
+    assert_eq!(v["lists"][1]["state"], "clean");
+    assert_eq!(v["listed"], 0, "a policy listing is not a listing");
+    assert_eq!(v["answered"], 2, "but Spamhaus did answer");
+}

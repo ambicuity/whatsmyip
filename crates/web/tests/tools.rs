@@ -269,7 +269,7 @@ async fn bulk_table_renders_preset_rows() {
         "AS20712",
         "Andrews & Arnold Ltd",
         "81.2.69.128/26",
-        "Amsterdam (approximate), NL",
+        "Amsterdam, NL (approximate)",
         "Not a valid IP address",
         "✓",
         "!",

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -30,15 +30,19 @@ pub fn city_label(info: &IpInfo) -> Option<String> {
     })
 }
 
-/// A `City, SUB, CC` location with the city (its first part) marked when approximate.
+/// A `City, SUB, CC` location, marked at the end when it came from DB-IP: the city, region
+/// and coordinates all come from there, so the mark covers the whole place.
 pub fn mark_location(location: &str, source: Option<&str>) -> String {
-    if !is_approximate(source) {
-        return location.to_string();
+    if is_approximate(source) {
+        format!("{location}{APPROXIMATE}")
+    } else {
+        location.to_string()
     }
-    match location.split_once(", ") {
-        Some((city, rest)) => format!("{city}{APPROXIMATE}, {rest}"),
-        None => format!("{location}{APPROXIMATE}"),
-    }
+}
+
+/// `text` (a place, region or coordinates of `info`), marked when `info` came from DB-IP.
+pub fn mark_if_approximate(text: String, info: &IpInfo) -> String {
+    mark_location(&text, info.city_source.as_deref())
 }
 
 #[cfg(test)]
@@ -68,19 +72,34 @@ mod tests {
     }
 
     #[test]
-    fn mark_location_marks_only_the_city() {
+    fn mark_location_marks_the_whole_place() {
+        // Region and coordinates came from DB-IP too, so the mark covers the whole line.
         assert_eq!(
             mark_location("Amsterdam, NH, NL", Some("dbip")),
-            "Amsterdam (approximate), NH, NL"
+            "Amsterdam, NH, NL (approximate)"
         );
         assert_eq!(
             mark_location("Amsterdam, NL", Some("dbip")),
-            "Amsterdam (approximate), NL"
+            "Amsterdam, NL (approximate)"
         );
         assert_eq!(
             mark_location("London, ENG, GB", Some("geolite2")),
             "London, ENG, GB"
         );
         assert_eq!(mark_location("GB", None), "GB");
+    }
+
+    #[test]
+    fn mark_if_approximate_appends_once_for_dbip_answers() {
+        let dbip = amsterdam(Some("dbip"));
+        let geolite = amsterdam(Some("geolite2"));
+        assert_eq!(
+            mark_if_approximate("52.3717° N, 4.8852° E".into(), &dbip),
+            "52.3717° N, 4.8852° E (approximate)"
+        );
+        assert_eq!(
+            mark_if_approximate("52.3717° N, 4.8852° E".into(), &geolite),
+            "52.3717° N, 4.8852° E"
+        );
     }
 }

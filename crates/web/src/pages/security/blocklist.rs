@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -149,11 +149,14 @@ fn answered(state: BlocklistState, network: bool) -> Vec<ListResult> {
     lists
 }
 
+/// Shown under the lists when Spamhaus answered with its policy list (spec D7 review).
+const POLICY_NOTE: &str = "Policy listing: this address range is not expected to send mail directly. Normal for home connections.";
+
 fn row(l: ListResult) -> impl IntoView {
-    let (icon, tag, color) = if l.state == "listed" {
-        ("i-ban", "[LISTED]", "var(--red)")
-    } else {
-        ("i-check", "[CLEAN]", "var(--green-text)")
+    let (icon, tag, color) = match l.state.as_str() {
+        "listed" => ("i-ban", "[LISTED]", "var(--red)"),
+        "policy" => ("i-info", "[POLICY]", "var(--text-2)"),
+        _ => ("i-check", "[CLEAN]", "var(--green-text)"),
     };
     view! {
         <div class="sc-bl-row">
@@ -224,6 +227,10 @@ pub fn card(
             </div>
             {move || answered_line(state).map(|t| view! { <span class="sc-note">{t}</span> })}
             <div class="sc-bl-grid" data-part="blocklist-listings">{rows(state)}</div>
+            {move || {
+                let any = answered(state, false).iter().any(|l| l.state == "policy");
+                any.then(|| view! { <span class="sc-note">{POLICY_NOTE}</span> })
+            }}
             {network_rows(state)}
         </div>
     }

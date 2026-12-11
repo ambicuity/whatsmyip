@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -14,7 +14,7 @@ use crate::pages::values::{NA, copy_flash};
 use leptos::prelude::*;
 use shared::api::IpInfo;
 use shared::connectivity::protocol_name;
-use shared::format::city_label;
+use shared::format::mark_if_approximate;
 use shared::netstats::{bars, scaled};
 
 const CLI: &str = "curl whatsmyip.riteshrana.engineer";
@@ -48,9 +48,9 @@ fn copy_button(key: &'static str, text: Signal<Option<String>>, size: u32) -> im
     }
 }
 
+/// Place and coordinates, marked once at the end when they came from DB-IP.
 fn geo(i: &IpInfo) -> Option<String> {
-    let city = city_label(i);
-    let place: Vec<&str> = [&city, &i.region, &i.country]
+    let place: Vec<&str> = [&i.city, &i.region, &i.country]
         .into_iter()
         .flatten()
         .map(String::as_str)
@@ -59,11 +59,12 @@ fn geo(i: &IpInfo) -> Option<String> {
     let ns = if lat >= 0.0 { 'N' } else { 'S' };
     let ew = if lng >= 0.0 { 'E' } else { 'W' };
     let coords = format!("({:.4}° {ns}, {:.4}° {ew})", lat.abs(), lng.abs());
-    Some(if place.is_empty() {
+    let line = if place.is_empty() {
         coords
     } else {
         format!("{} {coords}", place.join(", "))
-    })
+    };
+    Some(mark_if_approximate(line, i))
 }
 
 fn org_asn(i: Option<&IpInfo>) -> (String, Option<String>) {

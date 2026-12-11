@@ -141,7 +141,11 @@ fn outlook_ipv6_folding_and_clock_skew() {
     );
     assert_eq!(t.hops[1].with.as_deref(), Some("Microsoft SMTP Server"));
     assert_eq!(t.hops[1].delay_s, Some(3));
-    assert_eq!(t.hops[2].delay_s, Some(0), "a clock 2 s behind reads 0");
+    assert_eq!(
+        t.hops[2].delay_s,
+        Some(-2),
+        "a clock 2 s behind is kept, not hidden as 0"
+    );
     assert_eq!(t.hops[3].delay_s, Some(1));
     assert_eq!(t.hops[3].time, Some(1_796_826_011), "date folded mid-way");
     assert_eq!(t.origin_ip, ip("2a01:4f8:c17:1234::2"));
@@ -302,7 +306,7 @@ fn check(text: &str) {
     match parse(text) {
         Ok(t) => {
             assert!(t.hops.len() <= MAX_HOPS);
-            assert!(t.hops.iter().all(|h| h.delay_s.is_none_or(|d| d >= 0)));
+            assert!(t.hops.first().is_none_or(|h| h.delay_s.is_none()));
         }
         Err(e) => assert!(text.len() <= MAX_INPUT || e == MailError::TooLong, "{e:?}"),
     }

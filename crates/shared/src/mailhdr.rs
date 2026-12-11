@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -56,6 +56,8 @@ pub struct MailHop {
     pub ip: Option<IpAddr>,
     /// Unix seconds.
     pub time: Option<i64>,
+    /// Seconds since the previous hop; negative when this hop's clock runs behind (skew).
+    /// `None` for the first hop, or when either time is missing.
     pub delay_s: Option<i64>,
 }
 
@@ -241,14 +243,14 @@ fn hop(value: &str) -> MailHop {
     }
 }
 
-/// Oldest first, with the delay since the previous hop (a clock running behind reads 0).
+/// Oldest first, with the delay since the previous hop (negative: that hop's clock runs behind).
 fn hops(received: Vec<&str>) -> Vec<MailHop> {
     let mut out: Vec<MailHop> = received.into_iter().take(MAX_HOPS).map(hop).collect();
     out.reverse();
     let times: Vec<Option<i64>> = out.iter().map(|h| h.time).collect();
     for (i, h) in out.iter_mut().enumerate().skip(1) {
         h.delay_s = match (times.get(i - 1).copied().flatten(), h.time) {
-            (Some(a), Some(b)) => Some(b.saturating_sub(a).max(0)),
+            (Some(a), Some(b)) => Some(b.saturating_sub(a)),
             _ => None,
         };
     }

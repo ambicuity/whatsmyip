@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.13 · Updated: 2026-12-10
+// Version: 0.1.14 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -36,8 +36,9 @@ pub struct IpInfo {
     /// `City, Region, CC` from whichever parts are known.
     pub location: Option<String>,
     pub city: Option<String>,
-    /// Where the city came from: `"geolite2"`, or `"dbip"` (shown as approximate);
-    /// `None` when there is no city.
+    /// Where the city came from: `"geolite2"`, or `"dbip"`, in which case the region and
+    /// coordinates came from DB-IP too and the whole place is shown as approximate; `None`
+    /// when there is no city.
     #[serde(default)]
     pub city_source: Option<String>,
     pub region: Option<String>,
@@ -73,7 +74,7 @@ pub struct BulkItem {
     pub org: Option<String>,
     /// The GeoLite2 network that holds the address, e.g. `81.2.69.128/26`.
     pub network: Option<String>,
-    /// As `IpInfo.city_source`: `"dbip"` marks the city in `location` as approximate.
+    /// As `IpInfo.city_source`: `"dbip"` marks the whole `location` as approximate.
     #[serde(default)]
     pub city_source: Option<String>,
 }

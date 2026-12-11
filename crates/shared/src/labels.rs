@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -16,8 +16,16 @@ pub fn coords(lat: f64, lng: f64) -> String {
     format!("{:.4}° {ns}, {:.4}° {ew}", lat.abs(), lng.abs())
 }
 
+/// `52.3717° N, 4.8852° E`, marked " (approximate)" when they came from DB-IP.
+pub fn coords_of(info: &IpInfo) -> Option<String> {
+    Some(crate::format::mark_if_approximate(
+        coords(info.lat?, info.lng?),
+        info,
+    ))
+}
+
 /// `City, SUB, Country Name`: the API's location with the trailing ISO code spelled out,
-/// and a city from DB-IP marked " (approximate)".
+/// marked " (approximate)" at the end when it came from DB-IP.
 pub fn place(info: &IpInfo) -> Option<String> {
     let location = info.location.as_deref()?;
     let source = info.city_source.as_deref();
@@ -97,7 +105,7 @@ mod tests {
         };
         assert_eq!(
             place(&dbip).as_deref(),
-            Some("Amsterdam (approximate), The Netherlands")
+            Some("Amsterdam, The Netherlands (approximate)")
         );
         let no_name = IpInfo {
             country: None,
@@ -105,7 +113,7 @@ mod tests {
         };
         assert_eq!(
             place(&no_name).as_deref(),
-            Some("Amsterdam (approximate), NL")
+            Some("Amsterdam, NL (approximate)")
         );
     }
 
@@ -133,5 +141,24 @@ mod tests {
     fn family_by_address() {
         assert_eq!(family("81.2.69.142"), "IPv4");
         assert_eq!(family("2606:4700::1111"), "IPv6");
+    }
+
+    #[test]
+    fn coordinates_from_dbip_are_marked() {
+        let at = |source: &str| IpInfo {
+            lat: Some(52.3717),
+            lng: Some(4.8852),
+            city_source: Some(source.into()),
+            ..IpInfo::new("193.0.6.139".into())
+        };
+        assert_eq!(
+            coords_of(&at("dbip")).as_deref(),
+            Some("52.3717° N, 4.8852° E (approximate)")
+        );
+        assert_eq!(
+            coords_of(&at("geolite2")).as_deref(),
+            Some("52.3717° N, 4.8852° E")
+        );
+        assert_eq!(coords_of(&IpInfo::new("1.1.1.1".into())), None);
     }
 }

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.6 · Updated: 2026-12-10
+// Version: 0.1.7 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -572,14 +572,14 @@ async fn invisibility_test_names_the_network_type_and_never_claims_vpn_detection
             proxy: tor,
             tor,
             hosting,
-            tor_list_age_h: None,
+            tor_list_age_h: Some(2),
         })
     };
     let forbidden = ["vpn", "detected"].join(" ");
     let mut scores = Vec::new();
     for (privacy, want) in [
         (None, "Network type:not available"),
-        (p(false, false), "Network type:Residential or business ISP"),
+        (p(false, false), "Network type:Not a known hosting network"),
         (p(false, true), "Network type:Hosting or VPN network"),
         (p(true, false), "Network type:Tor exit"),
     ] {

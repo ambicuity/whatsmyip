@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -108,6 +108,9 @@ pub const LISTS: [List; 30] = [
 pub enum ListState {
     Listed,
     Clean,
+    /// Spamhaus's policy list (PBL, codes 127.0.0.10 and .11): the range is not expected to
+    /// send mail directly, which is normal for home connections. Answered, never counted.
+    Policy,
     /// Refused, an error code (127.255.255.x), or anything that is not a listing.
     NoAnswer,
 }
@@ -117,6 +120,7 @@ impl ListState {
         match self {
             Self::Listed => "listed",
             Self::Clean => "clean",
+            Self::Policy => "policy",
             Self::NoAnswer => "no_answer",
         }
     }
@@ -149,6 +153,21 @@ pub fn state(answers: &[Ipv4Addr]) -> ListState {
         ListState::Listed
     } else {
         ListState::NoAnswer
+    }
+}
+
+/// Zones whose 127.0.0.10 and 127.0.0.11 answers are a policy listing, not a reputation one.
+const POLICY_ZONES: [&str; 1] = ["zen.spamhaus.org"];
+const POLICY_CODES: [Ipv4Addr; 2] = [Ipv4Addr::new(127, 0, 0, 10), Ipv4Addr::new(127, 0, 0, 11)];
+
+/// [`state`] for the list whose public zone is `zone`: Spamhaus answering only policy codes
+/// is [`ListState::Policy`].
+pub fn state_in(zone: &str, answers: &[Ipv4Addr]) -> ListState {
+    let policy_only = !answers.is_empty() && answers.iter().all(|a| POLICY_CODES.contains(a));
+    if POLICY_ZONES.contains(&zone) && policy_only {
+        ListState::Policy
+    } else {
+        state(answers)
     }
 }
 
@@ -235,5 +254,30 @@ mod tests {
             assert!(!l.name.is_empty() && l.name.len() <= 24, "{}", l.name);
             assert!(crate::validate::parse_domain(l.zone).is_ok(), "{}", l.zone);
         }
+    }
+
+    #[test]
+    fn spamhaus_policy_codes_are_their_own_state() {
+        let ip = |s: &str| s.parse::<Ipv4Addr>().unwrap();
+        let zen = "zen.spamhaus.org";
+        assert_eq!(state_in(zen, &[ip("127.0.0.10")]), ListState::Policy);
+        assert_eq!(
+            state_in(zen, &[ip("127.0.0.11"), ip("127.0.0.10")]),
+            ListState::Policy
+        );
+        assert_eq!(
+            state_in(zen, &[ip("127.0.0.10"), ip("127.0.0.4")]),
+            ListState::Listed,
+            "a policy code beside a real listing is listed"
+        );
+        assert_eq!(state_in(zen, &[ip("127.0.0.2")]), ListState::Listed);
+        assert_eq!(state_in(zen, &[]), ListState::Clean);
+        assert_eq!(state_in(zen, &[ip("127.255.255.254")]), ListState::NoAnswer);
+        // Only Spamhaus means "policy" by these codes.
+        assert_eq!(
+            state_in("bl.spamcop.net", &[ip("127.0.0.10")]),
+            ListState::Listed
+        );
+        assert_eq!(ListState::Policy.name(), "policy");
     }
 }

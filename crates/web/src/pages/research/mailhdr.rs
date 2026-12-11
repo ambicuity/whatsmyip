@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -14,7 +14,7 @@ use crate::net::get_json;
 use crate::pages::values::NA;
 use leptos::prelude::*;
 use shared::api::IpInfo;
-use shared::format::city_label;
+use shared::format::mark_if_approximate;
 use shared::mailhdr::{MailError, MailHop, MailTrace, format_utc, parse};
 use std::net::IpAddr;
 
@@ -33,19 +33,34 @@ fn or_na(v: Option<&str>) -> String {
 pub fn delay_text(s: Option<i64>) -> String {
     match s {
         None => NA.to_string(),
+        Some(s) if s < 0 => "clock skew".to_string(),
         Some(s) if s < 60 => format!("{s} s"),
         Some(s) if s < 3600 => format!("{} min {} s", s / 60, s % 60),
         Some(s) => format!("{} h {} min", s / 3600, s % 3600 / 60),
     }
 }
 
+/// Every hop after the first must have a delay, or the total is not available. A hop whose
+/// clock runs behind counts as 0, and the total says so.
+fn total_delay(t: &MailTrace) -> String {
+    let delays: Option<Vec<i64>> = t.hops.iter().skip(1).map(|h| h.delay_s).collect();
+    let Some(delays) = delays.filter(|d| !d.is_empty()) else {
+        return NA.to_string();
+    };
+    let total = delays.iter().map(|d| (*d).max(0)).sum();
+    let text = delay_text(Some(total));
+    if delays.iter().any(|d| *d < 0) {
+        format!("{text} (clock skew counted as 0)")
+    } else {
+        text
+    }
+}
+
 /// The five summary tiles: `(label, value)`.
 pub fn summary_tiles(t: &MailTrace) -> [(&'static str, String); 5] {
-    let delays: Vec<i64> = t.hops.iter().filter_map(|h| h.delay_s).collect();
-    let total = (!delays.is_empty()).then(|| delays.iter().sum());
     [
         ("Hops", t.hops.len().to_string()),
-        ("Total delay", delay_text(total)),
+        ("Total delay", total_delay(t)),
         ("SPF", or_na(t.auth.spf.as_deref())),
         ("DKIM", or_na(t.auth.dkim.as_deref())),
         ("DMARC", or_na(t.auth.dmarc.as_deref())),
@@ -72,14 +87,14 @@ pub fn hop_cells(n: usize, h: &MailHop) -> [String; 6] {
 
 /// The looked-up network, as one line.
 pub fn place(i: &IpInfo) -> String {
-    let parts: Vec<String> = [i.asn.clone(), city_label(i), i.country.clone()]
+    let parts: Vec<String> = [i.asn.clone(), i.city.clone(), i.country.clone()]
         .into_iter()
         .flatten()
         .collect();
     if parts.is_empty() {
         NA.to_string()
     } else {
-        parts.join(" · ")
+        mark_if_approximate(parts.join(" · "), i)
     }
 }
 
@@ -158,9 +173,13 @@ fn lookup_text(q: &Query<IpInfo>) -> Option<(String, bool)> {
     }
 }
 
+/// What the address is, not a claim about who sent the message.
+const ORIGIN_LABEL: &str = "First public address in the oldest Received line";
+const ORIGIN_CAVEAT: &str = "The sender's servers write this line; it can be forged.";
+
 fn origin(state: MailState, ip: Option<IpAddr>) -> impl IntoView {
     let Some(ip) = ip else {
-        return view! { <span class="rs-k">"Originating IP: "<span class="rs-v">{NA}</span></span> }
+        return view! { <span class="rs-k">{ORIGIN_LABEL}": "<span class="rs-v">{NA}</span></span> }
             .into_any();
     };
     let found = move || {
@@ -170,10 +189,11 @@ fn origin(state: MailState, ip: Option<IpAddr>) -> impl IntoView {
     };
     view! {
         <div class="rs-pair" style:align-items="center">
-            <span class="rs-k">"Originating IP: "<span class="rs-v mt-ip">{ip.to_string()}</span></span>
+            <span class="rs-k">{ORIGIN_LABEL}": "<span class="rs-v mt-ip">{ip.to_string()}</span></span>
             <button class="mt-chip" data-action="mail-lookup" on:click=move |_| state.look_up(ip)><Icon id="i-search" size=14 />"Look up"</button>
             {found}
         </div>
+        <span class="rs-note">{ORIGIN_CAVEAT}</span>
     }
     .into_any()
 }
@@ -262,6 +282,35 @@ mod tests {
         assert_eq!(delay_text(Some(0)), "0 s");
         assert_eq!(delay_text(Some(75)), "1 min 15 s");
         assert_eq!(delay_text(Some(7_260)), "2 h 1 min");
+        assert_eq!(delay_text(Some(-2)), "clock skew");
+    }
+
+    fn hop_with(delay_s: Option<i64>) -> MailHop {
+        MailHop {
+            delay_s,
+            ..MailHop::default()
+        }
+    }
+
+    #[test]
+    fn total_delay_is_not_available_when_a_hop_has_no_time() {
+        let t = |delays: &[Option<i64>]| MailTrace {
+            hops: std::iter::once(hop_with(None))
+                .chain(delays.iter().copied().map(hop_with))
+                .collect(),
+            ..MailTrace::default()
+        };
+        assert_eq!(summary_tiles(&t(&[Some(3), Some(4)]))[1].1, "7 s");
+        assert_eq!(
+            summary_tiles(&t(&[Some(3), None]))[1].1,
+            NA,
+            "a hop's delay is unknown"
+        );
+        assert_eq!(
+            summary_tiles(&t(&[Some(3), Some(-2), Some(4)]))[1].1,
+            "7 s (clock skew counted as 0)"
+        );
+        assert_eq!(summary_tiles(&t(&[]))[1].1, NA, "one hop has no delay");
     }
 
     #[test]

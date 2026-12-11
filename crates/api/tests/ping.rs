@@ -28,6 +28,8 @@ struct FakeTracer {
     hold: Option<Arc<Notify>>,
     fail: bool,
     stall: bool,
+    /// Output to return instead of [`RAW`].
+    raw: Option<&'static str>,
 }
 
 impl Tracer for FakeTracer {
@@ -43,7 +45,7 @@ impl Tracer for FakeTracer {
             if self.fail {
                 return Err(TraceError::Failed(Failure::exit(Some(1), "fake failure")));
             }
-            Ok(RAW.to_string())
+            Ok(self.raw.unwrap_or(RAW).to_string())
         })
     }
 }
@@ -251,5 +253,26 @@ async fn a_ping_that_runs_too_long_times_out() {
         status,
         StatusCode::GATEWAY_TIMEOUT,
         "slot and claim came back"
+    );
+}
+
+#[tokio::test]
+async fn sent_received_and_loss_always_agree() {
+    // mtr's own sent count (x lines) for the target: 4 probes, 4 replies, though 5 were asked.
+    let raw =
+        "h 0 1.1.1.1\nx 0 0\np 0 4100 0\nx 0 1\np 0 4200 1\nx 0 2\np 0 4300 2\nx 0 3\np 0 4000 3\n";
+    let t = Arc::new(FakeTracer {
+        raw: Some(raw),
+        ..FakeTracer::default()
+    });
+    let (status, _, body) = get(with(t), "/api/ping/1.1.1.1", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v = json(&body);
+    let (sent, recv) = (v["sent"].as_u64().unwrap(), v["recv"].as_u64().unwrap());
+    assert_eq!((sent, recv), (4, 4), "{body}");
+    let loss = v["loss_pct"].as_f64().unwrap();
+    assert!(
+        (loss - 100.0 * (sent - recv) as f64 / sent as f64).abs() < 1e-9,
+        "{body}"
     );
 }

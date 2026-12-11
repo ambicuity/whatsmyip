@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -15,7 +15,7 @@ use hickory_resolver::TokioResolver;
 use hickory_resolver::config::ResolveHosts;
 use hickory_resolver::net::NetError;
 use shared::api::{BlocklistReport, ListResult};
-use shared::dnsbl::{LISTS, List, ListState, TEST_IP, Tier, query_name, state};
+use shared::dnsbl::{LISTS, List, ListState, TEST_IP, Tier, query_name, state_in};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
@@ -92,14 +92,15 @@ impl DnsLookup for SystemDns {
     }
 }
 
-/// One list's state for `name`; anything unclear is `NoAnswer`.
-async fn ask(dns: &dyn DnsLookup, name: &str, wait: Duration) -> ListState {
+/// One list's state for `name` (the list's public zone is `zone`); anything unclear is
+/// `NoAnswer`.
+async fn ask(dns: &dyn DnsLookup, name: &str, zone: &str, wait: Duration) -> ListState {
     let found = tokio::time::timeout(wait, dns.lookup(name, RecordType::A, Resolver::default()));
     match found.await {
         Ok(Ok(a)) => {
             let ips: Vec<Ipv4Addr> = a.iter().filter_map(|s| s.trim().parse().ok()).collect();
             if ips.len() == a.len() {
-                state(&ips)
+                state_in(zone, &ips)
             } else {
                 ListState::NoAnswer
             }
@@ -109,10 +110,17 @@ async fn ask(dns: &dyn DnsLookup, name: &str, wait: Duration) -> ListState {
     }
 }
 
-async fn one(dns: &dyn DnsLookup, ip: IpAddr, zone: &str, wait: Duration) -> ListState {
-    let test = query_name(IpAddr::V4(TEST_IP), zone);
-    let target = query_name(ip, zone);
-    let (works, real) = tokio::join!(ask(dns, &test, wait), ask(dns, &target, wait));
+/// `query_zone` is where the questions go (the DQS name with a key); `zone` is the list's own.
+async fn one(
+    dns: &dyn DnsLookup,
+    ip: IpAddr,
+    query_zone: &str,
+    zone: &str,
+    wait: Duration,
+) -> ListState {
+    let test = query_name(IpAddr::V4(TEST_IP), query_zone);
+    let target = query_name(ip, query_zone);
+    let (works, real) = tokio::join!(ask(dns, &test, zone, wait), ask(dns, &target, zone, wait));
     if works == ListState::Listed {
         real
     } else {
@@ -129,7 +137,7 @@ pub async fn check(st: State, ip: IpAddr) -> BlocklistReport {
         let (dns, wait) = (st.dnsbl.clone(), st.dnsbl_query_timeout);
         let zone = query_zone(list.zone, st.dnsbl_dqs_key.as_ref());
         set.spawn(async move {
-            let s = one(dns.as_ref(), ip, &zone, wait).await;
+            let s = one(dns.as_ref(), ip, &zone, list.zone, wait).await;
             (i, row(list, s))
         });
     }
@@ -146,7 +154,7 @@ pub async fn check(st: State, ip: IpAddr) -> BlocklistReport {
     BlocklistReport {
         ip: ip.to_string(),
         listed: count("listed"),
-        answered: count("listed") + count("clean"),
+        answered: count("listed") + count("clean") + count("policy"),
         lists,
     }
 }

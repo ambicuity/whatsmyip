@@ -163,6 +163,15 @@ async fn analyze_fills_the_table_and_makes_no_request() {
         .unwrap()
         .unwrap();
     assert_eq!(origin.text_content().unwrap(), "81.2.69.142");
+    assert!(
+        t.contains("First public address in the oldest Received line: 81.2.69.142"),
+        "{t}"
+    );
+    assert!(
+        t.contains("The sender's servers write this line; it can be forged."),
+        "{t}"
+    );
+    assert!(!t.contains("Originating IP"), "{t}");
     drop(handle);
     el.remove();
 }

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -133,9 +133,9 @@ impl Anon {
         }
     }
 
-    /// The flags for an address whose ASN is known; `None` when it is not.
+    /// The flags for an address; `None` when its ASN is unknown and it is not a known exit.
+    /// The exit list is checked first: a Tor exit needs no ASN record to be one.
     pub fn privacy(&self, ip: IpAddr, asn: Option<u32>) -> Option<Privacy> {
-        let hosting = self.hosting.contains(&asn?);
         let (tor, tor_list_age_h) = self.read(|e| match e {
             Some(e) => (
                 e.set.contains(&ip),
@@ -143,6 +143,10 @@ impl Anon {
             ),
             None => (false, None),
         });
+        if asn.is_none() && !tor {
+            return None;
+        }
+        let hosting = asn.is_some_and(|n| self.hosting.contains(&n));
         Some(Privacy {
             vpn: hosting,
             proxy: tor,
@@ -283,7 +287,20 @@ mod tests {
                 ..Privacy::default()
             }
         );
-        assert_eq!(anon.privacy(ip("185.220.101.1"), None), None, "unknown ASN");
+        assert_eq!(
+            anon.privacy(ip("81.2.69.142"), None),
+            None,
+            "unknown ASN, not an exit"
+        );
+    }
+
+    #[test]
+    fn a_tor_exit_is_flagged_even_without_an_asn_record() {
+        let anon = Anon::new(HashSet::from([16509]));
+        assert!(anon.set_exits(HashSet::from([ip("185.220.101.1")])));
+        let p = anon.privacy(ip("185.220.101.1"), None).unwrap();
+        assert!(p.tor && p.proxy && !p.hosting && !p.vpn, "{p:?}");
+        assert_eq!(p.tor_list_age_h, Some(0));
     }
 
     #[test]

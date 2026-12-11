@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.12 · **Updated:** 2026-12-10
+**Version:** 0.1.13 · **Updated:** 2026-12-10
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -55,7 +55,7 @@ The Global Latency Test has no API call: it times AWS regions from your own brow
 
 ## Privacy
 
-- Location and network data come from local GeoLite2 and DB-IP City Lite databases, not an outside API. A city from DB-IP, used only where GeoLite2 has none and both agree on the country, is marked "(approximate)" and `city_source: dbip`.
+- Location and network data come from local GeoLite2 and DB-IP City Lite databases, not an outside API. A city from DB-IP, used only where GeoLite2 has none and both agree on the country, comes with DB-IP's region and coordinates; the whole place is marked "(approximate)" and `city_source: dbip`.
 - Visitor IPs are not logged or sold.
 - Outside services are contacted only by tools you run yourself (for example Whois or a blocklist check).
 - Your IP Info shows a network type from two facts we can check: the address is in the Tor Project's public exit list (our server downloads it every hour; no visitor data is sent), or its network is a known hosting or VPN provider. We never claim to detect a VPN.

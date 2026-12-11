@@ -360,3 +360,44 @@ async fn network_block_is_absent_when_no_network_list_answered() {
     drop(handle);
     el.remove();
 }
+
+#[wasm_bindgen_test]
+async fn a_spamhaus_policy_listing_is_explained_and_not_counted() {
+    let lists = [
+        list("Spamhaus ZEN", "zen.spamhaus.org", "policy"),
+        list("SpamCop", "bl.spamcop.net", "clean"),
+    ];
+    let body = format!(
+        r#"{{"ip":"81.2.69.142","lists":[{}],"listed":0,"answered":2}}"#,
+        lists.join(",")
+    );
+    let fetch = replace("fetch", &api(&body, 5));
+    let (el, handle, _) = mount(BLOCKLIST);
+    settle(&el).await;
+    restore("fetch", fetch);
+    let card = part(&el, "blocklist");
+    assert!(card.contains("CLEAR ON 2 LISTS"), "{card}");
+    let main = part(&el, "blocklist-listings");
+    assert!(main.contains("Spamhaus ZEN[POLICY]"), "{main}");
+    assert!(!main.contains("Spamhaus ZEN[CLEAN]"), "{main}");
+    assert!(!main.contains("Spamhaus ZEN[LISTED]"), "{main}");
+    assert!(
+        card.contains(
+            "Policy listing: this address range is not expected to send mail directly. Normal for home connections."
+        ),
+        "{card}"
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn no_policy_note_without_a_policy_listing() {
+    let fetch = replace("fetch", &api(&report(false), 5));
+    let (el, handle, _) = mount(BLOCKLIST);
+    settle(&el).await;
+    restore("fetch", fetch);
+    assert!(!part(&el, "blocklist").contains("Policy listing"));
+    drop(handle);
+    el.remove();
+}

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-10
+// Version: 0.1.6 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -423,7 +423,7 @@ fn amsterdam_dbip() -> IpInfo {
 
 #[wasm_bindgen_test]
 async fn dbip_city_is_shown_as_approximate() {
-    let want = "Amsterdam (approximate), The Netherlands";
+    let want = "Amsterdam, The Netherlands (approximate)";
     let (el, _h) = mount_live(Load::Ready(amsterdam_dbip()), || {
         view! { <IpInfoView /> }.into_any()
     });
@@ -742,7 +742,7 @@ async fn ip_info_names_the_network_type_and_never_claims_vpn_detection() {
         (london(), "Network type: not available"),
         (
             with_privacy(false, false),
-            "Network type: Residential or business ISP",
+            "Network type: Not a known hosting network",
         ),
         (
             with_privacy(false, true),
@@ -750,6 +750,16 @@ async fn ip_info_names_the_network_type_and_never_claims_vpn_detection() {
         ),
         (with_privacy(true, false), "Network type: Tor exit"),
         (with_privacy(true, true), "Network type: Tor exit"),
+        (
+            IpInfo {
+                privacy: Some(shared::api::Privacy {
+                    tor_list_age_h: None,
+                    ..shared::api::Privacy::default()
+                }),
+                ..london()
+            },
+            "Network type: not available",
+        ),
     ] {
         let (el, _h) = mount_live(Load::Ready(info), || view! { <IpInfoView /> }.into_any());
         tick(30).await;

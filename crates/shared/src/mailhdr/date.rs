@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -152,6 +152,13 @@ pub fn parse_date(s: &str) -> Option<i64> {
             words.remove(0);
         }
     }
+    // A zone name after the offset ("-0800 PST", "+0100 CET"), outside parentheses, is a
+    // comment: 2 to 5 capital letters, nothing else.
+    let zone_name =
+        |w: &str| (2..=5).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_uppercase());
+    if words.len() == 6 && zone_name(words[5]) {
+        words.pop();
+    }
     let [d, m, y, t, z] = words.as_slice() else {
         return None;
     };
@@ -203,6 +210,12 @@ mod tests {
             assert_eq!(parse_date(s), want, "{s}");
         }
         assert_eq!(parse_date("Thu, 01 Jan 1970 00:00:00 +0000"), Some(0));
+        // A zone name written after the offset, without parentheses.
+        let named = parse_date("Tue, 8 Dec 2026 10:00:05 -0800 PST");
+        assert!(named.is_some());
+        assert_eq!(named, parse_date("Tue, 8 Dec 2026 10:00:05 -0800 (PST)"));
+        assert_eq!(parse_date("Tue, 8 Dec 2026 10:00:05 -0800 PST extra"), None);
+        assert_eq!(parse_date("Tue, 8 Dec 2026 10:00:05 -0800 P5T"), None);
         assert_eq!(
             parse_date("Thu, 10 Dec 2026 09:00:00 Z"),
             Some(DEC_10_0900),

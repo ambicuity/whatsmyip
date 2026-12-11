@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.11 · Updated: 2026-12-10
+// Version: 0.1.12 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -54,7 +54,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
             (
                 "city_source",
                 "string",
-                "geolite2, or dbip when the city is approximate",
+                "geolite2, or dbip when city, region and coordinates are approximate",
             ),
             (
                 "privacy",

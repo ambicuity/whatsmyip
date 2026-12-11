@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -35,10 +35,7 @@ pub async fn ping(
         .iter()
         .map(hop_stats)
         .collect();
+    // The target row's own counts, so sent, received and loss always agree.
     let report = ping_of(&route, ip, name);
-    let report = shared::api::PingReport {
-        sent: report.sent.max(u32::from(count)),
-        ..report
-    };
     Ok(out.send(to_value(&report)?))
 }
