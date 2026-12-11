@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -159,7 +159,7 @@ pub fn checklist(i: &ChecklistInputs) -> Vec<(&'static str, Check)> {
         ("WebRTC Private IP Shielding Active", i.webrtc_shielded),
         ("Zero Blocklist Triggers (100% Clean)", i.blocklist_clean),
         ("Do Not Track / GPC Signal Sent", i.dnt_gpc),
-        ("Proxy/VPN Endpoint Integrity", i.tz_consistent),
+        ("Time Zone Matches IP Location", i.tz_consistent),
         ("Ad & Tracker Blocker Active", i.trackers_blocked),
         (
             "Canvas & Audio Fingerprint Randomization",
@@ -270,7 +270,7 @@ mod tests {
                 "WebRTC Private IP Shielding Active",
                 "Zero Blocklist Triggers (100% Clean)",
                 "Do Not Track / GPC Signal Sent",
-                "Proxy/VPN Endpoint Integrity",
+                "Time Zone Matches IP Location",
                 "Ad & Tracker Blocker Active",
                 "Canvas & Audio Fingerprint Randomization",
                 "Secure Connection (HTTPS)",

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.14 · Updated: 2026-12-10
+// Version: 0.1.15 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -124,7 +124,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
         ],
         tips: &[
             "A srflx candidate that differs from your VPN IP is a real leak.",
-            "Private 192.168.x.x host candidates are low risk but fingerprintable.",
+            "A host candidate with your real LAN address (no .local name) reads EXPOSED (Local IP): not a public leak, but it identifies your network.",
             "Disable WebRTC or use a browser extension if a leak appears.",
         ],
         related: &["DNS Leak Test", "Invisibility Test", "Browser Information"],
@@ -353,6 +353,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
         summary: "Shows what your browser reveals: user agent, platform, screen, WebGL renderer, TLS fingerprint and headers.",
         how: &[
             "Reads navigator, screen and WebGL properties locally.",
+            "Edge, Opera, Vivaldi and Samsung Internet name themselves in the User-Agent; any other Chromium browser (Brave, Arc, …) reads \"Chrome or Chromium-based\". Architecture reads not available on a Mac: Apple Silicon Macs report Intel too.",
             "The server echoes your request headers and TLS JA3/JA4 hashes.",
             "Nothing is stored; everything is computed per request.",
         ],

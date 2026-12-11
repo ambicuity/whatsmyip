@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -12,6 +12,7 @@ use crate::visitor::{Load, use_results};
 use leptos::prelude::*;
 use shared::api::IpInfo;
 use shared::results::{LeakResult, SpeedResult};
+use shared::webrtc::{Exposure, exposure};
 
 /// Latency colour bands for the edge list, in ms.
 const FAST_MS: f64 = 30.0;
@@ -94,10 +95,11 @@ pub(crate) fn leak_rows(
     public_ip: String,
 ) -> [(&'static str, String, Tone); 5] {
     let na = || NA.to_string();
-    let webrtc = match leak.and_then(|l| l.webrtc_leak) {
+    let webrtc = match leak.and_then(exposure) {
         None => (na(), Tone::Plain),
-        Some(false) => ("SECURE".into(), Tone::Good),
-        Some(true) => ("LEAKING".into(), Tone::Bad),
+        Some(Exposure::Hidden) => ("SECURE".into(), Tone::Good),
+        Some(Exposure::LocalIp) => ("LOCAL IP EXPOSED".into(), Tone::Bad),
+        Some(Exposure::PublicIp) => ("LEAKING".into(), Tone::Bad),
     };
     let leaks = match leak.and_then(|l| l.dns_leaks) {
         None => (na(), Tone::Plain),
@@ -193,6 +195,22 @@ mod tests {
         assert_eq!(
             (rows[4].1.as_str(), rows[4].2),
             ("ZERO DETECTED", Tone::Good)
+        );
+    }
+
+    #[test]
+    fn leak_rows_never_call_an_exposed_local_address_secure() {
+        let leak = LeakResult {
+            webrtc_leak: Some(false),
+            local_ip: Some("192.168.254.56".into()),
+            dns_servers: None,
+            dns_leaks: None,
+        };
+        let rows = leak_rows(Some(&leak), "x".into());
+        assert_eq!(rows[0].1, "192.168.254.56");
+        assert_eq!(
+            (rows[2].1.as_str(), rows[2].2),
+            ("LOCAL IP EXPOSED", Tone::Bad)
         );
     }
 

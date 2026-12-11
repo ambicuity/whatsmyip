@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -12,8 +12,9 @@ use crate::visitor::{Load, ResultsCtx, VisitorCtx, timezone_label};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shared::privacy::{self, Check, ChecklistInputs, Reading, Signals};
-use shared::results::SecuritySummary;
+use shared::results::{LeakResult, SecuritySummary};
 use shared::trackers::{Outcome, tally};
+use shared::webrtc::{Exposure, exposure};
 
 /// Tracker share that counts as "blocked" for the signal and checklist.
 const TRACKERS_HIDDEN_PCT: f64 = 80.0;
@@ -43,6 +44,11 @@ pub fn tz_reading(ip_zone: Option<&str>, local: Option<&str>) -> Reading {
         (Some(x), Some(y)) => reading(Some(x == y)),
         _ => Reading::Unmeasured,
     }
+}
+
+/// Hidden only when WebRTC leaked no public address and exposed no local one.
+fn webrtc_reading(leak: Option<&LeakResult>) -> Reading {
+    reading(leak.and_then(exposure).map(Exposure::shielded))
 }
 
 fn trackers_reading(outcomes: Option<&Vec<Outcome>>) -> Reading {
@@ -77,11 +83,7 @@ pub fn signals_now(
     let fp = results.fingerprint.get();
     let unmeasured = (Reading::Unmeasured, "");
     Signals([
-        reading(
-            results
-                .leak
-                .with(|l| l.as_ref().and_then(|l| l.webrtc_leak).map(|x| !x)),
-        ),
+        results.leak.with(|l| webrtc_reading(l.as_ref())),
         tz_reading(ip_zone.as_deref(), local),
         reading(Some(dnt)),
         fp.map_or(unmeasured, |f| f.canvas).0,
@@ -191,6 +193,24 @@ mod tests {
         assert_eq!(reading(Some(false)), Reading::Exposed);
         assert_eq!(reading(None), Reading::Unmeasured);
         assert_eq!(trackers_reading(None), Reading::Unmeasured);
+    }
+
+    #[test]
+    fn webrtc_hidden_only_without_public_leak_or_local_address() {
+        let r = |leak: Option<bool>, local: Option<&str>| LeakResult {
+            webrtc_leak: leak,
+            local_ip: local.map(str::to_string),
+            dns_servers: None,
+            dns_leaks: None,
+        };
+        assert_eq!(webrtc_reading(None), Reading::Unmeasured);
+        assert_eq!(webrtc_reading(Some(&r(None, None))), Reading::Unmeasured);
+        assert_eq!(webrtc_reading(Some(&r(Some(false), None))), Reading::Hidden);
+        assert_eq!(
+            webrtc_reading(Some(&r(Some(false), Some("192.168.254.56")))),
+            Reading::Exposed
+        );
+        assert_eq!(webrtc_reading(Some(&r(Some(true), None))), Reading::Exposed);
     }
 
     #[test]
