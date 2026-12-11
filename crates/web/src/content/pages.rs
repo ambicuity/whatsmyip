@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.18 · Updated: 2026-12-11
+// Version: 0.1.19 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -206,7 +206,16 @@ pub type Release = (
     &'static [(&'static str, &'static str)],
 );
 
-pub const RELEASES: [Release; 4] = [
+pub const RELEASES: [Release; 5] = [
+    (
+        "1.1.2",
+        "Dec 11, 2026",
+        "Speed Test leaves out the warm-up",
+        &[(
+            "IMPROVED",
+            "Speed Test: download and upload are averaged after the first quarter of each run, while the connection is still speeding up, as other speed tests do.",
+        )],
+    ),
     (
         "1.1.1",
         "Dec 11, 2026",
