@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -166,9 +166,9 @@ async fn a_report_lists_each_port_with_its_state() {
     assert_eq!(
         rows,
         [
-            "80HTTPopen",
-            "443HTTPSclosed",
-            "8080HTTP alternatefiltered",
+            "80openHTTP",
+            "443closedHTTPS",
+            "8080filteredHTTP alternate",
             "8443not availablenot available",
         ],
         "{rows:?}"

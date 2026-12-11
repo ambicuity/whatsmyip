@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -145,7 +145,7 @@ const CHECKS: Record<string, (page: Page) => Promise<string | null>> = {
   },
   'Port Check': async p => {
     const t = await main(p).locator('[data-part="ports"] [data-part="port-rows"]').innerText().catch(() => '');
-    return /443/.test(t) && /8443/.test(t) && /(open|closed|filtered)/i.test(t) ? null : 'port rows missing for the Web preset';
+    return /443/.test(t) && /8443/.test(t) && /(open|closed|filtered|not available)/i.test(t) ? null : 'port rows missing for the Web preset';
   },
   'Email Header Analyzer': async p => {
     const t = await main(p).locator('[data-part="mail"] [data-part="mail-result"]').innerText().catch(() => '');

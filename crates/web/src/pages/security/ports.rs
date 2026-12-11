@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -25,8 +25,8 @@ const DEADLINE: Duration = Duration::from_secs(10);
 const MEANING: &str = "open means our server could connect to this port on your public address.";
 const EMPTY: &str = "Pick a preset or type up to 10 ports, then run the check.";
 const MAIL_NOTE: &str = "Some hosting providers block outbound mail ports; a filtered result on 25, 465 or 587 can come from our side.";
-/// The port table's three columns.
-const COLUMNS: &str = ".6fr 1.4fr .8fr";
+/// The port table's three columns: Port, State (the result, kept visible on phones), Service.
+const COLUMNS: &str = ".6fr .9fr 1.3fr";
 
 /// A preset's ports as the field shows them.
 fn joined(ports: &[u16]) -> String {
@@ -127,8 +127,8 @@ fn port_row(p: PortState) -> impl IntoView {
     view! {
         <div class="cb-tr" style:grid-template-columns=COLUMNS>
             <span>{p.port}</span>
-            <span>{p.service.unwrap_or_else(|| NA.to_string())}</span>
             <span style:color=color style:font-weight="600">{state_text(&p.state)}</span>
+            <span>{p.service.unwrap_or_else(|| NA.to_string())}</span>
         </div>
     }
 }
@@ -140,9 +140,10 @@ fn result_view(r: PortReport) -> impl IntoView {
         </div>
         <div class="rs-mac-body">
             <div class="cb-table" data-part="port-rows">
-                <div class="cb-table-inner">
+                // Three short columns fit a phone; no sideways scroll needed.
+                <div class="cb-table-inner" style:min-width="0">
                     <div class="cb-th" style:grid-template-columns=COLUMNS>
-                        <span>"Port"</span><span>"Service"</span><span>"State"</span>
+                        <span>"Port"</span><span>"State"</span><span>"Service"</span>
                     </div>
                     {r.ports.into_iter().map(port_row).collect_view()}
                 </div>
