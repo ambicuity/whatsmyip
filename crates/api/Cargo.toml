@@ -1,5 +1,5 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.4 · Updated: 2026-12-10
+# Version: 0.1.5 · Updated: 2026-12-10
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -26,7 +26,7 @@ rusqlite = { version = "0.43.0", features = ["bundled"] }
 rustls = { version = "0.23.48", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
-shared = { version = "1.0.0", path = "../shared" }
+shared = { version = "1.1.0", path = "../shared" }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["full"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12", "aws_lc_rs"] }

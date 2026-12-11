@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.16 · Updated: 2026-12-10
+// Version: 0.1.17 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -206,7 +206,26 @@ pub type Release = (
     &'static [(&'static str, &'static str)],
 );
 
-pub const RELEASES: [Release; 2] = [
+pub const RELEASES: [Release; 3] = [
+    (
+        "1.1.0",
+        "Dec 10, 2026",
+        "Live prefix counts and a country vote",
+        &[
+            (
+                "IMPROVED",
+                "ASN Profile Lookup shows the prefixes a network announces now, from RIPEstat (RIPE NCC); only the AS number is sent.",
+            ),
+            (
+                "IMPROVED",
+                "Where MaxMind, DB-IP and IPinfo Lite disagree on a country, two agreeing sources win; the place is marked approximate.",
+            ),
+            (
+                "FIXED",
+                "A home connection's policy listing (Spamhaus, SPFBL) no longer reads as listed on the IP Blocklist Check.",
+            ),
+        ],
+    ),
     (
         "1.0.0",
         "Dec 10, 2026",

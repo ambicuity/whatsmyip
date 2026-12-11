@@ -565,9 +565,14 @@ async fn docs_text(page: &str) -> String {
 }
 
 #[wasm_bindgen_test]
-async fn changelog_marks_1_0_0_as_the_latest_release() {
+async fn changelog_marks_1_1_0_as_the_latest_release() {
     let text = docs_text("Changelog").await;
+    assert!(text.contains("1.1.0Dec 10, 2026"), "{text}");
     assert!(text.contains("1.0.0Dec 10, 2026"), "{text}");
+    assert!(
+        text.contains("RIPEstat") && text.contains("IPinfo"),
+        "{text}"
+    );
     assert!(!text.contains("Unreleased"), "it is deployed: {text}");
     for tool in [
         "Ping Test",
@@ -582,8 +587,8 @@ async fn changelog_marks_1_0_0_as_the_latest_release() {
     assert_eq!(text.matches("LATEST").count(), 1, "{text}");
     let latest = text.find("LATEST").unwrap();
     assert!(
-        latest < text.find("Project start").unwrap(),
-        "LATEST is on 1.0.0, the newest release: {text}"
+        latest > text.find("1.1.0").unwrap() && latest < text.find("1.0.0").unwrap(),
+        "LATEST is on the newest release: {text}"
     );
 }
 

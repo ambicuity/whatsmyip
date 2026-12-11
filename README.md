@@ -10,7 +10,7 @@ A privacy-first network toolkit written in Rust. See your IP and what your conne
 curl whatsmyip.riteshrana.engineer
 ```
 
-**Status:** live at https://whatsmyip.riteshrana.engineer (1.0.0).
+**Status:** live at https://whatsmyip.riteshrana.engineer (1.1.0).
 
 ## Tools
 
