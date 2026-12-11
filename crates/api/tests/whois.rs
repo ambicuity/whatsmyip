@@ -144,3 +144,57 @@ async fn tld_without_rdap_is_answered_from_the_registry_whois_server() {
     let (status, _, body) = get(st, "/api/whois/a.zz", &[]).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 }
+
+/// Never answers: the port-43 fallback stays running until the test ends it.
+struct StallWhois43(Arc<std::sync::atomic::AtomicUsize>);
+
+impl api::whois43::Whois43 for StallWhois43 {
+    fn ask<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+    ) -> BoxFut<'a, Result<String, api::whois43::Whois43Error>> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Box::pin(std::future::pending())
+    }
+}
+
+#[tokio::test]
+async fn one_port_43_lookup_per_visitor_at_a_time() {
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let st = State {
+        whois43: Arc::new(StallWhois43(asked.clone())),
+        upstream_timeout: Duration::from_secs(30),
+        ..with(Reply::NoServer)
+    };
+    let me = [("x-forwarded-for", "203.0.113.20")];
+    let first = {
+        let st = st.clone();
+        tokio::spawn(async move { get(st, "/api/whois/proton.me", &me).await })
+    };
+    for _ in 0..400 {
+        if asked.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let (status, _, body) = get(st.clone(), "/api/whois/other.me", &me).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert!(body.contains("already running"), "{body}");
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    // RDAP answers are not held back by the claim.
+    let rdap = State {
+        rdap: Arc::new(FakeRdap(Reply::Record)),
+        ..st.clone()
+    };
+    let (status, _, _) = get(rdap, "/api/whois/example.com", &me).await;
+    assert_eq!(status, StatusCode::OK);
+    first.abort();
+    let _ = first.await;
+    let done = State {
+        whois43: Arc::new(FakeWhois43),
+        ..st
+    };
+    let (status, _, body) = get(done, "/api/whois/proton.me", &me).await;
+    assert_eq!(status, StatusCode::OK, "the claim came back: {body}");
+}

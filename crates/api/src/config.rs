@@ -1,10 +1,12 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-09
+// Version: 0.1.6 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Settings from the environment: `BIND_ADDR`, `GEOIP_DIR`, `OUI_PATH`, `ORIGIN_SECRET`, `MTR_BIN`,
-//! and the DNS leak listener's `LEAK_ZONE`, `LEAK_NS`, `LEAK_DNS_ADDR` (all three or none).
+//! Settings from the environment: `BIND_ADDR`, `GEOIP_DIR`, `DBIP_DIR` (default: `GEOIP_DIR`),
+//! `OUI_PATH`, `ORIGIN_SECRET`, `MTR_BIN`,
+//! the DNS leak listener's `LEAK_ZONE`, `LEAK_NS`, `LEAK_DNS_ADDR` (all three or none), and
+//! the optional `SPAMHAUS_DQS_KEY`.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -30,6 +32,10 @@ pub enum ConfigError {
     LeakName(&'static str),
     #[error("LEAK_DNS_ADDR must be an address and port such as 0.0.0.0:53")]
     LeakAddr,
+    #[error(
+        "SPAMHAUS_DQS_KEY must be 16 to 64 letters and digits (the key from the Spamhaus DQS account)"
+    )]
+    DqsKey,
 }
 
 /// Where the DNS leak listener answers, and for which zone.
@@ -44,6 +50,8 @@ pub struct LeakConfig {
 pub struct Config {
     pub bind: SocketAddr,
     pub geoip_dir: PathBuf,
+    /// Where `dbip-city-lite.mmdb` is read from; the GeoLite2 directory unless set.
+    pub dbip_dir: PathBuf,
     pub oui_path: PathBuf,
     pub origin_secret: Option<String>,
     /// The `mtr` binary; found on `PATH` unless set.
@@ -52,6 +60,8 @@ pub struct Config {
     pub leak: Option<LeakConfig>,
     /// SQLite's directory; `None`: no status history and no share links.
     pub data_dir: Option<PathBuf>,
+    /// Spamhaus DQS; `None`: Spamhaus ZEN is asked through its public zone.
+    pub spamhaus_dqs_key: Option<crate::dnsbl::DqsKey>,
 }
 
 impl Config {
@@ -84,9 +94,11 @@ impl Config {
         if origin_secret.is_none() && !bind.ip().is_loopback() {
             return Err(ConfigError::MissingSecret);
         }
+        let geoip_dir = get("GEOIP_DIR", DEFAULT_GEOIP_DIR);
         Ok(Config {
             bind,
-            geoip_dir: PathBuf::from(get("GEOIP_DIR", DEFAULT_GEOIP_DIR)),
+            dbip_dir: PathBuf::from(get("DBIP_DIR", &geoip_dir)),
+            geoip_dir: PathBuf::from(geoip_dir),
             oui_path: PathBuf::from(get("OUI_PATH", DEFAULT_OUI_PATH)),
             origin_secret,
             mtr_bin: PathBuf::from(get("MTR_BIN", DEFAULT_MTR_BIN)),
@@ -95,8 +107,24 @@ impl Config {
                 .map(|v| v.trim().to_string())
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from),
+            spamhaus_dqs_key: dqs_key(&var)?,
         })
     }
+}
+
+/// The optional Spamhaus DQS key; refused (without echoing it) unless letters and digits.
+fn dqs_key(
+    var: &impl Fn(&str) -> Option<String>,
+) -> Result<Option<crate::dnsbl::DqsKey>, ConfigError> {
+    let Some(raw) = var("SPAMHAUS_DQS_KEY")
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+    else {
+        return Ok(None);
+    };
+    crate::dnsbl::DqsKey::parse(&raw)
+        .map(Some)
+        .ok_or(ConfigError::DqsKey)
 }
 
 /// The leak listener's settings: all three, or none.
@@ -170,6 +198,18 @@ mod tests {
     }
 
     #[test]
+    fn dbip_dir_defaults_to_the_geoip_dir_and_can_be_set_apart() {
+        assert_eq!(from(&[]).unwrap().dbip_dir, PathBuf::from("./data/geoip"));
+        let same = from(&[("GEOIP_DIR", "/data/geoip")]).unwrap();
+        assert_eq!(same.dbip_dir, PathBuf::from("/data/geoip"));
+        let apart = from(&[("GEOIP_DIR", "/data/geoip"), ("DBIP_DIR", "/data/dbip")]).unwrap();
+        assert_eq!(apart.geoip_dir, PathBuf::from("/data/geoip"));
+        assert_eq!(apart.dbip_dir, PathBuf::from("/data/dbip"));
+        let blank = from(&[("GEOIP_DIR", "/g"), ("DBIP_DIR", "  ")]).unwrap();
+        assert_eq!(blank.dbip_dir, PathBuf::from("/g"));
+    }
+
+    #[test]
     fn mtr_bin_defaults_to_mtr_and_can_be_set() {
         assert_eq!(from(&[]).unwrap().mtr_bin, PathBuf::from("mtr"));
         let c = from(&[("MTR_BIN", "/usr/sbin/mtr")]).unwrap();
@@ -207,6 +247,31 @@ mod tests {
         assert_eq!(l.addr.port(), 5353);
         let err = from(&[("LEAK_ZONE", "leak.example.net")]).unwrap_err();
         assert!(err.to_string().contains("LEAK_NS"), "{err}");
+    }
+
+    #[test]
+    fn spamhaus_dqs_key_is_optional_and_checked() {
+        assert!(from(&[]).unwrap().spamhaus_dqs_key.is_none());
+        assert!(
+            from(&[("SPAMHAUS_DQS_KEY", " ")])
+                .unwrap()
+                .spamhaus_dqs_key
+                .is_none()
+        );
+        let key = "abcdefghij0123456789klmnop";
+        let c = from(&[("SPAMHAUS_DQS_KEY", &format!(" {key} "))]).unwrap();
+        assert_eq!(c.spamhaus_dqs_key.as_ref().unwrap().as_str(), key);
+        assert!(!format!("{c:?}").contains(key), "Debug never shows the key");
+        for bad in [
+            "abc.def.ghij0123456789",
+            "short",
+            "key with spaces 0123456789",
+            &"a".repeat(65),
+        ] {
+            let err = from(&[("SPAMHAUS_DQS_KEY", bad)]).unwrap_err();
+            assert!(err.to_string().contains("SPAMHAUS_DQS_KEY"), "{err}");
+            assert!(!err.to_string().contains(bad), "the value is never echoed");
+        }
     }
 
     #[test]

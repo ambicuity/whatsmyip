@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.11 · Updated: 2026-12-10
+// Version: 0.1.15 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -16,9 +16,9 @@ use crate::pages::connectivity::{self, ConnectivityPage};
 use crate::pages::dns::{self, DnsPage};
 use crate::pages::ip_info::IpInfoView;
 use crate::pages::leak::{self, LeakPage};
-use crate::pages::mtr::{self, MtrPage};
-use crate::pages::research::{self, ResearchPage};
-use crate::pages::security::{self, SecurityPage};
+use crate::pages::mtr::{self, MtrPage, PingPage};
+use crate::pages::research::{self, MailPage, ResearchPage};
+use crate::pages::security::{self, PortsPage, SecurityPage, TlsPage};
 use crate::pages::snapshots::{self, SnapshotsPage};
 use crate::pages::speed::{self, SpeedPage};
 use crate::pages::status::{StatusKind, StatusPage};
@@ -63,6 +63,10 @@ enum Page {
     Leak,
     Speed,
     Mtr,
+    Ping,
+    Tls,
+    Ports,
+    Mail,
     Dns,
     Other,
 }
@@ -80,6 +84,10 @@ fn page_of(tool: &str) -> Page {
         leak::WEBRTC | leak::DNS_LEAK => Page::Leak,
         speed::SPEED | speed::LATENCY => Page::Speed,
         mtr::MTR | mtr::ROUTING => Page::Mtr,
+        mtr::PING => Page::Ping,
+        security::TLS_CHECK => Page::Tls,
+        security::PORT_CHECK => Page::Ports,
+        research::EMAIL_HEADERS => Page::Mail,
         dns::DNS | dns::CENSORSHIP => Page::Dns,
         _ => Page::Other,
     }
@@ -100,6 +108,10 @@ fn tool_view(current: Signal<Option<String>>) -> AnyView {
         Page::Leak => view! { <LeakPage tool=name /> }.into_any(),
         Page::Speed => view! { <SpeedPage tool=name /> }.into_any(),
         Page::Mtr => view! { <MtrPage tool=name /> }.into_any(),
+        Page::Ping => view! { <PingPage /> }.into_any(),
+        Page::Tls => view! { <TlsPage /> }.into_any(),
+        Page::Ports => view! { <PortsPage /> }.into_any(),
+        Page::Mail => view! { <MailPage /> }.into_any(),
         Page::Dns => view! { <DnsPage tool=name /> }.into_any(),
         Page::Other => view! { <NotAvailable title=name /> }.into_any(),
     })

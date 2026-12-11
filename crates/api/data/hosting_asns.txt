@@ -1,0 +1,185 @@
+# Made by: Ritesh Rana · Email: contact@riteshrana.engineer
+# Version: 0.1.0 · Updated: 2026-12-10
+# Copyright © 2026 Ritesh Rana. All rights reserved.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Hosting, cloud and commercial VPN networks, one "ASN  holder" per line. An address in one
+# of these is reported as "Hosting or VPN network": a fact about its network, not a claim
+# that a VPN is in use. Each ASN was checked against RIPEstat as-overview on 2026-12-10;
+# the text after the number is the holder name RIPEstat returned. Grouped by operator; the
+# comment names the operator whose own network it is.
+
+# Amazon Web Services
+16509  AMAZON-02 - Amazon.com, Inc.
+14618  AMAZON-AES - Amazon.com, Inc.
+8987   GOVCLOUD - Amazon
+7224   AMAZON-AS - Amazon.com, Inc.
+38895  AMAZON-AS-AP - Amazon.com Tech Telecom
+
+# Google Cloud
+15169  GOOGLE - Google LLC
+396982 GOOGLE-CLOUD-PLATFORM - Google LLC
+19527  GOOGLE-2 - Google LLC
+139070 GOOGLE-AS-AP - Google Asia Pacific Pte. Ltd.
+
+# Microsoft Azure
+8075   MICROSOFT-CORP-MSN-AS-BLOCK - Microsoft Corporation
+8068   MICROSOFT-CORP-MSN-AS-BLOCK - Microsoft Corporation
+
+# Oracle Cloud
+31898  ORACLE-BMC-31898 - Oracle Corporation
+7160   NETDYNAMICS - Oracle Corporation
+
+# IBM Cloud (SoftLayer)
+36351  SOFTLAYER - IBM Cloud
+
+# Alibaba Cloud
+45102  ALIBABA-CN-NET - Alibaba (US) Technology Co., Ltd.
+37963  ALIBABA-CN-NET - Hangzhou Alibaba Advertising Co.,Ltd.
+
+# Tencent Cloud
+132203 TENCENT-NET-AP-CN - Tencent Building, Kejizhongyi Avenue
+45090  TENCENT-NET-AP - Shenzhen Tencent Computer Systems Company Limited
+
+# Yandex Cloud
+200350 YandexCloud Yandex.Cloud LLC
+
+# DigitalOcean
+14061  DIGITALOCEAN-ASN - DigitalOcean, LLC
+393406 DIGITALOCEAN-AS393406 - DigitalOcean, LLC
+
+# Hetzner
+24940  HETZNER-AS Hetzner Online GmbH
+213230 HETZNER-CLOUD2-AS Hetzner Online GmbH
+212317 HETZNER-CLOUD3-AS Hetzner Online GmbH
+
+# OVHcloud
+16276  OVH OVH SAS
+35540  OVH-TELECOM OVH SAS
+
+# Akamai (Linode) and Akamai's CDN
+63949  AKAMAI-LINODE-AP - Akamai Connected Cloud
+20940  AKAMAI-ASN1 Akamai International B.V.
+
+# Vultr (The Constant Company)
+20473  AS-VULTR - The Constant Company, LLC
+
+# Scaleway
+12876  AS12876 Scaleway SAS
+
+# Contabo
+51167  CONTABO Contabo GmbH
+40021  CONTABO-40021 - Contabo Inc.
+
+# Leaseweb
+60781  LEASEWEB-NL-AMS-01 LeaseWeb Netherlands B.V.
+28753  LEASEWEB-DE-FRA-10 Leaseweb Deutschland GmbH
+16265  LEASEWEB-NETWORK LeaseWeb Network B.V.
+30633  LEASEWEB-USA-WDC - Leaseweb USA, Inc.
+59253  LEASEWEB-APAC-SIN-11 - LEASEWEB SINGAPORE PTE. LTD.
+
+# M247
+9009   M247 M247 Europe SRL
+
+# Datacamp (CDN77), used by many commercial VPNs
+212238 CDNEXT Datacamp Limited
+60068  CDN77 Datacamp Limited
+
+# Cloudflare, including WARP
+13335  CLOUDFLARENET - Cloudflare, Inc.
+209242 CLOUDFLARESPECTRUM Cloudflare London, LLC
+
+# Fastly
+54113  FASTLY - Fastly, Inc.
+
+# Zscaler
+53813  ZSCALER-INC - ZSCALER, INC.
+
+# G-Core Labs
+199524 GCORE G-Core Labs S.A.
+
+# Zenlayer
+21859  ZEN-ECN - Zenlayer Inc
+
+# Equinix Metal (Packet Host)
+54825  PACKET - Packet Host, Inc.
+
+# Servers.com
+7979   SERVERS-COM - Servers.com, Inc.
+
+# Rackspace
+27357  RACKSPACE - Rackspace Hosting
+33070  RMH-14 - Rackspace Hosting
+
+# Hostinger
+47583  AS-HOSTINGER Hostinger Operations UAB
+
+# Psychz Networks
+40676  AS40676 - Psychz Networks
+
+# Hostwinds
+54290  HOSTWINDS - Hostwinds LLC.
+
+# HostPapa (ColoCrossing)
+36352  AS-COLOCROSSING - HostPapa
+
+# Performive
+46562  PERFORMIVE - Performive LLC
+
+# GoDaddy
+26496  AS-26496-GO-DADDY-COM-LLC - GoDaddy.com, LLC
+398101 GO-DADDY-COM-LLC - GoDaddy.com, LLC
+
+# Namecheap
+22612  NAMECHEAP-NET - Namecheap, Inc.
+
+# DreamHost (New Dream Network)
+26347  DREAMHOST-AS - New Dream Network, LLC
+
+# A2 Hosting
+55293  A2HOSTING - A2 Hosting, Inc.
+
+# Liquid Web
+32244  LIQUIDWEB - Liquid Web, L.L.C
+
+# InMotion Hosting
+54641  IMH-IAD - InMotion Hosting, Inc.
+
+# Unified Layer (Bluehost)
+46606  UNIFIEDLAYER-AS-1 - Unified Layer
+
+# Clouvider
+62240  Clouvider Clouvider Limited
+
+# Aruba
+31034  ARUBA-ASN Aruba S.p.A.
+
+# IONOS
+8560   IONOS-AS IONOS SE
+
+# Strato
+6724   STRATO Strato GmbH
+
+# netcup
+197540 netcup-AS netcup GmbH
+
+# Selectel
+49505  SELECTEL JSC Selectel
+
+# Timeweb
+9123   TimeWeb-AS JSC "TIMEWEB"
+
+# FranTech Solutions (BuyVM)
+53667  PONYNET - FranTech Solutions
+
+# HostHatch
+63473  HOSTHATCH - HostHatch, LLC
+
+# Commercial VPN operators' own networks
+# Mullvad VPN (31173 Services AB)
+39351  ESAB-AS 31173 Services AB
+# Proton VPN (Proton AG)
+62371  PROTON Proton AG
+# NordVPN (PacketHub S.A.)
+207137 PACKETHUBSA PacketHub S.A.
+136787 PACKETHUBSA-AS-AP - PacketHub S.A.

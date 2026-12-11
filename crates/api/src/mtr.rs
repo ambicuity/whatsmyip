@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -20,7 +20,7 @@ pub const MTR_SLOTS: usize = 2;
 pub const MTR_TIMEOUT: Duration = Duration::from_secs(60);
 /// Most output read from `mtr`; a real trace is a few KiB.
 const MAX_OUTPUT: u64 = 1024 * 1024;
-/// Most of `mtr`'s stderr kept for the operator's log.
+/// Most of `mtr`'s stderr read, to tell a permission problem from other failures.
 const MAX_STDERR: u64 = 4 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,8 +28,64 @@ pub enum TraceError {
     /// The `mtr` binary is missing.
     Unavailable,
     /// `mtr` failed (no permission for raw sockets, bad exit) or its output was unusable.
-    /// The reason is for the server log, never for the visitor.
-    Failed(String),
+    /// For the server log only, never for the visitor.
+    Failed(Failure),
+}
+
+/// Why a trace failed, as a fixed category. `mtr`'s own messages can name the target or
+/// a reverse-DNS name, and a visitor may trace their own address, so no text from them
+/// is kept: only the exit code and one of the constant reasons below.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failure {
+    /// `mtr` exited unsuccessfully; `code` is `None` when a signal ended it.
+    Exit {
+        code: Option<i32>,
+        reason: &'static str,
+    },
+    /// The output passed [`MAX_OUTPUT`].
+    TooMuchOutput,
+    /// Starting, reading from or waiting for `mtr` failed.
+    Io {
+        step: &'static str,
+        kind: std::io::ErrorKind,
+    },
+}
+
+impl Failure {
+    /// An exit with `stderr` reduced to a constant reason.
+    pub fn exit(code: Option<i32>, stderr: &str) -> Failure {
+        let denied = ["Operation not permitted", "Permission denied", "raw socket"]
+            .iter()
+            .any(|m| stderr.contains(m));
+        let reason = if denied {
+            "no permission to open raw sockets"
+        } else {
+            "mtr reported an error"
+        };
+        Failure::Exit { code, reason }
+    }
+
+    /// The one line written to the server log.
+    pub fn log_line(&self) -> String {
+        match self {
+            Failure::Exit {
+                code: Some(c),
+                reason,
+            } => format!("mtr: exit status {c}: {reason}"),
+            Failure::Exit { code: None, reason } => format!("mtr: ended by a signal: {reason}"),
+            Failure::TooMuchOutput => "mtr: output passed 1 MiB".into(),
+            Failure::Io { step, kind } => format!("mtr: {step}: {kind:?}"),
+        }
+    }
+}
+
+fn io_failure(step: &'static str) -> impl Fn(std::io::Error) -> TraceError {
+    move |e| {
+        TraceError::Failed(Failure::Io {
+            step,
+            kind: e.kind(),
+        })
+    }
 }
 
 pub trait Tracer: Send + Sync {
@@ -85,27 +141,23 @@ impl MtrCommand {
             .spawn()
             .map_err(|e| match e.kind() {
                 std::io::ErrorKind::NotFound => TraceError::Unavailable,
-                _ => TraceError::Failed(format!("cannot start mtr: {e}")),
+                _ => io_failure("cannot start mtr")(e),
             })?;
         let (out, err) = tokio::join!(
             read_capped(child.stdout.take(), MAX_OUTPUT),
             read_capped(child.stderr.take(), MAX_STDERR)
         );
-        let out = out.map_err(|e| TraceError::Failed(format!("reading mtr output: {e}")))?;
+        let out = out.map_err(io_failure("reading the output"))?;
         if out.len() as u64 > MAX_OUTPUT {
             let _ = child.start_kill();
-            return Err(TraceError::Failed("mtr output passed 1 MiB".into()));
+            return Err(TraceError::Failed(Failure::TooMuchOutput));
         }
-        let status = child
-            .wait()
-            .await
-            .map_err(|e| TraceError::Failed(format!("waiting for mtr: {e}")))?;
+        let status = child.wait().await.map_err(io_failure("waiting for mtr"))?;
         if status.success() {
             return Ok(out);
         }
-        let why = err.unwrap_or_default();
-        let first = why.lines().next().unwrap_or("no message").trim();
-        Err(TraceError::Failed(format!("mtr {status}: {first}")))
+        let stderr = err.unwrap_or_default();
+        Err(TraceError::Failed(Failure::exit(status.code(), &stderr)))
     }
 }
 

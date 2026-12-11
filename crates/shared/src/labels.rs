@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,6 +7,7 @@
 //! `None` means the value is unknown and the page shows "not available".
 
 use crate::api::IpInfo;
+use crate::format::mark_location;
 
 /// `37.7749° N, 122.4194° W` (four decimals, hemisphere letters).
 pub fn coords(lat: f64, lng: f64) -> String {
@@ -15,17 +16,27 @@ pub fn coords(lat: f64, lng: f64) -> String {
     format!("{:.4}° {ns}, {:.4}° {ew}", lat.abs(), lng.abs())
 }
 
-/// `City, SUB, Country Name`: the API's location with the trailing ISO code spelled out.
+/// `52.3717° N, 4.8852° E`, marked " (approximate)" when they came from DB-IP.
+pub fn coords_of(info: &IpInfo) -> Option<String> {
+    Some(crate::format::mark_if_approximate(
+        coords(info.lat?, info.lng?),
+        info,
+    ))
+}
+
+/// `City, SUB, Country Name`: the API's location with the trailing ISO code spelled out,
+/// marked " (approximate)" at the end when it came from DB-IP.
 pub fn place(info: &IpInfo) -> Option<String> {
     let location = info.location.as_deref()?;
+    let source = info.city_source.as_deref();
     let Some(country) = info.country.as_deref() else {
-        return Some(location.to_string());
+        return Some(mark_location(location, source));
     };
     let mut parts: Vec<&str> = location.split(", ").collect();
     if let Some(last) = parts.last_mut() {
         *last = country;
     }
-    Some(parts.join(", "))
+    Some(mark_location(&parts.join(", "), source))
 }
 
 /// `Org / AS13335`, when both are known.
@@ -84,6 +95,29 @@ mod tests {
     }
 
     #[test]
+    fn place_marks_a_dbip_city_as_approximate() {
+        let dbip = IpInfo {
+            location: Some("Amsterdam, NL".into()),
+            country: Some("The Netherlands".into()),
+            city: Some("Amsterdam".into()),
+            city_source: Some("dbip".into()),
+            ..IpInfo::new("193.0.6.139".into())
+        };
+        assert_eq!(
+            place(&dbip).as_deref(),
+            Some("Amsterdam, The Netherlands (approximate)")
+        );
+        let no_name = IpInfo {
+            country: None,
+            ..dbip
+        };
+        assert_eq!(
+            place(&no_name).as_deref(),
+            Some("Amsterdam, NL (approximate)")
+        );
+    }
+
+    #[test]
     fn place_none_without_location() {
         assert_eq!(place(&IpInfo::new("1.1.1.1".into())), None);
     }
@@ -107,5 +141,24 @@ mod tests {
     fn family_by_address() {
         assert_eq!(family("81.2.69.142"), "IPv4");
         assert_eq!(family("2606:4700::1111"), "IPv6");
+    }
+
+    #[test]
+    fn coordinates_from_dbip_are_marked() {
+        let at = |source: &str| IpInfo {
+            lat: Some(52.3717),
+            lng: Some(4.8852),
+            city_source: Some(source.into()),
+            ..IpInfo::new("193.0.6.139".into())
+        };
+        assert_eq!(
+            coords_of(&at("dbip")).as_deref(),
+            Some("52.3717° N, 4.8852° E (approximate)")
+        );
+        assert_eq!(
+            coords_of(&at("geolite2")).as_deref(),
+            Some("52.3717° N, 4.8852° E")
+        );
+        assert_eq!(coords_of(&IpInfo::new("1.1.1.1".into())), None);
     }
 }

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -87,4 +87,83 @@ fn build_and_runtime_stages_use_the_same_debian_release() {
     assert_eq!(froms.len(), 2, "{froms:?}");
     assert!(froms[0].contains("-slim-bookworm "), "{}", froms[0]);
     assert!(froms[1].contains("debian:12-slim"), "{}", froms[1]);
+}
+
+/// One service's block of compose.yml: its name line and the lines indented under it.
+fn compose_service(name: &str) -> String {
+    let compose = std::fs::read_to_string("../../compose.yml").unwrap_or_default();
+    let header = format!("  {name}:");
+    let mut lines = compose.lines().skip_while(|l| *l != header);
+    let Some(first) = lines.next() else {
+        return String::new();
+    };
+    let body: Vec<&str> = lines
+        .take_while(|l| l.is_empty() || l.starts_with("    "))
+        .collect();
+    format!("{first}\n{}", body.join("\n"))
+}
+
+#[test]
+fn compose_has_a_dbip_downloader_on_its_own_volume_and_network() {
+    let dbip = compose_service("dbip");
+    for part in [
+        "image: curlimages/curl:8.24.0",
+        "- dbip:/data",
+        "read_only: true",
+        "https://download.db-ip.com/free/dbip-city-lite-$${month}.mmdb.gz",
+        "date -u +%Y-%m",
+        "--max-filesize 419430400",
+        "gunzip -t /data/dbip-city-lite.mmdb.gz",
+        "head -c 629145601 > /data/dbip-city-lite.mmdb.tmp",
+        "-le 629145600",
+        "mv /data/dbip-city-lite.mmdb.tmp /data/dbip-city-lite.mmdb",
+        "sleep 604800",
+        "- ALL",
+        "no-new-privileges:true",
+        "networks:\n      - dbip",
+    ] {
+        assert!(dbip.contains(part), "{part}: {dbip}");
+    }
+    for never in ["ports:", "geoip:", ":latest", "image: curlimages/curl\n"] {
+        assert!(!dbip.contains(never), "{never}: {dbip}");
+    }
+    // The API reads the file by this name from the dbip volume, read-only, and is not on
+    // the downloader's network.
+    assert_eq!(api::geo::FALLBACK_FILE, "dbip-city-lite.mmdb");
+    let api = compose_service("api");
+    for part in [
+        "- geoip:/data/geoip:ro",
+        "- dbip:/data/dbip:ro",
+        "DBIP_DIR: /data/dbip",
+    ] {
+        assert!(api.contains(part), "{part}: {api}");
+    }
+    assert!(!api.contains("networks:"), "{api}");
+    let geoipupdate = compose_service("geoipupdate");
+    assert!(!geoipupdate.contains("dbip"), "{geoipupdate}");
+    let compose = std::fs::read_to_string("../../compose.yml").unwrap_or_default();
+    assert!(
+        compose.contains("\nvolumes:\n  geoip:\n  db:\n  dbip:\n"),
+        "{compose}"
+    );
+    assert!(compose.contains("\nnetworks:\n  dbip:\n"), "{compose}");
+}
+
+#[test]
+fn tls_checker_trusts_the_bundle_the_runtime_image_installs() {
+    // Debian's ca-certificates writes this bundle; the checker reads it first after SSL_CERT_FILE.
+    assert_eq!(
+        api::tls::CA_BUNDLES[0],
+        "/etc/ssl/certs/ca-certificates.crt"
+    );
+    assert!(runtime_stage().contains("ca-certificates"));
+}
+
+#[test]
+fn compose_passes_the_optional_spamhaus_dqs_key() {
+    let compose = std::fs::read_to_string("../../compose.yml").unwrap_or_default();
+    assert!(
+        compose.contains("SPAMHAUS_DQS_KEY: ${SPAMHAUS_DQS_KEY:-}"),
+        "{compose}"
+    );
 }

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -90,7 +90,12 @@ fn list(name: &str, zone: &str, state: &str) -> String {
     format!(r#"{{"name":"{name}","zone":"{zone}","state":"{state}"}}"#)
 }
 
-/// SpamCop lists the visitor when `listed`; Manitu never answers.
+fn network(name: &str, zone: &str, state: &str) -> String {
+    format!(r#"{{"name":"{name}","zone":"{zone}","state":"{state}","tier":"network"}}"#)
+}
+
+/// SpamCop lists the visitor when `listed`; Manitu never answers. UCEPROTECT L2 (network-wide)
+/// lists them, L3 has them clean, Korea Services does not answer.
 fn report(listed: bool) -> String {
     let spamcop = if listed { "listed" } else { "clean" };
     let lists = [
@@ -104,6 +109,9 @@ fn report(listed: bool) -> String {
         list("Mailspike", "bl.mailspike.net", "clean"),
         list("s5h", "all.s5h.net", "clean"),
         list("Manitu", "ix.dnsbl.manitu.net", "no_answer"),
+        network("UCEPROTECT L2", "dnsbl-2.uceprotect.net", "listed"),
+        network("UCEPROTECT L3", "dnsbl-3.uceprotect.net", "clean"),
+        network("Korea Services", "korea.services.net", "no_answer"),
     ];
     format!(
         r#"{{"ip":"81.2.69.142","lists":[{}],"listed":{},"answered":9}}"#,
@@ -297,6 +305,99 @@ async fn failed_recheck_does_not_keep_old_lists() {
             .with_untracked(|s| s.as_ref().and_then(|s| s.blocklists)),
         None
     );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn network_wide_lists_are_shown_apart_and_not_counted() {
+    let fetch = replace("fetch", &api(&report(false), 5));
+    let (el, handle, _) = mount(BLOCKLIST);
+    settle(&el).await;
+    restore("fetch", fetch);
+    let card = part(&el, "blocklist");
+    assert!(card.contains("CLEAR ON 9 LISTS"), "{card}");
+    assert!(card.contains("9 lists answered of 10 asked."), "{card}");
+    let main = part(&el, "blocklist-listings");
+    assert!(!main.contains("UCEPROTECT L2"), "{main}");
+    let wide = part(&el, "blocklist-network");
+    assert!(
+        wide.contains("Network-wide lists (do not affect the result)"),
+        "{wide}"
+    );
+    assert!(wide.contains("UCEPROTECT L2[LISTED]"), "{wide}");
+    assert!(wide.contains("UCEPROTECT L3[CLEAN]"), "{wide}");
+    assert!(
+        !wide.contains("Korea Services"),
+        "no answer is not shown: {wide}"
+    );
+    assert!(
+        card.find("Spamhaus ZEN").unwrap() < card.find("Network-wide").unwrap(),
+        "{card}"
+    );
+    assert!(part(&el, "summary").contains("0/9 Listed (100% Clean)"));
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn network_block_is_absent_when_no_network_list_answered() {
+    let lists = [
+        list("SpamCop", "bl.spamcop.net", "clean"),
+        network("Korea Services", "korea.services.net", "no_answer"),
+    ];
+    let body = format!(
+        r#"{{"ip":"81.2.69.142","lists":[{}],"listed":0,"answered":1}}"#,
+        lists.join(",")
+    );
+    let fetch = replace("fetch", &api(&body, 5));
+    let (el, handle, _) = mount(BLOCKLIST);
+    settle(&el).await;
+    restore("fetch", fetch);
+    let card = part(&el, "blocklist");
+    assert!(card.contains("1 lists answered of 1 asked."), "{card}");
+    assert!(!card.contains("Network-wide"), "{card}");
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn a_spamhaus_policy_listing_is_explained_and_not_counted() {
+    let lists = [
+        list("Spamhaus ZEN", "zen.spamhaus.org", "policy"),
+        list("SpamCop", "bl.spamcop.net", "clean"),
+    ];
+    let body = format!(
+        r#"{{"ip":"81.2.69.142","lists":[{}],"listed":0,"answered":2}}"#,
+        lists.join(",")
+    );
+    let fetch = replace("fetch", &api(&body, 5));
+    let (el, handle, _) = mount(BLOCKLIST);
+    settle(&el).await;
+    restore("fetch", fetch);
+    let card = part(&el, "blocklist");
+    assert!(card.contains("CLEAR ON 2 LISTS"), "{card}");
+    let main = part(&el, "blocklist-listings");
+    assert!(main.contains("Spamhaus ZEN[POLICY]"), "{main}");
+    assert!(!main.contains("Spamhaus ZEN[CLEAN]"), "{main}");
+    assert!(!main.contains("Spamhaus ZEN[LISTED]"), "{main}");
+    assert!(
+        card.contains(
+            "Policy listing: this address range is not expected to send mail directly. Normal for home connections."
+        ),
+        "{card}"
+    );
+    drop(handle);
+    el.remove();
+}
+
+#[wasm_bindgen_test]
+async fn no_policy_note_without_a_policy_listing() {
+    let fetch = replace("fetch", &api(&report(false), 5));
+    let (el, handle, _) = mount(BLOCKLIST);
+    settle(&el).await;
+    restore("fetch", fetch);
+    assert!(!part(&el, "blocklist").contains("Policy listing"));
     drop(handle);
     el.remove();
 }

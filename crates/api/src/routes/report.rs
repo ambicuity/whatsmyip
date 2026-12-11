@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -33,7 +33,7 @@ fn db(st: &State) -> Result<&std::sync::Arc<crate::db::Db>, ApiError> {
 
 pub async fn create(
     S(st): S<State>,
-    ClientIp(caller): ClientIp,
+    ClientIp(caller, _): ClientIp,
     out: Out,
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Response, ApiError> {

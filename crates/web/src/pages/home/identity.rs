@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -134,7 +134,7 @@ fn place_block(info: RwSignal<Load<IpInfo>>) -> impl IntoView {
         {heading("i-pin", "GEOLOCATION", arrow("Open connectivity map", || open_tool("Connectivity Test", None)))}
         <span class="home-value" style="margin-top:8px;">{line(info, "", labels::place)}</span>
         <span class="home-sub" style="margin-top:6px;">
-            {line(info, "Coords: ", |i| Some(labels::coords(i.lat?, i.lng?)))}
+            {line(info, "Coords: ", labels::coords_of)}
         </span>
         <span class="home-sub" style="margin-top:5px;">
             {line(info, "Timezone: ", |i| timezone_label(i.timezone.as_deref()?))}

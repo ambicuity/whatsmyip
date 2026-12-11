@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -18,6 +18,7 @@ use latency::Latency;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shared::connectivity::{ipv4_origin, stack_label};
+use shared::format::mark_if_approximate;
 use shared::labels;
 use shared::netstats::{bufferbloat_of, scaled};
 use shared::results::SpeedResult;
@@ -188,8 +189,11 @@ fn identity() -> impl IntoView {
     let place = move || {
         info()
             .and_then(|i| {
-                let parts: Vec<String> = [i.city, i.region].into_iter().flatten().collect();
-                (!parts.is_empty()).then(|| parts.join(", "))
+                let parts: Vec<String> = [i.city.clone(), i.region.clone()]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                (!parts.is_empty()).then(|| mark_if_approximate(parts.join(", "), &i))
             })
             .unwrap_or_else(|| NA.to_string())
     };

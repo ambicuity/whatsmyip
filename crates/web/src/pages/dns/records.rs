@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-09
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -41,7 +41,13 @@ fn geo(kind: &str, list: &[String], geo: &[BulkItem]) -> String {
     };
     geo.iter()
         .find(|g| &g.ip == first)
-        .and_then(|g| g.location.clone().or_else(|| g.country.clone()))
+        .and_then(|g| {
+            let source = g.city_source.as_deref();
+            g.location
+                .as_deref()
+                .map(|l| shared::format::mark_location(l, source))
+                .or_else(|| g.country.clone())
+        })
         .unwrap_or_else(|| NA.into())
 }
 

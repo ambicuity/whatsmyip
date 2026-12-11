@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -11,7 +11,7 @@
 use crate::dns::BoxFut;
 use shared::api::Whois;
 use shared::validate::{is_public, parse_domain};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// Where every lookup starts: IANA answers with the registry's own server.
@@ -184,12 +184,80 @@ pub fn parse_text(domain: &str, text: &str) -> Option<Whois> {
     (!empty && !(says_missing(text) && w.created.is_none())).then_some(w)
 }
 
-/// Asks IANA for the registry's server, then that server for `domain`.
-pub async fn lookup(net: &dyn Whois43, domain: &str) -> Result<Whois, Whois43Error> {
+/// How long a referral (a TLD's WHOIS server, or that it has none) is remembered.
+pub const REFERRAL_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+/// Most referrals kept; the oldest goes first. There are about 1,500 top-level domains.
+pub const MAX_REFERRALS: usize = 2_000;
+
+/// IANA's answers per top-level domain, so repeated lookups do not ask IANA each time.
+/// `Some(None)` from [`Referrals::get`] means IANA lists no WHOIS server for it.
+#[derive(Default)]
+pub struct Referrals(
+    std::sync::Mutex<std::collections::HashMap<String, (Option<String>, Instant)>>,
+);
+
+impl Referrals {
+    pub fn get(&self, tld: &str, now: Instant) -> Option<Option<String>> {
+        let map = self.0.lock().ok()?;
+        let (server, at) = map.get(tld)?;
+        (now.saturating_duration_since(*at) < REFERRAL_TTL).then(|| server.clone())
+    }
+
+    pub fn put(&self, tld: &str, server: Option<String>, now: Instant) {
+        let Ok(mut map) = self.0.lock() else {
+            return;
+        };
+        if map.len() >= MAX_REFERRALS && !map.contains_key(tld) {
+            let oldest = map
+                .iter()
+                .min_by_key(|(_, (_, at))| *at)
+                .map(|(k, _)| k.clone());
+            if let Some(k) = oldest {
+                map.remove(&k);
+            }
+        }
+        map.insert(tld.to_string(), (server, now));
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.lock().map_or(0, |m| m.len())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// The registry's WHOIS server for `tld`, from the cache or from IANA. A failed question is
+/// not remembered.
+async fn server_for(
+    net: &dyn Whois43,
+    refs: &Referrals,
+    tld: &str,
+) -> Result<String, Whois43Error> {
+    let known = refs.get(tld, Instant::now());
+    let server = match known {
+        Some(server) => server,
+        None => {
+            let server = referral(&net.ask(IANA, tld).await?);
+            refs.put(tld, server.clone(), Instant::now());
+            server
+        }
+    };
+    server.ok_or(Whois43Error::NoServer)
+}
+
+/// Asks IANA (or the cache) for the registry's server, then that server for `domain`.
+pub async fn lookup(
+    net: &dyn Whois43,
+    refs: &Referrals,
+    domain: &str,
+) -> Result<Whois, Whois43Error> {
+    let domain = domain.to_ascii_lowercase();
     let tld = domain.rsplit('.').next().unwrap_or_default();
-    let server = referral(&net.ask(IANA, tld).await?).ok_or(Whois43Error::NoServer)?;
-    let reply = net.ask(&server, domain).await?;
-    parse_text(domain, &reply).ok_or(Whois43Error::NotFound)
+    let server = server_for(net, refs, tld).await?;
+    let reply = net.ask(&server, &domain).await?;
+    parse_text(&domain, &reply).ok_or(Whois43Error::NotFound)
 }
 
 #[cfg(test)]
@@ -282,11 +350,109 @@ DNSSEC: signedDelegation\n>>> Last update of WHOIS database: 2026-12-10T19:14:17
             (IANA, "zz", Ok("domain: ZZ\n")),
         ]);
         assert_eq!(
-            lookup(&net, "proton.me").await.unwrap().created.as_deref(),
+            lookup(&net, &cache(), "proton.me")
+                .await
+                .unwrap()
+                .created
+                .as_deref(),
             Some("2010-10-10")
         );
-        assert_eq!(lookup(&net, "nope.me").await, Err(Whois43Error::NotFound));
-        assert_eq!(lookup(&net, "a.zz").await, Err(Whois43Error::NoServer));
-        assert_eq!(lookup(&net, "a.down").await, Err(Whois43Error::Upstream));
+        assert_eq!(
+            lookup(&net, &cache(), "nope.me").await,
+            Err(Whois43Error::NotFound)
+        );
+        assert_eq!(
+            lookup(&net, &cache(), "a.zz").await,
+            Err(Whois43Error::NoServer)
+        );
+        assert_eq!(
+            lookup(&net, &cache(), "a.down").await,
+            Err(Whois43Error::Upstream)
+        );
+    }
+
+    fn cache() -> Referrals {
+        Referrals::default()
+    }
+
+    /// Counts the questions put to IANA.
+    struct Counting(Fake, std::sync::atomic::AtomicUsize);
+
+    impl Whois43 for Counting {
+        fn ask<'a>(
+            &'a self,
+            server: &'a str,
+            query: &'a str,
+        ) -> BoxFut<'a, Result<String, Whois43Error>> {
+            if server == IANA {
+                self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            self.0.ask(server, query)
+        }
+    }
+
+    fn iana_calls(c: &Counting) -> usize {
+        c.1.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    #[tokio::test]
+    async fn iana_is_asked_once_per_top_level_domain() {
+        let net = Counting(
+            Fake(vec![
+                (IANA, "me", Ok("whois:        whois.nic.me\n")),
+                ("whois.nic.me", "proton.me", Ok(ME)),
+                (IANA, "zz", Ok("domain: ZZ\n")),
+            ]),
+            Default::default(),
+        );
+        let refs = cache();
+        for _ in 0..3 {
+            assert!(lookup(&net, &refs, "proton.me").await.is_ok());
+            assert!(lookup(&net, &refs, "PROTON.ME").await.is_ok());
+        }
+        assert_eq!(iana_calls(&net), 1, "the referral is remembered");
+        for _ in 0..3 {
+            assert_eq!(
+                lookup(&net, &refs, "a.zz").await,
+                Err(Whois43Error::NoServer)
+            );
+        }
+        assert_eq!(iana_calls(&net), 2, "\"none\" is remembered too");
+        assert_eq!(
+            lookup(&net, &refs, "a.down").await,
+            Err(Whois43Error::Upstream)
+        );
+        assert_eq!(
+            lookup(&net, &refs, "a.down").await,
+            Err(Whois43Error::Upstream)
+        );
+        assert_eq!(iana_calls(&net), 4, "a failed question is not remembered");
+    }
+
+    #[test]
+    fn referrals_expire_after_a_day_and_stay_bounded() {
+        let refs = cache();
+        let t0 = std::time::Instant::now();
+        refs.put("me", Some("whois.nic.me".into()), t0);
+        assert_eq!(
+            refs.get("me", t0 + REFERRAL_TTL / 2),
+            Some(Some("whois.nic.me".into()))
+        );
+        assert_eq!(
+            refs.get("me", t0 + REFERRAL_TTL),
+            None,
+            "24 h later it is asked again"
+        );
+        for i in 0..MAX_REFERRALS + 50 {
+            let at = t0 + Duration::from_millis(i as u64);
+            refs.put(&format!("t{i}"), None, at);
+        }
+        assert_eq!(refs.len(), MAX_REFERRALS);
+        let last = t0 + Duration::from_millis((MAX_REFERRALS + 49) as u64);
+        assert_eq!(
+            refs.get(&format!("t{}", MAX_REFERRALS + 49), last),
+            Some(None)
+        );
+        assert_eq!(refs.get("t0", last), None, "the oldest went first");
     }
 }

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.18 · Updated: 2026-12-10
+// Version: 0.1.23 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,6 +7,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod anon;
 pub mod busy;
 pub mod censorship;
 pub mod client_ip;
@@ -21,6 +22,7 @@ pub mod geo;
 pub mod leak;
 pub mod mtr;
 pub mod oui;
+pub mod portcheck;
 pub mod random;
 pub mod rate_limit;
 pub mod rdap;
@@ -30,6 +32,7 @@ pub mod resolvers;
 mod routes;
 pub mod speed;
 pub mod status;
+pub mod tls;
 pub mod whois43;
 
 use axum::Router;
@@ -50,6 +53,10 @@ pub struct State {
     pub rdap: Arc<dyn rdap::Rdap>,
     /// WHOIS over port 43, for top-level domains with no RDAP service.
     pub whois43: Arc<dyn whois43::Whois43>,
+    /// IANA referrals per top-level domain, remembered for a day.
+    pub whois_referrals: Arc<whois43::Referrals>,
+    /// One port-43 lookup per visitor at a time.
+    pub whois_visitors: Arc<busy::Visitors>,
     pub oui: Arc<oui::OuiTable>,
     /// Longest wait for a resolver or registry before answering 503.
     pub upstream_timeout: Duration,
@@ -82,6 +89,8 @@ pub struct State {
     pub dnsbl: Arc<dyn dns::DnsLookup>,
     /// Longest wait for one blocklist's answer.
     pub dnsbl_query_timeout: Duration,
+    /// Spamhaus DQS key; `None`: Spamhaus ZEN through its public zone.
+    pub dnsbl_dqs_key: Option<dnsbl::DqsKey>,
     /// Visitors with a blocklist check running (one each).
     pub blocklist_visitors: Arc<busy::Visitors>,
     /// The DNS leak zone and its runs; `None` when the listener is not configured.
@@ -92,6 +101,20 @@ pub struct State {
     pub requests: Arc<status::Requests>,
     /// Share-link creates per client per hour.
     pub report_quota: Arc<reports::Quota>,
+    /// Handshakes for `/api/tls`.
+    pub tls: Arc<dyn tls::TlsProbe>,
+    /// Limit for one TLS check, DNS included.
+    pub tls_timeout: Duration,
+    /// Visitors with a TLS check running (one each).
+    pub tls_visitors: Arc<busy::Visitors>,
+    /// TCP connects for `/api/port`, only ever to the visitor's own address.
+    pub ports: Arc<dyn portcheck::Connector>,
+    /// Longest wait for one port.
+    pub port_wait: Duration,
+    /// Visitors with a Port Check running (one each).
+    pub port_visitors: Arc<busy::Visitors>,
+    /// Tor exit list and hosting ASNs for `privacy` in `/api/ip`.
+    pub anon: Arc<anon::Anon>,
 }
 
 /// Checks (resolver, censorship, blocklist) that may run at once on the server.
@@ -107,6 +130,8 @@ impl State {
             dns: Arc::new(dns::NoDns),
             rdap: Arc::new(rdap::NoRdap),
             whois43: Arc::new(whois43::NoWhois43),
+            whois_referrals: Arc::new(whois43::Referrals::default()),
+            whois_visitors: Arc::new(busy::Visitors::default()),
             oui: Arc::new(oui::OuiTable::empty()),
             upstream_timeout: UPSTREAM_TIMEOUT,
             origin_secret: None,
@@ -129,11 +154,19 @@ impl State {
             censorship_visitors: Arc::new(busy::Visitors::default()),
             dnsbl: Arc::new(dns::NoDns),
             dnsbl_query_timeout: dnsbl::QUERY_TIMEOUT,
+            dnsbl_dqs_key: None,
             blocklist_visitors: Arc::new(busy::Visitors::default()),
             leak: None,
             db: None,
             requests: Arc::new(status::Requests::default()),
             report_quota: Arc::new(reports::Quota::default()),
+            tls: Arc::new(tls::NoTls),
+            tls_timeout: tls::TLS_TIMEOUT,
+            tls_visitors: Arc::new(busy::Visitors::default()),
+            ports: Arc::new(portcheck::NoConnector),
+            port_wait: portcheck::PORT_WAIT,
+            port_visitors: Arc::new(busy::Visitors::default()),
+            anon: Arc::new(anon::Anon::builtin()),
         }
     }
 }

@@ -1,9 +1,10 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The visitor's own address and lookups of any public address.
+//! The visitor's own address and lookups of any public address. `privacy` carries the Tor
+//! exit and hosting-network flags once the address's ASN is known.
 
 use super::to_value;
 use crate::client_ip::ClientIp;
@@ -17,7 +18,7 @@ use shared::validate::{is_public, parse_ip_target};
 use std::net::IpAddr;
 
 /// `GET /` and `GET /ip`: the address alone, as plain text.
-pub async fn plain(ClientIp(ip): ClientIp) -> Response {
+pub async fn plain(ClientIp(ip, _): ClientIp) -> Response {
     (
         [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
         format!("{ip}\n"),
@@ -35,11 +36,16 @@ fn own_info(st: &State, ip: IpAddr) -> IpInfo {
     if ip.is_ipv6() {
         info.ipv6 = Some(ip.to_string());
     }
+    info.privacy = st.anon.privacy(ip, info.asn_number);
     info
 }
 
 /// `GET /api/ip` and `GET /json`.
-pub async fn mine(S(st): S<State>, ClientIp(ip): ClientIp, out: Out) -> Result<Response, ApiError> {
+pub async fn mine(
+    S(st): S<State>,
+    ClientIp(ip, _): ClientIp,
+    out: Out,
+) -> Result<Response, ApiError> {
     Ok(out.send(to_value(&own_info(&st, ip))?))
 }
 
@@ -54,5 +60,6 @@ pub async fn lookup(
     if ip.is_ipv6() {
         info.ipv6 = Some(ip.to_string());
     }
+    info.privacy = st.anon.privacy(ip, info.asn_number);
     Ok(out.send(to_value(&info)?))
 }

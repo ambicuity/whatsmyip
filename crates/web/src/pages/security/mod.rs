@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -13,10 +13,14 @@ mod checklist;
 mod dnsleak;
 mod invisibility;
 mod persona;
+mod ports;
 mod signals;
+mod tls;
 
 pub use persona::radar_points;
+pub use ports::{PORT_CHECK, PortsPage};
 pub use signals::{Audit, signals_now, tz_reading};
+pub use tls::{TLS_CHECK, TlsPage};
 
 use crate::components::fit;
 use crate::components::icon::Icon;

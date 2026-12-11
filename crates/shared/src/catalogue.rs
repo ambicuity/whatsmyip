@@ -1,9 +1,10 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The tool, docs and settings catalogue, copied from the design.
+//! The tool, docs and settings catalogue, copied from the design, plus the four tools
+//! added in phase 6 (Ping Test, Email Header Analyzer, SSL / TLS Checker, Port Check).
 
 /// A tool, docs page or settings entry: display name and icon id in `icons.svg`
 /// (`webrtc` is the design's coloured dot, not an svg symbol).
@@ -28,6 +29,12 @@ pub struct Section {
     pub icon: &'static str,
     pub desc: &'static str,
 }
+
+/// Tools added after the design (approval A3): their names, used by routes and pages.
+pub const PING: &str = "Ping Test";
+pub const EMAIL_HEADERS: &str = "Email Header Analyzer";
+pub const TLS_CHECK: &str = "SSL / TLS Checker";
+pub const PORT_CHECK: &str = "Port Check";
 
 /// Dashboard sidebar (`GROUPS` in `WhatsMyIP.dc.html`). Tool routes use these names.
 pub static TOOL_GROUPS: &[Group] = &[
@@ -68,6 +75,10 @@ pub static TOOL_GROUPS: &[Group] = &[
             Item {
                 name: "MTR Test (Traceroute)",
                 icon: "icon-mtr",
+            },
+            Item {
+                name: PING,
+                icon: "i-activity",
             },
             Item {
                 name: "Rule / Routing Test",
@@ -116,6 +127,10 @@ pub static TOOL_GROUPS: &[Group] = &[
                 icon: "i-cpu",
             },
             Item {
+                name: EMAIL_HEADERS,
+                icon: "i-file",
+            },
+            Item {
                 name: "IP Calculator",
                 icon: "i-calc",
             },
@@ -140,6 +155,14 @@ pub static TOOL_GROUPS: &[Group] = &[
             Item {
                 name: "IP Blocklist Check",
                 icon: "i-ban",
+            },
+            Item {
+                name: TLS_CHECK,
+                icon: "icon-shield",
+            },
+            Item {
+                name: PORT_CHECK,
+                icon: "i-radio",
             },
             Item {
                 name: "In-depth Persona Check",
@@ -246,6 +269,10 @@ pub static DOC_TOOL_GROUPS: &[Group] = &[
                 icon: "icon-mtr",
             },
             Item {
+                name: PING,
+                icon: "i-activity",
+            },
+            Item {
                 name: "Rule / Routing Test",
                 icon: "i-shuffle",
             },
@@ -292,6 +319,10 @@ pub static DOC_TOOL_GROUPS: &[Group] = &[
                 icon: "i-cpu",
             },
             Item {
+                name: EMAIL_HEADERS,
+                icon: "i-file",
+            },
+            Item {
                 name: "IP Calculator",
                 icon: "i-calc",
             },
@@ -316,6 +347,14 @@ pub static DOC_TOOL_GROUPS: &[Group] = &[
             Item {
                 name: "IP Blocklist Check",
                 icon: "i-ban",
+            },
+            Item {
+                name: TLS_CHECK,
+                icon: "icon-shield",
+            },
+            Item {
+                name: PORT_CHECK,
+                icon: "i-radio",
             },
             Item {
                 name: "In-depth Persona Check",
@@ -374,6 +413,11 @@ fn names(groups: &'static [Group]) -> impl Iterator<Item = &'static str> {
     groups.iter().flat_map(|g| g.items).map(|i| i.name)
 }
 
+/// How many tools the dashboard offers.
+pub fn tool_count() -> usize {
+    names(TOOL_GROUPS).count()
+}
+
 /// True for a dashboard tool name.
 pub fn is_tool(name: &str) -> bool {
     names(TOOL_GROUPS).any(|n| n == name)
@@ -407,7 +451,58 @@ mod tests {
         assert_eq!(ids, ["ip", "adv", "util", "sec"]);
         assert_eq!(TOOL_GROUPS[0].label, "IP INFOS & NETWORK");
         assert_eq!(TOOL_GROUPS[0].items[0].name, "Your IP Info");
-        assert_eq!(TOOL_GROUPS.iter().map(|g| g.items.len()).sum::<usize>(), 25);
+        assert_eq!(tool_count(), 29);
+    }
+
+    fn group(groups: &[Group], id: &str) -> Vec<&'static str> {
+        groups
+            .iter()
+            .find(|g| g.id == id)
+            .map(|g| g.items.iter().map(|i| i.name).collect())
+            .unwrap_or_default()
+    }
+
+    fn after(list: &[&str], name: &str) -> Option<&'static str> {
+        let i = list.iter().position(|n| *n == name)?;
+        list.get(i + 1)
+            .map(|n| names(TOOL_GROUPS).find(|t| t == n).unwrap_or_default())
+    }
+
+    #[test]
+    fn the_four_added_tools_sit_where_the_spec_puts_them() {
+        for groups in [TOOL_GROUPS, DOC_TOOL_GROUPS] {
+            assert_eq!(
+                after(&group(groups, "adv"), "MTR Test (Traceroute)"),
+                Some(PING)
+            );
+            assert_eq!(
+                after(&group(groups, "util"), "MAC Lookup"),
+                Some(EMAIL_HEADERS)
+            );
+            let sec = group(groups, "sec");
+            assert_eq!(after(&sec, "IP Blocklist Check"), Some(TLS_CHECK));
+            assert_eq!(after(&sec, TLS_CHECK), Some(PORT_CHECK));
+        }
+        let icon = |n: &str| {
+            TOOL_GROUPS
+                .iter()
+                .flat_map(|g| g.items)
+                .find(|i| i.name == n)
+                .map(|i| i.icon)
+        };
+        assert_eq!(icon(PING), Some("i-activity"));
+        assert_eq!(icon(EMAIL_HEADERS), Some("i-file"));
+        assert_eq!(icon(TLS_CHECK), Some("icon-shield"));
+        assert_eq!(icon(PORT_CHECK), Some("i-radio"));
+        assert_eq!(
+            [PING, EMAIL_HEADERS, TLS_CHECK, PORT_CHECK],
+            [
+                "Ping Test",
+                "Email Header Analyzer",
+                "SSL / TLS Checker",
+                "Port Check"
+            ]
+        );
     }
 
     #[test]

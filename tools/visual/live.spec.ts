@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.9 · Updated: 2026-12-10
+// Version: 0.1.10 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -487,6 +487,22 @@ async function stubApi(page: Page) {
   await page.route('**/api/status', r => r.fulfill({ json: STATUS }));
 }
 
+/// Tools added after the design (Phase 6): their sidebar entries are hidden on ours. The
+/// summary bar's "Network type" item (also Phase 6) is hidden with its dot, so a longer bar
+/// cannot wrap and move what is below it; both are checked by their own screenshots.
+const NEW_TOOLS = ['Ping Test', 'SSL / TLS Checker', 'Port Check', 'Email Header Analyzer'];
+
+async function hidePhase6(page: Page) {
+  await page.evaluate(names => {
+    const hide = (el: Element | null) => { if (el instanceof HTMLElement) el.style.display = 'none'; };
+    for (const n of names) document.querySelectorAll(`.side-item[data-tool="${n}"]`).forEach(hide);
+    document.querySelectorAll('[data-part=network-type]').forEach(el => {
+      hide(el.previousElementSibling?.classList.contains('ii-dot') ? el.previousElementSibling : null);
+      hide(el);
+    });
+  }, NEW_TOOLS);
+}
+
 async function hideCanvases(page: Page) {
   await page.addStyleTag({ content: 'canvas{visibility:hidden !important}' });
 }
@@ -591,6 +607,7 @@ for (const width of WIDTHS) {
           // Clicking scrolls the control into view; screenshots start at the top.
           await ours.evaluate(() => window.scrollTo(0, 0));
         }
+        await hidePhase6(ours);
         await hideCanvases(ours);
         await ours.evaluate(() => document.fonts.ready);
         await settle(ours, 1600);

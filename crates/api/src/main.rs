@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.7 · Updated: 2026-12-10
+// Version: 0.2.13 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -42,17 +42,26 @@ async fn main() -> ExitCode {
 }
 
 fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
-    let geo = GeoDb::open(&c.geoip_dir);
+    let geo = GeoDb::open_dirs(&c.geoip_dir, &c.dbip_dir);
     let (city, asn) = geo.builds();
     eprintln!(
-        "geoip: city {city:?}, asn {asn:?} from {}",
-        c.geoip_dir.display()
+        "geoip: city {city:?}, asn {asn:?} from {}; dbip {:?} from {}",
+        c.geoip_dir.display(),
+        geo.fallback_build(),
+        c.dbip_dir.display()
     );
     let oui = OuiTable::load(&c.oui_path).unwrap_or_else(|e| {
         eprintln!("oui: {e}; MAC lookups will answer not_found");
         OuiTable::empty()
     });
     eprintln!("oui: {} vendor prefixes", oui.len());
+    // Whether a key is set, never the key.
+    let dqs = if c.spamhaus_dqs_key.is_some() {
+        "through DQS"
+    } else {
+        "public zone"
+    };
+    eprintln!("spamhaus: {dqs}");
     if c.origin_secret.is_none() {
         eprintln!("origin secret: not set; X-Client-IP is ignored (loopback-only run)");
     }
@@ -68,8 +77,35 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
         probe: Arc::new(api::resolvers::HickoryProbe),
         reach: Arc::new(api::reach::ReqwestReach),
         dnsbl: Arc::new(api::dnsbl::SystemDns::new()?),
+        dnsbl_dqs_key: c.spamhaus_dqs_key.clone(),
+        tls: tls_probe(),
+        ports: Arc::new(api::portcheck::TcpConnector),
+        anon: Arc::new(api::anon::Anon::builtin()),
         ..State::for_tests()
     })
+}
+
+/// The TLS checker, or none (logged once) when the server has no CA bundle to trust.
+fn tls_probe() -> Arc<dyn api::tls::TlsProbe> {
+    match api::tls::RustlsProbe::new() {
+        Ok(p) => Arc::new(p),
+        Err(e) => {
+            eprintln!("tls: {e}; the SSL / TLS checker answers not available");
+            Arc::new(api::tls::NoTls)
+        }
+    }
+}
+
+/// Downloads the Tor exit list in the background, now and hourly; start-up never waits
+/// for it and a failure only leaves `tor` false.
+fn spawn_tor_refresh(anon: Arc<api::anon::Anon>) {
+    eprintln!("hosting networks: {} ASNs", anon.hosting_len());
+    match api::anon::ReqwestExitList::new() {
+        Ok(list) => {
+            tokio::spawn(api::anon::refresher(anon, Arc::new(list)));
+        }
+        Err(e) => eprintln!("tor exit list: no HTTP client ({e}); tor reads false"),
+    }
 }
 
 fn spawn_geo_reload(geo: Arc<GeoDb>) {
@@ -80,7 +116,8 @@ fn spawn_geo_reload(geo: Arc<GeoDb>) {
             tick.tick().await;
             if geo.reload_if_changed() {
                 let (city, asn) = geo.builds();
-                eprintln!("geoip: reloaded, city {city:?}, asn {asn:?}");
+                let dbip = geo.fallback_build();
+                eprintln!("geoip: reloaded, city {city:?}, asn {asn:?}, dbip {dbip:?}");
             }
         }
     });
@@ -152,6 +189,7 @@ async fn run(c: Config) -> Result<(), Box<dyn Error>> {
         ..build_state(&c)?
     };
     spawn_geo_reload(state.geo.clone());
+    spawn_tor_refresh(state.anon.clone());
     if let Some(db) = state.db.clone() {
         tokio::spawn(api::status::sampler(db));
     }

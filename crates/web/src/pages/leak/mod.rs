@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-09
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -179,7 +179,10 @@ fn header(f: Memo<Facts>) -> impl IntoView {
                 .map(|n| format!(" AS{n}"))
                 .unwrap_or_default();
             let place = i
-                .and_then(|i| i.location.clone())
+                .and_then(|i| {
+                    let loc = i.location.as_deref()?;
+                    Some(shared::format::mark_location(loc, i.city_source.as_deref()))
+                })
                 .unwrap_or_else(|| NA.to_string());
             format!(" | {org}{asn} · {place}")
         })

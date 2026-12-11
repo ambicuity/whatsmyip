@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-08
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -195,8 +195,9 @@ mod tests {
     #[test]
     fn group_label_matches_its_tools() {
         let found = tools("security & audit");
-        assert_eq!(found.len(), 6);
+        assert_eq!(found.len(), 8);
         assert_eq!(found[0].0, "Invisibility Test");
+        assert!(found.iter().any(|f| f.0 == "Port Check"), "{found:?}");
     }
 
     #[test]

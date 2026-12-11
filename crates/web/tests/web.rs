@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-10
+// Version: 0.1.12 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -565,12 +565,36 @@ async fn docs_text(page: &str) -> String {
 }
 
 #[wasm_bindgen_test]
+async fn changelog_lists_the_next_release_as_unreleased() {
+    let text = docs_text("Changelog").await;
+    assert!(text.contains("NextUnreleased"), "{text}");
+    for tool in [
+        "Ping Test",
+        "SSL / TLS Checker",
+        "Port Check",
+        "Email Header Analyzer",
+    ] {
+        assert!(text.contains(tool), "{tool}: {text}");
+    }
+    assert_eq!(text.matches("LATEST").count(), 1, "{text}");
+    let latest = text.find("LATEST").unwrap();
+    assert!(
+        latest > text.find("Project start").unwrap(),
+        "LATEST stays on the newest real release: {text}"
+    );
+}
+
+#[wasm_bindgen_test]
 async fn docs_content_follows_the_product_rules() {
     let about = docs_text("About").await;
     for claim in ["6MB", "0.15ms", "Three.js", "HTTP/3"] {
         assert!(!about.contains(claim), "About still claims {claim}");
     }
     assert!(about.contains("Leptos"));
+    assert!(
+        about.contains("29Network & privacy tools"),
+        "the tool count comes from the catalogue: {about}"
+    );
     assert!(docs_text("Changelog").await.contains("0.1.0"));
     let privacy = docs_text("Privacy Policy").await;
     assert!(privacy.contains("2026"));
@@ -586,6 +610,10 @@ async fn docs_content_follows_the_product_rules() {
         "credits what the API ships"
     );
     assert!(!ack.contains("country databases") && !ack.contains("DNSSEC validation"));
+    assert!(
+        ack.contains("DB-IP City Lite") && ack.contains("CC BY 4.0"),
+        "{ack}"
+    );
     // Sponsor strip restored with real partners (Ritesh, 2026-12-10): never the design's
     // made-up sponsors.
     let about = docs_text("About").await;
@@ -705,5 +733,55 @@ async fn status_pages_show_no_made_up_output() {
     assert!(!page.contains("curl"), "no invented curl output");
     fire("online");
     tick().await;
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn acknowledgements_link_the_db_ip_credit() {
+    let root = mount_app(&docs_hash("Acknowledgements"));
+    tick().await;
+    let link = root
+        .query_selector("main a[href='https://db-ip.com']")
+        .unwrap()
+        .expect("a link to db-ip.com");
+    assert_eq!(
+        link.text_content().unwrap_or_default(),
+        "IP Geolocation by DB-IP"
+    );
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn the_four_added_tools_are_in_the_sidebar_and_all_four_are_built() {
+    let root = mount_app("#/dashboard");
+    tick().await;
+    for tool in [
+        "Ping Test",
+        "Email Header Analyzer",
+        "SSL / TLS Checker",
+        "Port Check",
+    ] {
+        let sel = format!("[data-tool='{tool}']");
+        assert!(root.query_selector(&sel).unwrap().is_some(), "{tool}");
+        web::router::navigate(&Route::Tool(tool.to_string()));
+        tick().await;
+        let main = text_of(&root, "main");
+        assert!(
+            !main.contains("This tool is being built."),
+            "{tool}: {main}"
+        );
+    }
+    web::router::navigate(&Route::Tool("Email Header Analyzer".into()));
+    tick().await;
+    assert!(text_of(&root, "main h1").contains("EMAIL HEADER ANALYZER"));
+    web::router::navigate(&Route::Tool("Ping Test".into()));
+    tick().await;
+    assert!(text_of(&root, "main h1").contains("PING TEST"));
+    web::router::navigate(&Route::Tool("SSL / TLS Checker".into()));
+    tick().await;
+    assert!(text_of(&root, "main h1").contains("SSL / TLS CHECKER"));
+    web::router::navigate(&Route::Tool("Port Check".into()));
+    tick().await;
+    assert!(text_of(&root, "main h1").contains("PORT CHECK"));
     root.remove();
 }

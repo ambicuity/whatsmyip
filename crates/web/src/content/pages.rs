@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.7 · Updated: 2026-12-10
+// Version: 0.1.13 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -66,20 +66,29 @@ pub const SAMPLE_JSON: [(&str, &str, &str, &str, &str); 10] = [
         "  \"",
         "privacy",
         "\": ",
-        "{ \"vpn\": false, \"proxy\": false }",
+        "{ \"vpn\": true, \"proxy\": false, \"tor\": false, \"hosting\": true, \"tor_list_age_h\": 0 }",
         ",",
     ),
     ("  \"", "latency_ms", "\": ", "4", ""),
     ("}", "", "", "", ""),
 ];
 
-/// About page stat tiles: `(value, label)`. Facts about the build, not benchmarks.
-pub const ABOUT_STATS: [(&str, &str); 4] = [
-    ("25", "Network & privacy tools"),
+/// About page stat tiles after the tool count: `(value, label)`. Facts about the build,
+/// not benchmarks.
+const ABOUT_FIXED_STATS: [(&str, &str); 3] = [
     ("0", "Cookies or analytics scripts"),
     ("0", "Visitor IPs logged"),
     ("AGPL-3.0", "Open-source licence"),
 ];
+
+/// About page stat tiles: the tool count, read from the catalogue, then the fixed facts.
+pub fn about_stats() -> Vec<(String, &'static str)> {
+    let count = shared::catalogue::tool_count().to_string();
+    [(count, "Network & privacy tools")]
+        .into_iter()
+        .chain(ABOUT_FIXED_STATS.map(|(v, k)| (v.to_string(), k)))
+        .collect()
+}
 
 /// `(name, licence, use)`.
 pub type Ack = (&'static str, &'static str, &'static str);
@@ -105,6 +114,16 @@ pub const ACK_GROUPS: [(&str, &[Ack]); 3] = [
                 "hickory-dns",
                 "MIT / Apache-2.0",
                 "DNS lookups against public resolvers.",
+            ),
+            (
+                "rustls",
+                "MIT / Apache-2.0",
+                "TLS handshakes for the SSL / TLS Checker.",
+            ),
+            (
+                "x509-parser",
+                "MIT / Apache-2.0",
+                "Reads the certificates the SSL / TLS Checker records.",
             ),
         ],
     ),
@@ -144,6 +163,11 @@ pub const ACK_GROUPS: [(&str, &[Ack]); 3] = [
                 "City and ASN databases.",
             ),
             (
+                "DB-IP City Lite",
+                "CC BY 4.0",
+                "City where GeoLite2 has none, shown as approximate.",
+            ),
+            (
                 "IEEE OUI registry",
                 "Public registry",
                 "Vendor names for MAC address prefixes.",
@@ -162,9 +186,16 @@ pub const ACK_GROUPS: [(&str, &[Ack]); 3] = [
     ),
 ];
 
+/// The credit DB-IP's CC BY 4.0 licence asks for: `(text, link)`.
+pub const DBIP_CREDIT: (&str, &str) = ("IP Geolocation by DB-IP", "https://db-ip.com");
+
 pub const ACK_NOTE: &str = "This product includes GeoLite2 data created by MaxMind, available from maxmind.com. Globe topology derived from Natural Earth public-domain datasets.";
 
-/// `(version, date, title, [(tag, text)])`. Only real releases.
+/// The date of an entry that is built but not yet deployed; it never carries "LATEST".
+pub const UNRELEASED: &str = "Unreleased";
+
+/// `(version, date, title, [(tag, text)])`, newest first. Real releases only, plus at most
+/// one entry dated `UNRELEASED` at the top.
 pub type Release = (
     &'static str,
     &'static str,
@@ -172,15 +203,52 @@ pub type Release = (
     &'static [(&'static str, &'static str)],
 );
 
-pub const RELEASES: [Release; 1] = [(
-    "0.1.0",
-    "Dec 8, 2026",
-    "Project start",
-    &[(
-        "NEW",
-        "Site shell: header, tool sidebar, search, keyboard shortcuts, settings and documentation.",
-    )],
-)];
+pub const RELEASES: [Release; 2] = [
+    (
+        "Next",
+        UNRELEASED,
+        "More tools and wider checks",
+        &[
+            (
+                "NEW",
+                "Ping Test: loss and round-trip times from our server to a host (IPv4).",
+            ),
+            (
+                "NEW",
+                "SSL / TLS Checker: protocol, cipher and the certificate chain of a host's TLS port.",
+            ),
+            (
+                "NEW",
+                "Port Check: which ports on your own public address accept a connection from our server.",
+            ),
+            (
+                "NEW",
+                "Email Header Analyzer: the path, delays and SPF, DKIM and DMARC results of a message, read in your browser.",
+            ),
+            (
+                "IMPROVED",
+                "A city from DB-IP City Lite where GeoLite2 has none and both agree on the country, marked (approximate).",
+            ),
+            (
+                "IMPROVED",
+                "Network type on Your IP Info: Tor exit (from the Tor Project's list), hosting or VPN network, or an ordinary ISP.",
+            ),
+            (
+                "IMPROVED",
+                "IP Blocklist Check asks 26 lists, and shows four network-wide lists apart without counting them.",
+            ),
+        ],
+    ),
+    (
+        "0.1.0",
+        "Dec 8, 2026",
+        "Project start",
+        &[(
+            "NEW",
+            "Site shell: header, tool sidebar, search, keyboard shortcuts, settings and documentation.",
+        )],
+    ),
+];
 
 /// `(icon, title, text, colour)`.
 pub const PRIVACY_TLDR: [(&str, &str, &str, &str); 4] = [
@@ -222,7 +290,7 @@ pub const PRIVACY_SECTIONS: [(&str, &str); 7] = [
     ),
     (
         "Third parties",
-        "The site is served by GitHub Pages through Cloudflare. Some tools contact outside services only when you run them: the WebRTC, Connectivity and Rule / Routing tests use Cloudflare STUN, the Ad & Tracker Blocking test has your browser send one request without cookies to each ad and tracker host it lists, the latency test uses AWS regional endpoints, the IP Blocklist Check has our server query DNS blocklist operators for your address, Whois queries RDAP and WHOIS servers, DNS Resolution has our server query public resolvers, and Censorship Check looks the domain up from your browser through Cloudflare (cloudflare-dns.com) and Google (dns.google) and from our server through public resolvers, then opens the website you check from both.",
+        "The site is served by GitHub Pages through Cloudflare. Some tools contact outside services only when you run them: the WebRTC, Connectivity and Rule / Routing tests use Cloudflare STUN, the Ad & Tracker Blocking test has your browser send one request without cookies to each ad and tracker host it lists, the latency test uses AWS regional endpoints, the IP Blocklist Check has our server query DNS blocklist operators for your address, Whois queries RDAP and WHOIS servers, DNS Resolution has our server query public resolvers, Ping Test has our server ping the host you enter, SSL / TLS Checker has our server open two TLS connections to the host you enter (nothing is sent after the handshake), Port Check has our server try one TCP connection to each port you choose on your own address and on no other, and Censorship Check looks the domain up from your browser through Cloudflare (cloudflare-dns.com) and Google (dns.google) and from our server through public resolvers, then opens the website you check from both. Our server downloads the MaxMind GeoLite2 and DB-IP City Lite location databases on a schedule and looks addresses up locally; no visitor data is sent. Also, our server downloads the public Tor exit list from the Tor Project every hour; no visitor data is sent.",
     ),
     (
         "Your browser",
@@ -369,7 +437,65 @@ pub const CLI_FLAGS: [(&str, &str, &str); 5] = [
 
 #[cfg(test)]
 mod tests {
-    use super::PRIVACY_SECTIONS;
+    use super::{ACK_GROUPS, DBIP_CREDIT, PRIVACY_SECTIONS, about_stats};
+
+    #[test]
+    fn about_counts_the_tools_from_the_catalogue() {
+        let stats = about_stats();
+        assert_eq!(stats[0], ("29".to_string(), "Network & privacy tools"));
+        assert_eq!(stats[0].0, shared::catalogue::tool_count().to_string());
+        assert_eq!(stats.len(), 4);
+    }
+
+    #[test]
+    fn acknowledgements_credit_db_ip_with_a_link() {
+        assert_eq!(
+            DBIP_CREDIT,
+            ("IP Geolocation by DB-IP", "https://db-ip.com")
+        );
+        let listed = ACK_GROUPS
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .any(|(name, lic, _)| *name == "DB-IP City Lite" && *lic == "CC BY 4.0");
+        assert!(listed, "DB-IP missing from the data sources");
+    }
+
+    #[test]
+    fn acknowledgements_name_the_tls_libraries() {
+        let names: Vec<&str> = ACK_GROUPS
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .map(|(name, _, _)| *name)
+            .collect();
+        for crate_name in ["rustls", "x509-parser"] {
+            assert!(names.contains(&crate_name), "{crate_name}: {names:?}");
+        }
+    }
+
+    #[test]
+    fn third_parties_says_port_check_only_reaches_your_own_address() {
+        let text = section("Third parties");
+        assert!(text.contains("Port Check has our server"), "{text}");
+        assert!(text.contains("your own address"), "{text}");
+    }
+
+    #[test]
+    fn third_parties_names_the_tor_exit_list_download() {
+        let text = section("Third parties");
+        assert!(
+            text.contains(
+                "our server downloads the public Tor exit list from the Tor Project every hour; no visitor data is sent."
+            ),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn third_parties_names_the_location_database_downloads() {
+        let text = section("Third parties");
+        assert!(text.contains("DB-IP City Lite"), "{text}");
+        assert!(text.contains("no visitor data is sent"), "{text}");
+    }
 
     fn section(heading: &str) -> &'static str {
         PRIVACY_SECTIONS
@@ -392,6 +518,9 @@ mod tests {
             "Whois",
             "DNS Resolution",
             "Censorship Check",
+            "Ping Test",
+            "SSL / TLS Checker",
+            "Port Check",
         ] {
             assert!(text.contains(tool), "{tool} missing: {text}");
         }

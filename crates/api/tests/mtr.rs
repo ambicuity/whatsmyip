@@ -9,7 +9,7 @@
 
 mod common;
 use api::dns::{BoxFut, DnsError, DnsLookup, RecordType, Resolver};
-use api::mtr::{MtrCommand, TraceError, Tracer};
+use api::mtr::{Failure, MtrCommand, TraceError, Tracer};
 use axum::http::StatusCode;
 use common::{get, json};
 use std::collections::HashMap;
@@ -35,7 +35,7 @@ impl Tracer for FakeTracer {
                 n.notified().await;
             }
             if self.fail {
-                return Err(TraceError::Failed("fake failure".into()));
+                return Err(TraceError::Failed(Failure::exit(Some(1), "fake failure")));
             }
             Ok(RAW.to_string())
         })
@@ -260,8 +260,27 @@ async fn mtr_command_reports_why_it_failed() {
     let Err(TraceError::Failed(why)) = got else {
         panic!("expected Failed, got {got:?}");
     };
-    assert!(why.contains("Operation not permitted"), "{why}");
-    assert!(why.contains("exit"), "{why}");
+    assert_eq!(
+        why.log_line(),
+        "mtr: exit status 1: no permission to open raw sockets"
+    );
+}
+
+#[tokio::test]
+async fn the_log_line_never_carries_text_from_the_target() {
+    // The script writes its arguments (the target) and a hostile name to stderr, exits 2.
+    let target = "81.2.69.142";
+    let got = MtrCommand::new("tests/data/echo-mtr.sh")
+        .trace(target.parse().unwrap(), 10)
+        .await;
+    let Err(TraceError::Failed(why)) = got else {
+        panic!("expected Failed, got {got:?}");
+    };
+    let line = why.log_line();
+    assert_eq!(line, "mtr: exit status 2: mtr reported an error");
+    for leaked in [target, "evil.example", "81.2.69"] {
+        assert!(!line.contains(leaked), "{leaked} in {line}");
+    }
 }
 
 #[tokio::test]
@@ -343,7 +362,7 @@ async fn endless_output_stops_at_the_limit() {
     let Err(TraceError::Failed(why)) = got else {
         panic!("expected Failed, got {:?}", got.map(|o| o.len()));
     };
-    assert!(why.contains("1 MiB"), "{why}");
+    assert_eq!(why.log_line(), "mtr: output passed 1 MiB");
     assert!(start.elapsed() < Duration::from_secs(5));
 }
 
