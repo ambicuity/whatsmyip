@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -39,7 +39,8 @@ impl fmt::Display for MailError {
 
 impl std::error::Error for MailError {}
 
-/// SPF, DKIM and DMARC as an `Authentication-Results` header recorded them.
+/// SPF, DKIM and DMARC as the topmost `Authentication-Results` header recorded them;
+/// `mixed` when that header gives one mechanism results that disagree (RFC 8601 B.6).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MailAuth {
     pub spf: Option<String>,
@@ -257,10 +258,11 @@ fn hops(received: Vec<&str>) -> Vec<MailHop> {
     out
 }
 
-/// `name=result` in an `Authentication-Results` value, at the start of a part.
-fn mechanism(value: &str, name: &str) -> Option<String> {
+/// Every `name=result` in an `Authentication-Results` value, each at the start of a part.
+fn results_of(value: &str, name: &str) -> Vec<String> {
     let lower = value.to_ascii_lowercase();
     let pattern = format!("{name}=");
+    let mut out = Vec::new();
     let mut from = 0;
     while let Some(i) = lower.get(from..).and_then(|rest| rest.find(&pattern)) {
         let at = from + i;
@@ -271,26 +273,40 @@ fn mechanism(value: &str, name: &str) -> Option<String> {
                 .is_some_and(|c| c.is_whitespace() || c == ';');
         if starts_part {
             let word: String = lower
-                .get(at + pattern.len()..)?
+                .get(at + pattern.len()..)
+                .unwrap_or_default()
                 .chars()
                 .take_while(char::is_ascii_alphanumeric)
                 .take(20)
                 .collect();
-            return (!word.is_empty()).then_some(word);
+            if !word.is_empty() {
+                out.push(word);
+            }
         }
         from = at + pattern.len();
     }
-    None
+    out
 }
 
-/// Each mechanism from the topmost `Authentication-Results` that names it.
+/// The one result for `name`; `mixed` when the header gives several that disagree.
+fn mechanism(value: &str, name: &str) -> Option<String> {
+    let found = results_of(value, name);
+    let first = found.first()?;
+    Some(if found.iter().all(|r| r == first) {
+        first.clone()
+    } else {
+        "mixed".to_string()
+    })
+}
+
+/// SPF, DKIM and DMARC from the topmost `Authentication-Results` only: the receiving
+/// server adds it last, above any the sender may have written.
 fn auth(fields: &[(String, String)]) -> MailAuth {
-    let results: Vec<&str> = fields
+    let top = fields
         .iter()
-        .filter(|(n, _)| n == "authentication-results")
-        .map(|(_, v)| v.as_str())
-        .collect();
-    let find = |m: &str| results.iter().find_map(|v| mechanism(v, m));
+        .find(|(n, _)| n == "authentication-results")
+        .map(|(_, v)| v.as_str());
+    let find = |m: &str| top.and_then(|v| mechanism(v, m));
     MailAuth {
         spf: find("spf"),
         dkim: find("dkim"),
@@ -313,10 +329,11 @@ pub fn parse(text: &str) -> Result<MailTrace, MailError> {
         return Err(MailError::NoReceived);
     }
     let hops = hops(received);
+    // Only the oldest hop says where the message entered; a newer hop's address is a relay.
     let origin_ip = hops
-        .iter()
-        .filter_map(|h| h.ip)
-        .find(|ip| crate::validate::is_public(*ip));
+        .first()
+        .and_then(|h| h.ip)
+        .filter(|ip| crate::validate::is_public(*ip));
     let first = |name: &str| {
         fields
             .iter()

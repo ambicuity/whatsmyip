@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -33,8 +33,9 @@ pub const MAX_RUNS_PER_CLIENT: usize = 4;
 pub enum Refused {
     /// Every slot holds a live run.
     Full,
-    /// This client already holds `MAX_RUNS_PER_CLIENT` live runs.
-    Yours,
+    /// This client already holds `MAX_RUNS_PER_CLIENT` live runs; the oldest frees its
+    /// slot after `retry_after_s` seconds (at least 1).
+    Yours { retry_after_s: u64 },
 }
 
 #[derive(Debug)]
@@ -64,8 +65,17 @@ impl LeakStore {
             return Err(Refused::Full);
         }
         let client = self.keys.hash_one(crate::rate_limit::bucket(client));
-        if runs.values().filter(|r| r.client == client).count() >= MAX_RUNS_PER_CLIENT {
-            return Err(Refused::Yours);
+        let mine: Vec<Instant> = runs
+            .values()
+            .filter(|r| r.client == client)
+            .map(|r| r.born)
+            .collect();
+        if mine.len() >= MAX_RUNS_PER_CLIENT {
+            let oldest = mine.iter().min().copied().unwrap_or(now);
+            let left = TTL.saturating_sub(now.saturating_duration_since(oldest));
+            return Err(Refused::Yours {
+                retry_after_s: left.as_secs().max(1),
+            });
         }
         let token = loop {
             let t = Self::fresh_token().ok_or(Refused::Full)?;
@@ -169,7 +179,14 @@ mod tests {
         for _ in 0..MAX_RUNS_PER_CLIENT {
             assert!(s.register(ME, now).is_ok());
         }
-        assert_eq!(s.register(ME, now), Err(Refused::Yours));
+        // The oldest of the client's runs frees its slot when it expires.
+        let later = now + Duration::from_secs(20);
+        assert_eq!(
+            s.register(ME, later),
+            Err(Refused::Yours {
+                retry_after_s: TTL.as_secs() - 20
+            })
+        );
         assert!(s.register(ip("198.51.100.1"), now).is_ok());
         // Once they expire the client may start again.
         assert!(s.register(ME, now + TTL + Duration::from_secs(1)).is_ok());

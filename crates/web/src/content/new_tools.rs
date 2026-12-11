@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -51,9 +51,10 @@ pub const NEW_TOOL_DOCS: &[ToolDoc] = &[
         summary: "Reads a pasted email header to show the path the message took, the delay at each hop and the SPF, DKIM and DMARC results.",
         how: &[
             "Everything is parsed in your browser; the pasted headers are not sent anywhere.",
-            "Received lines are read oldest first, giving each hop's sender, receiver, protocol, time and the delay since the previous hop.",
-            "The originating address is the first public address in the oldest Received line that has one.",
-            "SPF, DKIM and DMARC are read from the Authentication-Results header, as the receiving server recorded them.",
+            "Received lines are read oldest first, giving each hop's sender, receiver, protocol, time and the delay since the previous hop (\"clock skew\" when a hop's clock runs behind the one before).",
+            "Total delay is the newest hop's time minus the oldest hop's; it reads not available when either time is missing or the clocks put the newest hop first.",
+            "The originating address is the first public address in the oldest Received line; if that line has none, it reads not available.",
+            "SPF, DKIM and DMARC are read only from the topmost Authentication-Results header, the one your provider added last; one the sender wrote lower down is ignored. Results that disagree for one mechanism (two DKIM signatures, one good and one bad) read \"mixed\".",
             "Look up sends only the originating address to our IP lookup, and only when you click it.",
         ],
         endpoint: "",

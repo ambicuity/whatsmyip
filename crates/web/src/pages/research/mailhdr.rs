@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -40,19 +40,15 @@ pub fn delay_text(s: Option<i64>) -> String {
     }
 }
 
-/// Every hop after the first must have a delay, or the total is not available. A hop whose
-/// clock runs behind counts as 0, and the total says so.
+/// The newest hop's time minus the oldest hop's; not available when either is unknown,
+/// when there is only one hop, or when the result is negative (the clocks disagree).
 fn total_delay(t: &MailTrace) -> String {
-    let delays: Option<Vec<i64>> = t.hops.iter().skip(1).map(|h| h.delay_s).collect();
-    let Some(delays) = delays.filter(|d| !d.is_empty()) else {
+    let (Some(oldest), Some(newest)) = (t.hops.first(), t.hops.last()) else {
         return NA.to_string();
     };
-    let total = delays.iter().map(|d| (*d).max(0)).sum();
-    let text = delay_text(Some(total));
-    if delays.iter().any(|d| *d < 0) {
-        format!("{text} (clock skew counted as 0)")
-    } else {
-        text
+    match (t.hops.len() > 1, oldest.time, newest.time) {
+        (true, Some(a), Some(b)) if b >= a => delay_text(Some(b - a)),
+        _ => NA.to_string(),
     }
 }
 
@@ -67,9 +63,20 @@ pub fn summary_tiles(t: &MailTrace) -> [(&'static str, String); 5] {
     ]
 }
 
+/// Whether a `from` name is just the address itself (`[10.0.0.5]`, `[IPv6:…]`).
+fn names_address(from: &str, ip: IpAddr) -> bool {
+    let inner = from.trim_start_matches('[').trim_end_matches(']');
+    let inner = match inner.get(..5) {
+        Some(p) if p.eq_ignore_ascii_case("ipv6:") => inner.get(5..).unwrap_or_default(),
+        _ => inner,
+    };
+    inner.parse::<IpAddr>() == Ok(ip)
+}
+
 /// One table row: #, From, By, Protocol, Time UTC, Delay.
 pub fn hop_cells(n: usize, h: &MailHop) -> [String; 6] {
     let from = match (&h.from, h.ip) {
+        (Some(f), Some(ip)) if names_address(f, ip) => f.clone(),
         (Some(f), Some(ip)) => format!("{f} [{ip}]"),
         (Some(f), None) => f.clone(),
         (None, Some(ip)) => format!("[{ip}]"),
@@ -285,32 +292,64 @@ mod tests {
         assert_eq!(delay_text(Some(-2)), "clock skew");
     }
 
-    fn hop_with(delay_s: Option<i64>) -> MailHop {
+    fn hop_at(time: Option<i64>) -> MailHop {
         MailHop {
-            delay_s,
+            time,
             ..MailHop::default()
         }
     }
 
     #[test]
-    fn total_delay_is_not_available_when_a_hop_has_no_time() {
-        let t = |delays: &[Option<i64>]| MailTrace {
-            hops: std::iter::once(hop_with(None))
-                .chain(delays.iter().copied().map(hop_with))
-                .collect(),
+    fn total_delay_is_newest_minus_oldest_hop_time() {
+        let t = |times: &[Option<i64>]| MailTrace {
+            hops: times.iter().copied().map(hop_at).collect(),
             ..MailTrace::default()
         };
-        assert_eq!(summary_tiles(&t(&[Some(3), Some(4)]))[1].1, "7 s");
+        assert_eq!(summary_tiles(&t(&[Some(0), Some(3), Some(7)]))[1].1, "7 s");
+        // A middle hop's clock 2 s behind changes nothing at the ends.
+        assert_eq!(
+            summary_tiles(&t(&[Some(0), Some(3), Some(1), Some(5)]))[1].1,
+            "5 s"
+        );
+        assert_eq!(
+            summary_tiles(&t(&[Some(0), None, Some(7)]))[1].1,
+            "7 s",
+            "a middle hop without a time"
+        );
+        assert_eq!(
+            summary_tiles(&t(&[None, Some(3)]))[1].1,
+            NA,
+            "oldest unknown"
+        );
         assert_eq!(
             summary_tiles(&t(&[Some(3), None]))[1].1,
             NA,
-            "a hop's delay is unknown"
+            "newest unknown"
+        );
+        assert_eq!(summary_tiles(&t(&[Some(9), Some(2)]))[1].1, NA, "negative");
+        assert_eq!(
+            summary_tiles(&t(&[Some(3)]))[1].1,
+            NA,
+            "one hop has no delay"
+        );
+    }
+
+    #[test]
+    fn from_cell_shows_an_address_once() {
+        let h = |from: &str, ip: &str| MailHop {
+            from: Some(from.into()),
+            ip: ip.parse().ok(),
+            ..MailHop::default()
+        };
+        assert_eq!(hop_cells(1, &h("[10.0.0.5]", "10.0.0.5"))[1], "[10.0.0.5]");
+        assert_eq!(
+            hop_cells(1, &h("[IPv6:2a01:4f8::2]", "2a01:4f8::2"))[1],
+            "[IPv6:2a01:4f8::2]"
         );
         assert_eq!(
-            summary_tiles(&t(&[Some(3), Some(-2), Some(4)]))[1].1,
-            "7 s (clock skew counted as 0)"
+            hop_cells(1, &h("laptop.local", "10.0.0.5"))[1],
+            "laptop.local [10.0.0.5]"
         );
-        assert_eq!(summary_tiles(&t(&[]))[1].1, NA, "one hop has no delay");
     }
 
     #[test]
@@ -323,7 +362,7 @@ mod tests {
             ..MailHop::default()
         };
         let t = MailTrace {
-            hops: vec![MailHop::default(), hop.clone()],
+            hops: vec![hop_at(Some(-3)), hop.clone()],
             ..MailTrace::default()
         };
         let tiles = summary_tiles(&t);

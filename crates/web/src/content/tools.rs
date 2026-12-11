@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.17 · Updated: 2026-12-11
+// Version: 0.1.18 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -136,6 +136,7 @@ pub const TOOL_DOCS: &[ToolDoc] = &[
             "Our server issues 12 random names on a zone only it answers for.",
             "Your browser asks for each name; your resolvers then query our DNS server, which notes their addresses for 2 minutes.",
             "Each resolver is matched to its network (ASN) and compared with the network of your IP.",
+            "One address may hold four runs at a time, each kept 2 minutes; a fifth answers 429 rate_limited with Retry-After saying when the oldest one ends.",
         ],
         endpoint: "leak",
         fields: &[
