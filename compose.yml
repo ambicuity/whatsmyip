@@ -1,5 +1,5 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.6 · Updated: 2026-12-10
+# Version: 0.1.7 · Updated: 2026-12-11
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -96,7 +96,8 @@ services:
     environment:
       IPINFO_TOKEN: ${IPINFO_TOKEN:-}
     entrypoint: ["/bin/sh", "-c"]
-    # At most 100 MB (the file is about 22 MB). Weekly; a failed download keeps the last file.
+    # At most 100 MB (the file is about 22 MB); under 1 MB is an error page, not the file.
+    # Weekly; a failed download keeps the last file.
     command:
       - |
         if [ -z "$${IPINFO_TOKEN}" ]; then
@@ -104,8 +105,8 @@ services:
           while true; do sleep 86400; done
         fi
         while true; do
-          if curl -fsS --max-time 600 --max-filesize 104857600 -o /data/ipinfo_lite.mmdb.tmp "https://ipinfo.io/data/ipinfo_lite.mmdb?token=$${IPINFO_TOKEN}" &&
-            [ -s /data/ipinfo_lite.mmdb.tmp ] &&
+          if curl -fsS -L --proto =https --proto-redir =https --max-redirs 3 --max-time 600 --max-filesize 104857600 -o /data/ipinfo_lite.mmdb.tmp "https://ipinfo.io/data/ipinfo_lite.mmdb?token=$${IPINFO_TOKEN}" &&
+            [ "$$(wc -c < /data/ipinfo_lite.mmdb.tmp)" -ge 1048576 ] &&
             mv /data/ipinfo_lite.mmdb.tmp /data/ipinfo_lite.mmdb; then
             echo "ipinfo: installed"
           else
