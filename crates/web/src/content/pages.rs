@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.17 · Updated: 2026-12-10
+// Version: 0.1.18 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -206,7 +206,34 @@ pub type Release = (
     &'static [(&'static str, &'static str)],
 );
 
-pub const RELEASES: [Release; 3] = [
+pub const RELEASES: [Release; 4] = [
+    (
+        "1.1.1",
+        "Dec 11, 2026",
+        "Results checked against outside references",
+        &[
+            (
+                "FIXED",
+                "WebRTC Leak Test: a visible local network address now reads exposed, not secure.",
+            ),
+            (
+                "FIXED",
+                "Censorship Check: a name every resolver answers with a private address is no longer called tampered.",
+            ),
+            (
+                "FIXED",
+                "Ad & Tracker Blocking: offline reads not available, not blocked; SECURE only when everything was blocked.",
+            ),
+            (
+                "FIXED",
+                "Email Header Analyzer: SPF, DKIM and DMARC come only from the receiving server's own header.",
+            ),
+            (
+                "FIXED",
+                "Truthful labels: Mac architecture, Chromium-based browsers, the time zone check and memory in MiB.",
+            ),
+        ],
+    ),
     (
         "1.1.0",
         "Dec 10, 2026",
