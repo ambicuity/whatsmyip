@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -108,7 +108,7 @@ pub const LISTS: [List; 30] = [
 pub enum ListState {
     Listed,
     Clean,
-    /// Spamhaus's policy list (PBL, codes 127.0.0.10 and .11): the range is not expected to
+    /// A policy listing (Spamhaus PBL, SPFBL's end-user code): the range is not expected to
     /// send mail directly, which is normal for home connections. Answered, never counted.
     Policy,
     /// Refused, an error code (127.255.255.x), or anything that is not a listing.
@@ -156,15 +156,27 @@ pub fn state(answers: &[Ipv4Addr]) -> ListState {
     }
 }
 
-/// Zones whose 127.0.0.10 and 127.0.0.11 answers are a policy listing, not a reputation one.
-const POLICY_ZONES: [&str; 1] = ["zen.spamhaus.org"];
-const POLICY_CODES: [Ipv4Addr; 2] = [Ipv4Addr::new(127, 0, 0, 10), Ipv4Addr::new(127, 0, 0, 11)];
+/// Answers that say what kind of connection an address is, not how it behaved: a policy
+/// listing, per each list's own documentation. Spamhaus ZEN: 127.0.0.10 and .11 (PBL, end
+/// user ranges). SPFBL: 127.0.0.4 ("Not a mail server: a residential connection, a NAT
+/// router or a dynamic IP").
+const POLICY_CODES: [(&str, &[Ipv4Addr]); 2] = [
+    (
+        "zen.spamhaus.org",
+        &[Ipv4Addr::new(127, 0, 0, 10), Ipv4Addr::new(127, 0, 0, 11)],
+    ),
+    ("dnsbl.spfbl.net", &[Ipv4Addr::new(127, 0, 0, 4)]),
+];
 
-/// [`state`] for the list whose public zone is `zone`: Spamhaus answering only policy codes
-/// is [`ListState::Policy`].
+/// [`state`] for the list whose public zone is `zone`: an answer made only of that list's
+/// policy codes is [`ListState::Policy`].
 pub fn state_in(zone: &str, answers: &[Ipv4Addr]) -> ListState {
-    let policy_only = !answers.is_empty() && answers.iter().all(|a| POLICY_CODES.contains(a));
-    if POLICY_ZONES.contains(&zone) && policy_only {
+    let codes = POLICY_CODES
+        .iter()
+        .find(|(z, _)| *z == zone)
+        .map_or(&[][..], |(_, c)| *c);
+    let policy_only = !answers.is_empty() && answers.iter().all(|a| codes.contains(a));
+    if policy_only {
         ListState::Policy
     } else {
         state(answers)
@@ -279,5 +291,28 @@ mod tests {
             ListState::Listed
         );
         assert_eq!(ListState::Policy.name(), "policy");
+    }
+
+    #[test]
+    fn spfbl_end_user_code_is_a_policy_listing() {
+        // SPFBL's own table: 127.0.0.4 "Not a mail server: a residential connection, a NAT
+        // router or a dynamic IP"; .2 bad reputation, .3 suspicious, .5 range without a
+        // working abuse team.
+        let ip = |s: &str| s.parse::<Ipv4Addr>().unwrap();
+        let spfbl = "dnsbl.spfbl.net";
+        assert_eq!(state_in(spfbl, &[ip("127.0.0.4")]), ListState::Policy);
+        assert_eq!(state_in(spfbl, &[ip("127.0.0.2")]), ListState::Listed);
+        assert_eq!(state_in(spfbl, &[ip("127.0.0.3")]), ListState::Listed);
+        assert_eq!(state_in(spfbl, &[ip("127.0.0.5")]), ListState::Listed);
+        assert_eq!(
+            state_in(spfbl, &[ip("127.0.0.10")]),
+            ListState::Listed,
+            "Spamhaus's codes mean nothing special here"
+        );
+        assert_eq!(
+            state_in("zen.spamhaus.org", &[ip("127.0.0.4")]),
+            ListState::Listed,
+            "and SPFBL's mean nothing special to Spamhaus"
+        );
     }
 }
