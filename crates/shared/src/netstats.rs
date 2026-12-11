@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-09
+// Version: 0.1.2 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -54,6 +54,28 @@ pub fn summary(rtts: &[Option<f64>]) -> LatencyStats {
 /// Megabits per second for `bytes` moved in `secs`; `None` when nothing was measured.
 pub fn throughput_mbps(bytes: u64, secs: f64) -> Option<f64> {
     (bytes > 0 && secs.is_finite() && secs > 0.0).then(|| bytes as f64 * 8.0 / secs / 1_000_000.0)
+}
+
+/// Throughput once the transfer has warmed up. `done` holds each finished request as
+/// (completion time in ms, bytes), in completion order; `start_ms` is when the direction
+/// began. The average runs from the first completion at or after `start_ms + warmup_ms` to
+/// the last one, counting the bytes completed after the first: requests still small and a
+/// connection still speeding up are left out, as other speed tests do. When that window is
+/// shorter than the warm-up itself (too few requests finished, or they finished together),
+/// it measures nothing, and the whole run is averaged instead.
+pub fn steady_mbps(start_ms: f64, warmup_ms: f64, done: &[(f64, u64)]) -> Option<f64> {
+    let (last_t, _) = *done.last()?;
+    let first = done.iter().position(|&(t, _)| t >= start_ms + warmup_ms);
+    if let Some(k) = first.filter(|&k| k + 1 < done.len() && last_t - done[k].0 >= warmup_ms) {
+        let bytes = done[k + 1..].iter().map(|&(_, b)| b).sum();
+        if let Some(m) = throughput_mbps(bytes, (last_t - done[k].0) / 1000.0) {
+            return Some(m);
+        }
+    }
+    throughput_mbps(
+        done.iter().map(|&(_, b)| b).sum(),
+        (last_t - start_ms) / 1000.0,
+    )
 }
 
 /// Bufferbloat grade from the latency added under load.
@@ -133,6 +155,58 @@ pub fn scaled(values: &[f64]) -> Vec<f64> {
 
 #[cfg(test)]
 mod tests {
+
+    // 6_250_000 bytes a second is 50 Mbps.
+    const STEADY: [(f64, u64); 9] = [
+        (500.0, 100_000),
+        (1500.0, 200_000),
+        (2000.0, 6_250_000),
+        (3000.0, 6_250_000),
+        (4000.0, 6_250_000),
+        (5000.0, 6_250_000),
+        (6000.0, 6_250_000),
+        (7000.0, 6_250_000),
+        (8000.0, 6_250_000),
+    ];
+
+    #[test]
+    fn steady_mbps_leaves_the_warm_up_out() {
+        let mbps = steady_mbps(0.0, 2000.0, &STEADY).unwrap();
+        assert!((mbps - 50.0).abs() < 1e-9, "{mbps}");
+        let whole = throughput_mbps(STEADY.iter().map(|c| c.1).sum(), 8.0).unwrap();
+        assert!(
+            whole < 45.0,
+            "the whole-run average includes the slow start: {whole}"
+        );
+    }
+
+    #[test]
+    fn steady_mbps_falls_back_to_the_whole_run_with_too_few_transfers() {
+        let mbps = steady_mbps(0.0, 2000.0, &[(7000.0, 1_000_000)]).unwrap();
+        assert!((mbps - 8.0 / 7.0).abs() < 1e-9, "{mbps}");
+        let early = steady_mbps(0.0, 2000.0, &[(500.0, 125_000), (1000.0, 125_000)]).unwrap();
+        assert!((early - 2.0).abs() < 1e-9, "{early}");
+    }
+
+    #[test]
+    fn steady_mbps_ignores_a_window_shorter_than_the_warm_up() {
+        // Four streams on a slow link finish together: a few ms apart is no measurement.
+        let together = [
+            (2621.0, 131_072),
+            (2622.0, 131_072),
+            (2623.0, 131_072),
+            (2624.0, 131_072),
+        ];
+        let mbps = steady_mbps(0.0, 1000.0, &together).unwrap();
+        let whole = 4.0 * 131_072.0 * 8.0 / 2.624 / 1e6;
+        assert!((mbps - whole).abs() < 1e-9, "{mbps} vs {whole}");
+    }
+
+    #[test]
+    fn steady_mbps_is_none_without_transfers() {
+        assert_eq!(steady_mbps(0.0, 2000.0, &[]), None);
+        assert_eq!(steady_mbps(100.0, 2000.0, &[(100.0, 0)]), None);
+    }
     use super::*;
 
     #[test]

@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-09
+// Version: 0.1.3 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,12 +7,14 @@
 //! grow from 1 MB while they finish within a second, up to 25 MB, with several in flight.
 //! Each direction may use half of the 200 MB the server allows a client per minute, and the
 //! test stops early when that is spent. Latency is sampled during the download for the
-//! bufferbloat grade. Everything stops when the page goes away.
+//! bufferbloat grade. Each direction's speed leaves out the first quarter of its time box,
+//! while requests are still small and the connection is speeding up. Everything stops when
+//! the page goes away.
 
 use super::rtt::{abort_after, init, series};
 use super::{now_ms, sleep};
 use crate::net::NetError;
-use shared::netstats::{LatencyStats, summary, throughput_mbps};
+use shared::netstats::{LatencyStats, steady_mbps, summary, throughput_mbps};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -29,6 +31,8 @@ const GROW_BELOW_MS: f64 = 1000.0;
 const TICK_MS: i32 = 100;
 /// After the time box, in-flight requests get this long to wind down.
 const WIND_DOWN_MS: f64 = 2000.0;
+/// Share of each direction's time box treated as warm-up and left out of its speed.
+const WARMUP_SHARE: f64 = 0.25;
 /// A single transfer may take this long before it is given up.
 const REQUEST_DEADLINE_MS: i32 = 30_000;
 
@@ -124,8 +128,8 @@ struct Dir {
     /// Bytes this direction may still request.
     left: Cell<u64>,
     asked: Cell<u64>,
-    done_bytes: Cell<u64>,
-    last_done: Cell<f64>,
+    /// Finished requests: (completion time in ms, bytes).
+    done: RefCell<Vec<(f64, u64)>>,
     samples: RefCell<Vec<f64>>,
     error: RefCell<Option<NetError>>,
     retry_after_s: Cell<Option<u32>>,
@@ -152,10 +156,8 @@ impl Dir {
     }
 
     fn mbps(&self) -> Option<f64> {
-        throughput_mbps(
-            self.done_bytes.get(),
-            (self.last_done.get() - self.start) / 1000.0,
-        )
+        let warmup = (self.end - self.start) * WARMUP_SHARE;
+        steady_mbps(self.start, warmup, &self.done.borrow())
     }
 }
 
@@ -237,8 +239,7 @@ async fn stream(base: Rc<str>, dir: Rc<Dir>, max: u64, first: u64, body: js_sys:
         let end = now_ms().unwrap_or(start);
         match result {
             Ok(got) if end <= dir.end => {
-                dir.done_bytes.set(dir.done_bytes.get() + got);
-                dir.last_done.set(end);
+                dir.done.borrow_mut().push((end, got));
                 if let Some(m) = throughput_mbps(got, (end - start) / 1000.0) {
                     dir.samples.borrow_mut().push(m);
                 }
@@ -283,8 +284,7 @@ fn new_dir(upload: bool, share: u64, l: &Limits, alive: &Arc<AtomicBool>) -> Opt
         ctl: AbortController::new().ok()?,
         left: Cell::new(share),
         asked: Cell::new(0),
-        done_bytes: Cell::new(0),
-        last_done: Cell::new(start),
+        done: RefCell::new(Vec::new()),
         samples: RefCell::new(Vec::new()),
         error: RefCell::new(None),
         retry_after_s: Cell::new(None),
