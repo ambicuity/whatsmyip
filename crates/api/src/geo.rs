@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -154,10 +154,15 @@ impl GeoDb {
     /// `GeoLite2-City.mmdb`, `GeoLite2-ASN.mmdb` and `dbip-city-lite.mmdb` from `dir`;
     /// missing files start empty.
     pub fn open(dir: &Path) -> GeoDb {
+        Self::open_dirs(dir, dir)
+    }
+
+    /// GeoLite2 files from `geoip`, the DB-IP fallback from `dbip` (its own volume).
+    pub fn open_dirs(geoip: &Path, dbip: &Path) -> GeoDb {
         Self::open_paths(
-            dir.join(CITY_FILE),
-            dir.join(ASN_FILE),
-            dir.join(FALLBACK_FILE),
+            geoip.join(CITY_FILE),
+            geoip.join(ASN_FILE),
+            dbip.join(FALLBACK_FILE),
         )
     }
 

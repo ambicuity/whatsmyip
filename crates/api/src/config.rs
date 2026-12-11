@@ -1,9 +1,10 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.5 · Updated: 2026-12-10
+// Version: 0.1.6 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Settings from the environment: `BIND_ADDR`, `GEOIP_DIR`, `OUI_PATH`, `ORIGIN_SECRET`, `MTR_BIN`,
+//! Settings from the environment: `BIND_ADDR`, `GEOIP_DIR`, `DBIP_DIR` (default: `GEOIP_DIR`),
+//! `OUI_PATH`, `ORIGIN_SECRET`, `MTR_BIN`,
 //! the DNS leak listener's `LEAK_ZONE`, `LEAK_NS`, `LEAK_DNS_ADDR` (all three or none), and
 //! the optional `SPAMHAUS_DQS_KEY`.
 
@@ -49,6 +50,8 @@ pub struct LeakConfig {
 pub struct Config {
     pub bind: SocketAddr,
     pub geoip_dir: PathBuf,
+    /// Where `dbip-city-lite.mmdb` is read from; the GeoLite2 directory unless set.
+    pub dbip_dir: PathBuf,
     pub oui_path: PathBuf,
     pub origin_secret: Option<String>,
     /// The `mtr` binary; found on `PATH` unless set.
@@ -91,9 +94,11 @@ impl Config {
         if origin_secret.is_none() && !bind.ip().is_loopback() {
             return Err(ConfigError::MissingSecret);
         }
+        let geoip_dir = get("GEOIP_DIR", DEFAULT_GEOIP_DIR);
         Ok(Config {
             bind,
-            geoip_dir: PathBuf::from(get("GEOIP_DIR", DEFAULT_GEOIP_DIR)),
+            dbip_dir: PathBuf::from(get("DBIP_DIR", &geoip_dir)),
+            geoip_dir: PathBuf::from(geoip_dir),
             oui_path: PathBuf::from(get("OUI_PATH", DEFAULT_OUI_PATH)),
             origin_secret,
             mtr_bin: PathBuf::from(get("MTR_BIN", DEFAULT_MTR_BIN)),
@@ -190,6 +195,18 @@ mod tests {
         assert_eq!(c.bind.port(), 9000);
         assert_eq!(c.geoip_dir, PathBuf::from("/data/geoip"));
         assert_eq!(c.origin_secret.as_deref(), Some(secret.as_str()));
+    }
+
+    #[test]
+    fn dbip_dir_defaults_to_the_geoip_dir_and_can_be_set_apart() {
+        assert_eq!(from(&[]).unwrap().dbip_dir, PathBuf::from("./data/geoip"));
+        let same = from(&[("GEOIP_DIR", "/data/geoip")]).unwrap();
+        assert_eq!(same.dbip_dir, PathBuf::from("/data/geoip"));
+        let apart = from(&[("GEOIP_DIR", "/data/geoip"), ("DBIP_DIR", "/data/dbip")]).unwrap();
+        assert_eq!(apart.geoip_dir, PathBuf::from("/data/geoip"));
+        assert_eq!(apart.dbip_dir, PathBuf::from("/data/dbip"));
+        let blank = from(&[("GEOIP_DIR", "/g"), ("DBIP_DIR", "  ")]).unwrap();
+        assert_eq!(blank.dbip_dir, PathBuf::from("/g"));
     }
 
     #[test]

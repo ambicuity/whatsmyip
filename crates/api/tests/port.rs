@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -19,8 +19,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
-/// A public visitor, as the proxy in front of the API reports it.
+/// A public visitor, as the Worker reports it.
 const ME: &str = "81.2.69.142";
+/// The Worker's secret in these tests.
+const SECRET: &str = "0123456789abcdef0123456789abcdef";
 
 #[derive(Default)]
 struct FakeConnector {
@@ -44,6 +46,7 @@ impl Connector for FakeConnector {
             match addr.port() {
                 80 => PortOutcome::Open,
                 22 => PortOutcome::Closed,
+                81 => PortOutcome::Unknown,
                 _ => PortOutcome::Filtered,
             }
         })
@@ -53,6 +56,7 @@ impl Connector for FakeConnector {
 fn with(c: Arc<FakeConnector>) -> api::State {
     api::State {
         ports: c,
+        origin_secret: Some(SECRET.into()),
         ..common::state()
     }
 }
@@ -61,8 +65,9 @@ fn calls(c: &FakeConnector) -> Vec<(SocketAddr, Duration)> {
     c.calls.lock().unwrap().clone()
 }
 
-fn from_me() -> [(&'static str, &'static str); 1] {
-    [("x-forwarded-for", ME)]
+/// The visitor as the Worker sends it: its address with the secret.
+fn from_me() -> [(&'static str, &'static str); 2] {
+    [("x-origin-secret", SECRET), ("x-client-ip", ME)]
 }
 
 #[tokio::test]
@@ -125,16 +130,74 @@ async fn bad_port_lists_are_refused_without_connecting() {
 
 #[tokio::test]
 async fn non_public_or_ipv6_visitor_is_refused_without_connecting() {
-    // No forwarded address: the visitor is the documentation-range test peer.
-    let cases: [(&str, &[(&str, &str)]); 5] = [
-        ("198.51.100.7:40000", &[]),
-        ("127.0.0.1:40000", &[]),
-        ("172.18.0.2:40000", &[("x-forwarded-for", "10.0.0.5")]),
+    // Each address arrives the proper way, from the Worker with the secret.
+    for visitor in [
+        "198.51.100.7",
+        "127.0.0.1",
+        "10.0.0.5",
+        "2606:4700::1111",
+        "2a00:1450::1",
+    ] {
+        let c = Arc::new(FakeConnector::default());
+        let headers = [("x-origin-secret", SECRET), ("x-client-ip", visitor)];
+        let (status, _, body) = get(with(c.clone()), "/api/port?ports=80", &headers).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{visitor}: {body}");
+        assert!(
+            body.contains("Port Check needs a public IPv4 address"),
+            "{body}"
+        );
+        assert!(calls(&c).is_empty(), "{visitor} connected");
+    }
+}
+
+#[tokio::test]
+async fn only_the_visitors_own_address_is_ever_connected() {
+    let c = Arc::new(FakeConnector::default());
+    let uri = "/api/port?ports=80,443&target=1.1.1.1&ip=8.8.8.8&host=example.com&addr=9.9.9.9";
+    let headers = [
+        ("x-origin-secret", SECRET),
+        ("x-client-ip", ME),
+        ("x-forwarded-for", "8.8.8.8"),
+        ("x-real-ip", "1.0.0.1"),
+        ("host", "evil.example"),
+    ];
+    let (status, _, body) = get(with(c.clone()), uri, &headers).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let seen = calls(&c);
+    assert_eq!(seen.len(), 2);
+    assert!(
+        seen.iter().all(|(a, _)| a.ip().to_string() == ME),
+        "{seen:?}"
+    );
+    for unused in ["1.1.1.1", "8.8.8.8", "1.0.0.1", "9.9.9.9"] {
+        assert!(!body.contains(unused), "{unused} in {body}");
+    }
+}
+
+/// Plain wording, no connection, when the address was not vouched for by the Worker.
+const MAIN_SITE: &str = "Port Check works only on the main site address";
+
+#[tokio::test]
+async fn a_forwarded_header_alone_never_selects_the_address() {
+    // (peer, headers): a proxy's X-Forwarded-For (any position), a wrong or missing secret,
+    // and a public peer that reached the API directly.
+    let cases: [(&str, &[(&str, &str)]); 6] = [
+        ("172.18.0.2:40000", &[("x-forwarded-for", ME)]),
         (
             "172.18.0.2:40000",
-            &[("x-forwarded-for", "2606:4700::1111")],
+            &[("x-forwarded-for", "8.8.8.8, 81.2.69.142")],
         ),
-        ("[2a00:1450::1]:40000", &[]),
+        (
+            "172.18.0.2:40000",
+            &[
+                ("x-origin-secret", "wrong"),
+                ("x-client-ip", ME),
+                ("x-forwarded-for", ME),
+            ],
+        ),
+        ("172.18.0.2:40000", &[("x-client-ip", ME)]),
+        ("81.2.69.142:5000", &[]),
+        ("81.2.69.142:5000", &[("x-forwarded-for", "8.8.8.8")]),
     ];
     for (peer, headers) in cases {
         let c = Arc::new(FakeConnector::default());
@@ -148,45 +211,30 @@ async fn non_public_or_ipv6_visitor_is_refused_without_connecting() {
             StatusCode::BAD_REQUEST,
             "{peer} {headers:?}: {body}"
         );
-        assert!(
-            body.contains("Port Check needs a public IPv4 address"),
-            "{body}"
-        );
+        assert!(body.contains(MAIN_SITE), "{body}");
         assert!(calls(&c).is_empty(), "{peer} {headers:?} connected");
     }
 }
 
 #[tokio::test]
-async fn only_the_visitors_own_address_is_ever_connected() {
+async fn without_a_configured_secret_port_check_is_not_available() {
     let c = Arc::new(FakeConnector::default());
-    let uri = "/api/port?ports=80,443&target=1.1.1.1&ip=8.8.8.8&host=example.com&addr=9.9.9.9";
+    let st = api::State {
+        origin_secret: None,
+        ..with(c.clone())
+    };
     let headers = [
+        ("x-origin-secret", SECRET),
+        ("x-client-ip", ME),
         ("x-forwarded-for", ME),
-        ("x-client-ip", "8.8.4.4"),
-        ("x-real-ip", "1.0.0.1"),
-        ("host", "evil.example"),
     ];
-    let (status, _, body) = get(with(c.clone()), uri, &headers).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    // A public peer reached the API directly: its forwarded header is its own claim.
-    let mut req = Request::get("/api/port?ports=22&target=1.1.1.1");
-    req = req.header("x-forwarded-for", "8.8.8.8");
-    let (status, _, body) = send(
-        with(c.clone()),
-        req.body(Body::empty()).unwrap(),
-        "81.2.69.142:5000",
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let seen = calls(&c);
-    assert_eq!(seen.len(), 3);
+    let (status, _, body) = get(st, "/api/port?ports=80", &headers).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
     assert!(
-        seen.iter().all(|(a, _)| a.ip().to_string() == ME),
-        "{seen:?}"
+        body.contains("Port Check is not available in this run"),
+        "{body}"
     );
-    for unused in ["1.1.1.1", "8.8.8.8", "8.8.4.4", "1.0.0.1", "9.9.9.9"] {
-        assert!(!body.contains(unused), "{unused} in {body}");
-    }
+    assert!(calls(&c).is_empty());
 }
 
 #[tokio::test]
@@ -245,6 +293,14 @@ async fn all_ports_are_checked_in_parallel() {
             .iter()
             .all(|p| p["state"] == "filtered")
     );
+}
+
+#[tokio::test]
+async fn an_error_on_our_side_reads_unknown() {
+    let c = Arc::new(FakeConnector::default());
+    let (status, _, body) = get(with(c), "/api/port?ports=81", &from_me()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(json(&body)["ports"][0]["state"], "unknown", "{body}");
 }
 
 #[tokio::test]

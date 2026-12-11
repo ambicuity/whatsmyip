@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -92,7 +92,7 @@ async fn run(st: &State, host: &str, port: u16) -> Result<TlsReport, ApiError> {
 
 pub async fn check(
     S(st): S<State>,
-    ClientIp(visitor): ClientIp,
+    ClientIp(visitor, _): ClientIp,
     Path(raw): Path<String>,
     Query(q): Query<HashMap<String, String>>,
     out: Out,

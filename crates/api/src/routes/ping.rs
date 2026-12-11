@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -23,7 +23,7 @@ const COUNT: std::ops::RangeInclusive<u16> = 4..=20;
 
 pub async fn ping(
     S(st): S<State>,
-    ClientIp(visitor): ClientIp,
+    ClientIp(visitor, _): ClientIp,
     Path(raw): Path<String>,
     Query(q): Query<HashMap<String, String>>,
     out: Out,

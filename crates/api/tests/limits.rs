@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -70,9 +70,11 @@ async fn wrong_or_missing_secret_ignores_x_client_ip() {
 }
 
 #[tokio::test]
-async fn forwarded_for_first_value_used() {
+async fn forwarded_for_last_value_used() {
+    // The last value is the one the nearest proxy (Caddy) appended; earlier ones are the
+    // client's own claim.
     let st = State::for_tests();
-    let h = [("X-Forwarded-For", "81.2.69.142, 10.0.0.1")];
+    let h = [("X-Forwarded-For", "10.0.0.1, 81.2.69.142")];
     assert_eq!(remaining(&st, &h).await, "59");
     assert_eq!(
         remaining(&st, &[("X-Forwarded-For", "81.2.69.142")]).await,

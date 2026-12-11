@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.22 · Updated: 2026-12-10
+// Version: 0.1.23 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -53,6 +53,10 @@ pub struct State {
     pub rdap: Arc<dyn rdap::Rdap>,
     /// WHOIS over port 43, for top-level domains with no RDAP service.
     pub whois43: Arc<dyn whois43::Whois43>,
+    /// IANA referrals per top-level domain, remembered for a day.
+    pub whois_referrals: Arc<whois43::Referrals>,
+    /// One port-43 lookup per visitor at a time.
+    pub whois_visitors: Arc<busy::Visitors>,
     pub oui: Arc<oui::OuiTable>,
     /// Longest wait for a resolver or registry before answering 503.
     pub upstream_timeout: Duration,
@@ -126,6 +130,8 @@ impl State {
             dns: Arc::new(dns::NoDns),
             rdap: Arc::new(rdap::NoRdap),
             whois43: Arc::new(whois43::NoWhois43),
+            whois_referrals: Arc::new(whois43::Referrals::default()),
+            whois_visitors: Arc::new(busy::Visitors::default()),
             oui: Arc::new(oui::OuiTable::empty()),
             upstream_timeout: UPSTREAM_TIMEOUT,
             origin_secret: None,

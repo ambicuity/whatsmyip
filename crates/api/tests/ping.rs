@@ -10,7 +10,7 @@
 
 mod common;
 use api::dns::{BoxFut, DnsError, DnsLookup, RecordType, Resolver};
-use api::mtr::{TraceError, Tracer};
+use api::mtr::{Failure, TraceError, Tracer};
 use axum::http::StatusCode;
 use common::{get, json};
 use std::collections::HashMap;
@@ -41,7 +41,7 @@ impl Tracer for FakeTracer {
                 std::future::pending::<()>().await;
             }
             if self.fail {
-                return Err(TraceError::Failed("fake failure".into()));
+                return Err(TraceError::Failed(Failure::exit(Some(1), "fake failure")));
             }
             Ok(RAW.to_string())
         })

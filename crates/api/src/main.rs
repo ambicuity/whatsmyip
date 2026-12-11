@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.12 · Updated: 2026-12-10
+// Version: 0.2.13 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -42,12 +42,13 @@ async fn main() -> ExitCode {
 }
 
 fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
-    let geo = GeoDb::open(&c.geoip_dir);
+    let geo = GeoDb::open_dirs(&c.geoip_dir, &c.dbip_dir);
     let (city, asn) = geo.builds();
     eprintln!(
-        "geoip: city {city:?}, asn {asn:?}, dbip {:?} from {}",
+        "geoip: city {city:?}, asn {asn:?} from {}; dbip {:?} from {}",
+        c.geoip_dir.display(),
         geo.fallback_build(),
-        c.geoip_dir.display()
+        c.dbip_dir.display()
     );
     let oui = OuiTable::load(&c.oui_path).unwrap_or_else(|e| {
         eprintln!("oui: {e}; MAC lookups will answer not_found");

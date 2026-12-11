@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -18,7 +18,7 @@ use shared::validate::{is_public, parse_ip_target};
 use std::net::IpAddr;
 
 /// `GET /` and `GET /ip`: the address alone, as plain text.
-pub async fn plain(ClientIp(ip): ClientIp) -> Response {
+pub async fn plain(ClientIp(ip, _): ClientIp) -> Response {
     (
         [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
         format!("{ip}\n"),
@@ -41,7 +41,11 @@ fn own_info(st: &State, ip: IpAddr) -> IpInfo {
 }
 
 /// `GET /api/ip` and `GET /json`.
-pub async fn mine(S(st): S<State>, ClientIp(ip): ClientIp, out: Out) -> Result<Response, ApiError> {
+pub async fn mine(
+    S(st): S<State>,
+    ClientIp(ip, _): ClientIp,
+    out: Out,
+) -> Result<Response, ApiError> {
     Ok(out.send(to_value(&own_info(&st, ip))?))
 }
 

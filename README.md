@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.11 · **Updated:** 2026-12-10\
+**Version:** 0.1.12 · **Updated:** 2026-12-10
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -38,7 +38,7 @@ curl https://whatsmyip.riteshrana.engineer/api/censorship/example.com   # answer
 curl https://whatsmyip.riteshrana.engineer/api/blocklist/1.1.1.1        # 26 DNS blocklists counted (only those that answered), 4 network-wide lists shown apart
 curl 'https://whatsmyip.riteshrana.engineer/api/ping/1.1.1.1?count=5'   # ping from our server over IPv4, 4 to 20 probes: loss, best/avg/worst/stdev
 curl 'https://whatsmyip.riteshrana.engineer/api/tls/example.com?port=443'  # TLS protocol, cipher, trust and certificate chain; ports 443 465 636 853 993 995 8443
-curl 'https://whatsmyip.riteshrana.engineer/api/port?ports=22,80,443'   # 1 to 10 ports on YOUR OWN public IPv4 address only: open, closed or filtered
+curl 'https://whatsmyip.riteshrana.engineer/api/port?ports=22,80,443'   # 1 to 10 ports on YOUR OWN public IPv4 address only (main address only): open, closed, filtered or unknown
 curl https://whatsmyip.riteshrana.engineer/api/headers   # the request headers your client sent
 curl -o /dev/null 'https://whatsmyip.riteshrana.engineer/api/speed/down?bytes=10000000'   # speed test download, up to 25 MB
 curl --data-binary @file https://whatsmyip.riteshrana.engineer/api/speed/up                 # speed test upload, up to 25 MB

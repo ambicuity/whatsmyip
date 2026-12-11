@@ -1,10 +1,11 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.4 · Updated: 2026-12-10
+# Version: 0.1.5 · Updated: 2026-12-10
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# API plus MaxMind's updater and the DB-IP downloader. Both write into the shared
-# "geoip" volume; the API checks for newer files every 10 minutes.
+# API plus MaxMind's updater and the DB-IP downloader. MaxMind writes the "geoip" volume,
+# DB-IP its own "dbip" volume; the API reads both read-only and checks for newer files every
+# 10 minutes. The downloader sits on its own network, so it cannot reach the API.
 # Needs .env with MAXMIND_ACCOUNT_ID, MAXMIND_LICENSE_KEY and ORIGIN_SECRET (and, for the
 # DNS leak test, LEAK_ZONE, LEAK_NS, LEAK_DNS_ADDR=0.0.0.0:5353 and LEAK_PUBLIC_IP), and
 # data/oui.csv from scripts/fetch-oui.sh.
@@ -26,8 +27,10 @@ services:
       LEAK_DNS_ADDR: ${LEAK_DNS_ADDR:-}
       # Optional; unset: Spamhaus ZEN through its public zone.
       SPAMHAUS_DQS_KEY: ${SPAMHAUS_DQS_KEY:-}
+      DBIP_DIR: /data/dbip
     volumes:
       - geoip:/data/geoip:ro
+      - dbip:/data/dbip:ro
       # SQLite: status history and share links (the container itself is read-only).
       - db:/data/db
       - ./data/oui.csv:/data/oui.csv:ro
@@ -48,7 +51,7 @@ services:
   # DB-IP City Lite (CC BY 4.0, "IP Geolocation by DB-IP"): the city where GeoLite2 has
   # none. Monthly file, checked weekly; a failed or partial download keeps the last file.
   dbip:
-    image: curlimages/curl
+    image: curlimages/curl:8.24.0
     # Root inside the container only to write the root-owned volume; no capabilities.
     user: "0:0"
     cap_drop:
@@ -56,12 +59,15 @@ services:
     security_opt:
       - no-new-privileges:true
     entrypoint: ["/bin/sh", "-c"]
+    # At most 400 MB downloaded and 600 MB unpacked (the file is about 130 MB and 125 MB).
     command:
       - |
         while true; do
           month=$$(date -u +%Y-%m)
-          if curl -fsS --max-time 900 -o /data/dbip-city-lite.mmdb.gz "https://download.db-ip.com/free/dbip-city-lite-$${month}.mmdb.gz" &&
-            gunzip -c /data/dbip-city-lite.mmdb.gz > /data/dbip-city-lite.mmdb.tmp &&
+          if curl -fsS --max-time 900 --max-filesize 419430400 -o /data/dbip-city-lite.mmdb.gz "https://download.db-ip.com/free/dbip-city-lite-$${month}.mmdb.gz" &&
+            gunzip -t /data/dbip-city-lite.mmdb.gz &&
+            gunzip -c /data/dbip-city-lite.mmdb.gz | head -c 629145601 > /data/dbip-city-lite.mmdb.tmp &&
+            [ "$$(wc -c < /data/dbip-city-lite.mmdb.tmp)" -le 629145600 ] &&
             mv /data/dbip-city-lite.mmdb.tmp /data/dbip-city-lite.mmdb; then
             echo "dbip: $${month} installed"
           else
@@ -71,10 +77,16 @@ services:
           sleep 604800
         done
     volumes:
-      - geoip:/data
+      - dbip:/data
+    networks:
+      - dbip
     read_only: true
     restart: unless-stopped
 
 volumes:
   geoip:
   db:
+  dbip:
+
+networks:
+  dbip:

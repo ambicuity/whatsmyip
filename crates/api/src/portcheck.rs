@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -22,8 +22,11 @@ pub enum PortOutcome {
     Open,
     /// The address refused it.
     Closed,
-    /// No answer in time, or unreachable.
+    /// No answer in time, or the host was unreachable.
     Filtered,
+    /// The connect failed on our side (no route out, too many open files, ...): this says
+    /// nothing about the visitor's port.
+    Unknown,
 }
 
 impl PortOutcome {
@@ -32,6 +35,7 @@ impl PortOutcome {
             Self::Open => "open",
             Self::Closed => "closed",
             Self::Filtered => "filtered",
+            Self::Unknown => "unknown",
         }
     }
 }
@@ -54,15 +58,33 @@ pub struct TcpConnector;
 
 impl Connector for TcpConnector {
     fn connect<'a>(&'a self, addr: SocketAddr, wait: Duration) -> BoxFut<'a, PortOutcome> {
-        Box::pin(async move {
-            match tokio::time::timeout(wait, tokio::net::TcpStream::connect(addr)).await {
-                Ok(Ok(_stream)) => PortOutcome::Open,
-                Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
-                    PortOutcome::Closed
-                }
-                Ok(Err(_)) | Err(_) => PortOutcome::Filtered,
-            }
-        })
+        // The stream is dropped at once: nothing is sent on a connection that opens.
+        Box::pin(bounded(
+            async move { tokio::net::TcpStream::connect(addr).await.map(drop) },
+            wait,
+        ))
+    }
+}
+
+/// Runs one connect attempt for at most `wait`.
+async fn bounded<F>(attempt: F, wait: Duration) -> PortOutcome
+where
+    F: std::future::Future<Output = std::io::Result<()>>,
+{
+    outcome(tokio::time::timeout(wait, attempt).await.ok())
+}
+
+/// What a connect attempt says about the port. `None`: the wait ran out.
+fn outcome(got: Option<std::io::Result<()>>) -> PortOutcome {
+    use std::io::ErrorKind;
+    match got {
+        None => PortOutcome::Filtered,
+        Some(Ok(())) => PortOutcome::Open,
+        Some(Err(e)) => match e.kind() {
+            ErrorKind::ConnectionRefused => PortOutcome::Closed,
+            ErrorKind::HostUnreachable | ErrorKind::TimedOut => PortOutcome::Filtered,
+            _ => PortOutcome::Unknown,
+        },
     }
 }
 
@@ -108,13 +130,48 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn no_answer_in_time_is_filtered() {
-        // TEST-NET-1 is not routed: either unreachable at once or silent until the wait ends.
+    async fn an_unrouted_address_is_filtered_or_unknown_never_open_or_closed() {
+        // TEST-NET-1: depending on the machine, silent until the wait ends (filtered),
+        // host unreachable (filtered) or no route from here (unknown).
         let addr: SocketAddr = "192.0.2.1:81".parse().unwrap();
         let start = std::time::Instant::now();
         let got = TcpConnector.connect(addr, Duration::from_millis(300)).await;
-        assert_eq!(got, PortOutcome::Filtered);
+        assert!(
+            matches!(got, PortOutcome::Filtered | PortOutcome::Unknown),
+            "{got:?}"
+        );
         assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn only_a_timeout_or_an_unreachable_host_is_filtered() {
+        use std::io::{Error, ErrorKind};
+        assert_eq!(outcome(None), PortOutcome::Filtered, "the wait ran out");
+        assert_eq!(outcome(Some(Ok(()))), PortOutcome::Open);
+        let err = |k: ErrorKind| outcome(Some(Err(Error::from(k))));
+        assert_eq!(err(ErrorKind::ConnectionRefused), PortOutcome::Closed);
+        assert_eq!(err(ErrorKind::HostUnreachable), PortOutcome::Filtered);
+        assert_eq!(err(ErrorKind::TimedOut), PortOutcome::Filtered);
+        for ours in [
+            ErrorKind::NetworkUnreachable,
+            ErrorKind::OutOfMemory,
+            ErrorKind::AddrNotAvailable,
+            ErrorKind::PermissionDenied,
+            ErrorKind::Other,
+        ] {
+            assert_eq!(err(ours), PortOutcome::Unknown, "{ours:?}");
+        }
+        // Too many open files (EMFILE) comes as a raw OS error.
+        let emfile = Error::from_raw_os_error(24);
+        assert_eq!(outcome(Some(Err(emfile))), PortOutcome::Unknown);
+    }
+
+    #[tokio::test]
+    async fn a_connect_that_never_finishes_is_filtered_after_the_wait() {
+        let start = std::time::Instant::now();
+        let got = bounded(std::future::pending(), Duration::from_millis(200)).await;
+        assert_eq!(got, PortOutcome::Filtered);
+        assert!(start.elapsed() >= Duration::from_millis(200));
     }
 
     #[test]
@@ -123,8 +180,9 @@ mod tests {
             PortOutcome::Open,
             PortOutcome::Closed,
             PortOutcome::Filtered,
+            PortOutcome::Unknown,
         ]
         .map(PortOutcome::word);
-        assert_eq!(words, ["open", "closed", "filtered"]);
+        assert_eq!(words, ["open", "closed", "filtered", "unknown"]);
     }
 }

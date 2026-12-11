@@ -1,12 +1,15 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-10
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! `GET /api/whois/{domain}`: registry data over RDAP.
+//! `GET /api/whois/{domain}`: registry data over RDAP, or over WHOIS (port 43) for top-level
+//! domains with no RDAP service. The port-43 path runs one lookup per visitor at a time.
 
 use super::to_value;
+use crate::client_ip::ClientIp;
 use crate::format::Out;
+use crate::rate_limit::bucket;
 use crate::rdap::{RdapError, parse_whois};
 use crate::whois43::{self, Whois43Error};
 use crate::{ApiError, State};
@@ -16,6 +19,7 @@ use shared::validate::parse_domain;
 
 pub async fn whois(
     S(st): S<State>,
+    ClientIp(visitor, _): ClientIp,
     Path(raw): Path<String>,
     out: Out,
 ) -> Result<Response, ApiError> {
@@ -35,9 +39,13 @@ pub async fn whois(
         Err(RdapError::Upstream) => return Err(upstream()),
         // No RDAP for this top-level domain: ask the registry's WHOIS server instead.
         Err(RdapError::NoServer) => {
+            let _mine = st
+                .whois_visitors
+                .claim(bucket(visitor))
+                .ok_or(ApiError::CheckRunning)?;
             let found = tokio::time::timeout(
                 st.upstream_timeout,
-                whois43::lookup(st.whois43.as_ref(), &name),
+                whois43::lookup(st.whois43.as_ref(), &st.whois_referrals, &name),
             )
             .await
             .map_err(|_| upstream())?;

@@ -104,25 +104,49 @@ fn compose_service(name: &str) -> String {
 }
 
 #[test]
-fn compose_has_a_dbip_downloader_on_the_geoip_volume() {
+fn compose_has_a_dbip_downloader_on_its_own_volume_and_network() {
     let dbip = compose_service("dbip");
     for part in [
-        "image: curlimages/curl",
-        "- geoip:/data",
+        "image: curlimages/curl:8.24.0",
+        "- dbip:/data",
         "read_only: true",
         "https://download.db-ip.com/free/dbip-city-lite-$${month}.mmdb.gz",
         "date -u +%Y-%m",
-        "> /data/dbip-city-lite.mmdb.tmp",
+        "--max-filesize 419430400",
+        "gunzip -t /data/dbip-city-lite.mmdb.gz",
+        "head -c 629145601 > /data/dbip-city-lite.mmdb.tmp",
+        "-le 629145600",
         "mv /data/dbip-city-lite.mmdb.tmp /data/dbip-city-lite.mmdb",
         "sleep 604800",
+        "- ALL",
+        "no-new-privileges:true",
+        "networks:\n      - dbip",
     ] {
         assert!(dbip.contains(part), "{part}: {dbip}");
     }
-    assert!(!dbip.contains("ports:"), "{dbip}");
-    // The API reads the file by this name from the same volume.
+    for never in ["ports:", "geoip:", ":latest", "image: curlimages/curl\n"] {
+        assert!(!dbip.contains(never), "{never}: {dbip}");
+    }
+    // The API reads the file by this name from the dbip volume, read-only, and is not on
+    // the downloader's network.
     assert_eq!(api::geo::FALLBACK_FILE, "dbip-city-lite.mmdb");
     let api = compose_service("api");
-    assert!(api.contains("- geoip:/data/geoip:ro"), "{api}");
+    for part in [
+        "- geoip:/data/geoip:ro",
+        "- dbip:/data/dbip:ro",
+        "DBIP_DIR: /data/dbip",
+    ] {
+        assert!(api.contains(part), "{part}: {api}");
+    }
+    assert!(!api.contains("networks:"), "{api}");
+    let geoipupdate = compose_service("geoipupdate");
+    assert!(!geoipupdate.contains("dbip"), "{geoipupdate}");
+    let compose = std::fs::read_to_string("../../compose.yml").unwrap_or_default();
+    assert!(
+        compose.contains("\nvolumes:\n  geoip:\n  db:\n  dbip:\n"),
+        "{compose}"
+    );
+    assert!(compose.contains("\nnetworks:\n  dbip:\n"), "{compose}");
 }
 
 #[test]

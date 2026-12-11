@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.6 · Updated: 2026-12-10
+// Version: 0.1.8 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -162,7 +162,7 @@ pub(super) async fn run_trace(
             ApiError::Upstream(match e {
                 TraceError::Unavailable => "Traceroute is not available on this server".into(),
                 TraceError::Failed(why) => {
-                    eprintln!("mtr: {why}");
+                    eprintln!("{}", why.log_line());
                     format!("The {what} failed. Retry shortly.")
                 }
             })
@@ -171,7 +171,7 @@ pub(super) async fn run_trace(
 
 pub async fn trace(
     S(st): S<State>,
-    ClientIp(visitor): ClientIp,
+    ClientIp(visitor, _): ClientIp,
     Path(raw): Path<String>,
     Query(q): Query<HashMap<String, String>>,
     out: Out,

@@ -57,7 +57,7 @@ const REPORT: &str = r#"{"ip":"81.2.69.142","ports":[
 {"port":80,"state":"open","service":"HTTP"},
 {"port":443,"state":"closed","service":"HTTPS"},
 {"port":8080,"state":"filtered","service":"HTTP alternate"},
-{"port":8443,"state":"filtered","service":null}]}"#;
+{"port":8443,"state":"unknown","service":null}]}"#;
 
 /// Logs every URL; `/api/port` answers [`REPORT`].
 fn api() -> String {
@@ -169,13 +169,17 @@ async fn a_report_lists_each_port_with_its_state() {
             "80HTTPopen",
             "443HTTPSclosed",
             "8080HTTP alternatefiltered",
-            "8443not availablefiltered",
+            "8443not availablenot available",
         ],
         "{rows:?}"
     );
     let t = text(&el);
     assert!(
         t.contains("open means our server could connect to this port on your public address."),
+        "{t}"
+    );
+    assert!(
+        t.contains("Some hosting providers block outbound mail ports; a filtered result on 25, 465 or 587 can come from our side."),
         "{t}"
     );
     let ip = el

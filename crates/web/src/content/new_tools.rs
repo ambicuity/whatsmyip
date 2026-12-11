@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -114,7 +114,8 @@ pub const NEW_TOOL_DOCS: &[ToolDoc] = &[
         how: &[
             "There is no target field: only the address you are visiting from is checked.",
             "Up to 10 ports, one TCP connection attempt each from our server, all at the same time, 2 seconds each.",
-            "open means the connection was made, closed means it was refused, filtered means no answer within 2 seconds.",
+            "open means the connection was made, closed means it was refused, filtered means no answer within 2 seconds or the host was unreachable; a failure on our side reads not available.",
+            "It works on the main site address only, where our edge vouches for your address; asked any other way it refuses without connecting.",
             "It needs a public IPv4 address, and one run per visitor at a time.",
         ],
         endpoint: "port?ports=22,80,443",

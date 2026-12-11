@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.0 · Updated: 2026-12-10
+// Version: 0.1.1 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -24,6 +24,7 @@ pub use shared::catalogue::PORT_CHECK;
 const DEADLINE: Duration = Duration::from_secs(10);
 const MEANING: &str = "open means our server could connect to this port on your public address.";
 const EMPTY: &str = "Pick a preset or type up to 10 ports, then run the check.";
+const MAIL_NOTE: &str = "Some hosting providers block outbound mail ports; a filtered result on 25, 465 or 587 can come from our side.";
 /// The port table's three columns.
 const COLUMNS: &str = ".6fr 1.4fr .8fr";
 
@@ -113,13 +114,21 @@ impl PortsState {
     }
 }
 
+/// The state as shown: "unknown" means the connect failed on our side, so nothing was measured.
+fn state_text(state: &str) -> String {
+    match state {
+        "unknown" => NA.to_string(),
+        s => s.to_string(),
+    }
+}
+
 fn port_row(p: PortState) -> impl IntoView {
     let color = tone(&p.state);
     view! {
         <div class="cb-tr" style:grid-template-columns=COLUMNS>
             <span>{p.port}</span>
             <span>{p.service.unwrap_or_else(|| NA.to_string())}</span>
-            <span style:color=color style:font-weight="600">{p.state}</span>
+            <span style:color=color style:font-weight="600">{state_text(&p.state)}</span>
         </div>
     }
 }
@@ -139,6 +148,7 @@ fn result_view(r: PortReport) -> impl IntoView {
                 </div>
             </div>
             <span class="rs-note">{MEANING}</span>
+            <span class="rs-note">{MAIL_NOTE}</span>
         </div>
     }
 }
@@ -229,5 +239,7 @@ mod tests {
         );
         assert_eq!(tone("open"), "var(--green-text)");
         assert_eq!(tone("filtered"), "var(--text-2)");
+        assert_eq!(state_text("unknown"), NA);
+        assert_eq!(state_text("filtered"), "filtered");
     }
 }

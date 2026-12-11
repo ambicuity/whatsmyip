@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -28,7 +28,7 @@ fn zone(st: &State) -> Result<Arc<LeakZone>, ApiError> {
 
 pub async fn start(
     S(st): S<State>,
-    ClientIp(caller): ClientIp,
+    ClientIp(caller, _): ClientIp,
     out: Out,
 ) -> Result<Response, ApiError> {
     let zone = zone(&st)?;
@@ -52,7 +52,7 @@ pub async fn start(
 
 pub async fn report(
     S(st): S<State>,
-    ClientIp(caller): ClientIp,
+    ClientIp(caller, _): ClientIp,
     Path(raw): Path<String>,
     out: Out,
 ) -> Result<Response, ApiError> {

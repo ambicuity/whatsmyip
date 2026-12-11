@@ -1,12 +1,12 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.1 · Updated: 2026-12-08
+// Version: 0.1.2 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Fixed-window rate limit: 60 requests per minute per client (IPv6 by /64).
 //! Sets `X-RateLimit-Limit` and `X-RateLimit-Remaining`; 429 carries `Retry-After`.
 
-use crate::client_ip::{ClientIp, resolve};
+use crate::client_ip::resolve;
 use crate::{ApiError, State};
 use axum::extract::{ConnectInfo, Request, State as S};
 use axum::http::HeaderValue;
@@ -86,8 +86,9 @@ pub async fn limit(S(st): S<State>, mut req: Request, next: Next) -> Response {
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|c| c.0);
-    let ip = resolve(req.headers(), peer, st.origin_secret.as_deref());
-    req.extensions_mut().insert(ClientIp(ip));
+    let client = resolve(req.headers(), peer, st.origin_secret.as_deref());
+    req.extensions_mut().insert(client);
+    let ip = client.ip();
     let path = req.uri().path();
     if EXEMPT.contains(&path) || path.starts_with(EXEMPT_PREFIX) {
         return next.run(req).await;
