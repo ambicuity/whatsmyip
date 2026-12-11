@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.13 · Updated: 2026-12-10
+// Version: 0.1.14 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -565,9 +565,14 @@ async fn docs_text(page: &str) -> String {
 }
 
 #[wasm_bindgen_test]
-async fn changelog_marks_1_0_0_as_the_latest_release() {
+async fn changelog_marks_1_1_0_as_the_latest_release() {
     let text = docs_text("Changelog").await;
+    assert!(text.contains("1.1.0Dec 10, 2026"), "{text}");
     assert!(text.contains("1.0.0Dec 10, 2026"), "{text}");
+    assert!(
+        text.contains("RIPEstat") && text.contains("IPinfo"),
+        "{text}"
+    );
     assert!(!text.contains("Unreleased"), "it is deployed: {text}");
     for tool in [
         "Ping Test",
@@ -582,8 +587,8 @@ async fn changelog_marks_1_0_0_as_the_latest_release() {
     assert_eq!(text.matches("LATEST").count(), 1, "{text}");
     let latest = text.find("LATEST").unwrap();
     assert!(
-        latest < text.find("Project start").unwrap(),
-        "LATEST is on 1.0.0, the newest release: {text}"
+        latest > text.find("1.1.0").unwrap() && latest < text.find("1.0.0").unwrap(),
+        "LATEST is on the newest release: {text}"
     );
 }
 
@@ -786,5 +791,20 @@ async fn the_four_added_tools_are_in_the_sidebar_and_all_four_are_built() {
     web::router::navigate(&Route::Tool("Port Check".into()));
     tick().await;
     assert!(text_of(&root, "main h1").contains("PORT CHECK"));
+    root.remove();
+}
+
+#[wasm_bindgen_test]
+async fn acknowledgements_link_the_ipinfo_credit() {
+    let root = mount_app(&docs_hash("Acknowledgements"));
+    tick().await;
+    let link = root
+        .query_selector("a[href='https://ipinfo.io']")
+        .unwrap()
+        .expect("IPinfo credit link");
+    assert_eq!(
+        link.text_content().as_deref(),
+        Some("IP address data powered by IPinfo")
+    );
     root.remove();
 }

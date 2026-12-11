@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -89,12 +89,15 @@ pub fn asn_rows(p: &AsnProfile) -> Vec<(&'static str, String)> {
         ("Registry:", na()),
         ("Headquartered:", na()),
         (
-            "Address Blocks (GeoLite2):",
-            format!(
-                "IPv4: {} blocks  |  IPv6: {} blocks",
-                thousands(p.prefixes_v4.into()),
-                thousands(p.prefixes_v6.into())
-            ),
+            "Announced Prefixes:",
+            match (p.announced_v4, p.announced_v6) {
+                (Some(v4), Some(v6)) => format!(
+                    "IPv4: {} prefixes  |  IPv6: {} prefixes",
+                    thousands(v4.into()),
+                    thousands(v6.into())
+                ),
+                _ => na(),
+            },
         ),
         ("Total IP Space:", ip_space(p.ipv4_addresses)),
         ("Peering Connections:", na()),

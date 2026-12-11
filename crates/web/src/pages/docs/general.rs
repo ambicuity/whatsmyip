@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.3 · Updated: 2026-12-10
+// Version: 0.1.4 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -10,8 +10,8 @@ use crate::components::icon::Icon;
 use crate::content::api_ref::API_VERSION;
 use crate::content::pages::{
     ABOUT_CLI, ACK_GROUPS, ACK_NOTE, ARCH_BACKEND, ARCH_CLIENT, ARCH_DATABASE, ARCH_EDGE,
-    ARCH_FRONTEND, ArchBox, DBIP_CREDIT, KEY_GROUPS, PRIVACY_EFFECTIVE, PRIVACY_SECTIONS,
-    PRIVACY_TLDR, RELEASES, SAMPLE_JSON, UNRELEASED, about_stats,
+    ARCH_FRONTEND, ArchBox, DBIP_CREDIT, IPINFO_CREDIT, KEY_GROUPS, PRIVACY_EFFECTIVE,
+    PRIVACY_SECTIONS, PRIVACY_TLDR, RELEASES, SAMPLE_JSON, UNRELEASED, about_stats,
 };
 use leptos::prelude::*;
 
@@ -167,7 +167,8 @@ pub fn Acknowledgements() -> impl IntoView {
             .collect_view()}
         <div class="note">
             {ACK_NOTE}" "
-            <a href=DBIP_CREDIT.1 target="_blank" rel="noopener noreferrer">{DBIP_CREDIT.0}</a>"."
+            <a href=DBIP_CREDIT.1 target="_blank" rel="noopener noreferrer">{DBIP_CREDIT.0}</a>". "
+            <a href=IPINFO_CREDIT.1 target="_blank" rel="noopener noreferrer">{IPINFO_CREDIT.0}</a>"."
         </div>
     }
 }

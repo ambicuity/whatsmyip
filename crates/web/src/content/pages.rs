@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.14 · Updated: 2026-12-10
+// Version: 0.1.17 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -189,6 +189,9 @@ pub const ACK_GROUPS: [(&str, &[Ack]); 3] = [
 /// The credit DB-IP's CC BY 4.0 licence asks for: `(text, link)`.
 pub const DBIP_CREDIT: (&str, &str) = ("IP Geolocation by DB-IP", "https://db-ip.com");
 
+/// The credit IPinfo Lite's CC BY-SA 4.0 licence asks for: `(text, link)`.
+pub const IPINFO_CREDIT: (&str, &str) = ("IP address data powered by IPinfo", "https://ipinfo.io");
+
 pub const ACK_NOTE: &str = "This product includes GeoLite2 data created by MaxMind, available from maxmind.com. Globe topology derived from Natural Earth public-domain datasets.";
 
 /// The date of an entry that is built but not yet deployed; it never carries "LATEST".
@@ -203,7 +206,26 @@ pub type Release = (
     &'static [(&'static str, &'static str)],
 );
 
-pub const RELEASES: [Release; 2] = [
+pub const RELEASES: [Release; 3] = [
+    (
+        "1.1.0",
+        "Dec 10, 2026",
+        "Live prefix counts and a country vote",
+        &[
+            (
+                "IMPROVED",
+                "ASN Profile Lookup shows the prefixes a network announces now, from RIPEstat (RIPE NCC); only the AS number is sent.",
+            ),
+            (
+                "IMPROVED",
+                "Where MaxMind, DB-IP and IPinfo Lite disagree on a country, two agreeing sources win; the place is marked approximate.",
+            ),
+            (
+                "FIXED",
+                "A home connection's policy listing (Spamhaus, SPFBL) no longer reads as listed on the IP Blocklist Check.",
+            ),
+        ],
+    ),
     (
         "1.0.0",
         "Dec 10, 2026",
@@ -294,7 +316,7 @@ pub const PRIVACY_SECTIONS: [(&str, &str); 7] = [
     ),
     (
         "Third parties",
-        "The site is served by GitHub Pages through Cloudflare. Some tools contact outside services only when you run them: the WebRTC, Connectivity and Rule / Routing tests use Cloudflare STUN, the Ad & Tracker Blocking test has your browser send one request without cookies to each ad and tracker host it lists, the latency test uses AWS regional endpoints, the IP Blocklist Check has our server query DNS blocklist operators for your address, Whois queries RDAP and WHOIS servers, DNS Resolution has our server query public resolvers, Ping Test has our server ping the host you enter, SSL / TLS Checker has our server open two TLS connections to the host you enter (nothing is sent after the handshake), Port Check has our server try one TCP connection to each port you choose on your own address and on no other, and Censorship Check looks the domain up from your browser through Cloudflare (cloudflare-dns.com) and Google (dns.google) and from our server through public resolvers, then opens the website you check from both. Our server downloads the MaxMind GeoLite2 and DB-IP City Lite location databases on a schedule and looks addresses up locally; no visitor data is sent. Also, our server downloads the public Tor exit list from the Tor Project every hour; no visitor data is sent.",
+        "The site is served by GitHub Pages through Cloudflare. Some tools contact outside services only when you run them: the WebRTC, Connectivity and Rule / Routing tests use Cloudflare STUN, the Ad & Tracker Blocking test has your browser send one request without cookies to each ad and tracker host it lists, the latency test uses AWS regional endpoints, the IP Blocklist Check has our server query DNS blocklist operators for your address, Whois queries RDAP and WHOIS servers, DNS Resolution has our server query public resolvers, Ping Test has our server ping the host you enter, SSL / TLS Checker has our server open one TLS connection to the host you enter (nothing is sent after the handshake), ASN Profile Lookup has our server ask RIPEstat (RIPE NCC) which prefixes the AS number you enter announces (only the AS number is sent), Port Check has our server try one TCP connection to each port you choose on your own address and on no other, and Censorship Check looks the domain up from your browser through Cloudflare (cloudflare-dns.com) and Google (dns.google) and from our server through public resolvers, then opens the website you check from both. Our server downloads the MaxMind GeoLite2, DB-IP City Lite and IPinfo Lite location databases on a schedule and looks addresses up locally; no visitor data is sent. Also, our server downloads the public Tor exit list from the Tor Project every hour; no visitor data is sent.",
     ),
     (
         "Your browser",
@@ -494,6 +516,20 @@ mod tests {
     }
 
     #[test]
+    fn third_parties_names_ripestat_and_one_tls_connection() {
+        let text = section("Third parties");
+        assert!(
+            text.contains("ASN Profile Lookup has our server ask RIPEstat (RIPE NCC) which prefixes the AS number you enter announces"),
+            "{text}"
+        );
+        assert!(
+            text.contains("SSL / TLS Checker has our server open one TLS connection"),
+            "{text}"
+        );
+        assert!(!text.contains("two TLS connections"), "{text}");
+    }
+
+    #[test]
     fn third_parties_names_the_tor_exit_list_download() {
         let text = section("Third parties");
         assert!(
@@ -508,6 +544,7 @@ mod tests {
     fn third_parties_names_the_location_database_downloads() {
         let text = section("Third parties");
         assert!(text.contains("DB-IP City Lite"), "{text}");
+        assert!(text.contains("IPinfo Lite"), "{text}");
         assert!(text.contains("no visitor data is sent"), "{text}");
     }
 

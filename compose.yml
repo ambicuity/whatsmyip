@@ -1,5 +1,5 @@
 # Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-# Version: 0.1.5 · Updated: 2026-12-10
+# Version: 0.1.6 · Updated: 2026-12-10
 # Copyright © 2026 Ritesh Rana. All rights reserved.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -74,6 +74,44 @@ services:
             echo "dbip: $${month} not installed; keeping the last file"
           fi
           rm -f /data/dbip-city-lite.mmdb.gz /data/dbip-city-lite.mmdb.tmp
+          sleep 604800
+        done
+    volumes:
+      - dbip:/data
+    networks:
+      - dbip
+    read_only: true
+    restart: unless-stopped
+
+  # IPinfo Lite (CC BY-SA 4.0, "IP address data powered by IPinfo"): a third country, so two
+  # sources agreeing can outvote GeoLite2. Needs a free IPinfo token in .env; without one it
+  # stays idle and lookups work as before. The token is never printed.
+  ipinfo:
+    image: curlimages/curl:8.24.0
+    user: "0:0"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      IPINFO_TOKEN: ${IPINFO_TOKEN:-}
+    entrypoint: ["/bin/sh", "-c"]
+    # At most 100 MB (the file is about 22 MB). Weekly; a failed download keeps the last file.
+    command:
+      - |
+        if [ -z "$${IPINFO_TOKEN}" ]; then
+          echo "ipinfo: no IPINFO_TOKEN; idle"
+          while true; do sleep 86400; done
+        fi
+        while true; do
+          if curl -fsS --max-time 600 --max-filesize 104857600 -o /data/ipinfo_lite.mmdb.tmp "https://ipinfo.io/data/ipinfo_lite.mmdb?token=$${IPINFO_TOKEN}" &&
+            [ -s /data/ipinfo_lite.mmdb.tmp ] &&
+            mv /data/ipinfo_lite.mmdb.tmp /data/ipinfo_lite.mmdb; then
+            echo "ipinfo: installed"
+          else
+            echo "ipinfo: not installed; keeping the last file"
+          fi
+          rm -f /data/ipinfo_lite.mmdb.tmp
           sleep 604800
         done
     volumes:

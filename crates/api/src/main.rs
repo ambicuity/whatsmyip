@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.2.13 · Updated: 2026-12-10
+// Version: 0.2.14 · Updated: 2026-12-10
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -45,9 +45,10 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
     let geo = GeoDb::open_dirs(&c.geoip_dir, &c.dbip_dir);
     let (city, asn) = geo.builds();
     eprintln!(
-        "geoip: city {city:?}, asn {asn:?} from {}; dbip {:?} from {}",
+        "geoip: city {city:?}, asn {asn:?} from {}; dbip {:?}, ipinfo {:?} from {}",
         c.geoip_dir.display(),
         geo.fallback_build(),
+        geo.ipinfo_build(),
         c.dbip_dir.display()
     );
     let oui = OuiTable::load(&c.oui_path).unwrap_or_else(|e| {
@@ -70,6 +71,7 @@ fn build_state(c: &Config) -> Result<State, Box<dyn Error>> {
         dns: Arc::new(HickoryDns::new()?),
         rdap: Arc::new(ReqwestRdap::new(UPSTREAM_TIMEOUT)?),
         whois43: Arc::new(api::whois43::TcpWhois43::new(UPSTREAM_TIMEOUT / 2)),
+        ripe: Arc::new(api::ripe::Ripe::new(Arc::new(api::ripe::RipeStat::new()?))),
         oui: Arc::new(oui),
         origin_secret: c.origin_secret.clone(),
         tracer: Arc::new(MtrCommand::new(&c.mtr_bin)),

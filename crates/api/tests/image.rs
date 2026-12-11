@@ -167,3 +167,28 @@ fn compose_passes_the_optional_spamhaus_dqs_key() {
         "{compose}"
     );
 }
+
+#[test]
+fn compose_has_an_ipinfo_downloader_that_needs_a_token() {
+    let svc = compose_service("ipinfo");
+    for part in [
+        "image: curlimages/curl:8.24.0",
+        "- dbip:/data",
+        "read_only: true",
+        "- ALL",
+        "no-new-privileges:true",
+        "networks:\n      - dbip",
+        "IPINFO_TOKEN: ${IPINFO_TOKEN:-}",
+        "https://ipinfo.io/data/ipinfo_lite.mmdb?token=$${IPINFO_TOKEN}",
+        "--max-filesize 104857600",
+        "mv /data/ipinfo_lite.mmdb.tmp /data/ipinfo_lite.mmdb",
+        "no IPINFO_TOKEN",
+    ] {
+        assert!(svc.contains(part), "{part}: {svc}");
+    }
+    for never in ["ports:", "geoip:", ":latest", "echo \"$${IPINFO_TOKEN}"] {
+        assert!(!svc.contains(never), "{never}: {svc}");
+    }
+    // The API reads it beside the DB-IP file, under this name.
+    assert_eq!(api::geo::IPINFO_FILE, "ipinfo_lite.mmdb");
+}
