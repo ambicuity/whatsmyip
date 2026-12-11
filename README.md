@@ -1,5 +1,5 @@
 **Made by:** Ritesh Rana · **Email:** contact@riteshrana.engineer\
-**Version:** 0.1.17 · **Updated:** 2026-12-11
+**Version:** 0.1.18 · **Updated:** 2026-12-11
 **Copyright © 2026 Ritesh Rana. All rights reserved.** Open-source project, licensed AGPL-3.0-or-later.
 
 # whatsmyip.riteshrana.engineer
@@ -11,6 +11,37 @@ curl whatsmyip.riteshrana.engineer
 ```
 
 **Status:** live at https://whatsmyip.riteshrana.engineer (1.1.2).
+
+## Sponsors
+
+whatsmyip is free, with no sign-up and no trackers. These partners support it:
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="25%">
+      <a href="https://jobs.riteshrana.engineer/"><img src="crates/web/public/partners/new-grad-jobs.png" alt="New Grad Jobs logo" width="64" height="64"></a><br>
+      <a href="https://jobs.riteshrana.engineer/"><b>New Grad Jobs</b></a><br>
+      <sub>New grad and entry-level jobs, updated every 30 minutes.</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="https://utilio.riteshrana.engineer/"><img src="crates/web/public/partners/utilio.png" alt="Utilio logo" width="64" height="64"></a><br>
+      <a href="https://utilio.riteshrana.engineer/"><b>Utilio</b></a><br>
+      <sub>546 free online tools that run in your browser.</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="https://www.expertedge.org/roles/devops-engineer?utm_source=riteshrana&utm_medium=newsletter&utm_campaign=team-partner"><img src="crates/web/public/partners/expertedge.png" alt="ExpertEdge logo" width="64" height="64"></a><br>
+      <a href="https://www.expertedge.org/roles/devops-engineer?utm_source=riteshrana&utm_medium=newsletter&utm_campaign=team-partner"><b>ExpertEdge</b></a><br>
+      <sub>DevOps courses: Kubernetes, Terraform, Argo CD and OpenTelemetry.</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="https://tailr.uk/"><img src="crates/web/public/partners/tailr.png" alt="Tailr logo" width="64" height="64"></a><br>
+      <a href="https://tailr.uk/"><b>Tailr</b></a><br>
+      <sub>Truthful, ATS-ready resumes tailored to every job.</sub>
+    </td>
+  </tr>
+</table>
+
+**Want to sponsor whatsmyip?** [Email contact@riteshrana.engineer](mailto:contact@riteshrana.engineer?subject=Sponsoring%20whatsmyip) with the subject "Sponsoring whatsmyip". Sponsors get a card with their logo, name and link in the site's sponsor strip and in this README.
 
 ## Tools
 

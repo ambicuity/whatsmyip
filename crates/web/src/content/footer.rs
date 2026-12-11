@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.2 · Updated: 2026-12-10
+// Version: 0.1.3 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -126,6 +126,28 @@ pub const TAGLINE: &str =
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The public README lists every partner the site shows, and a sponsor email.
+    #[test]
+    fn readme_lists_every_partner_and_a_sponsor_email() {
+        let readme = include_str!("../../../../README.md");
+        for p in PARTNERS {
+            assert!(
+                readme.contains(p.url),
+                "README lacks the link for {}",
+                p.name
+            );
+            assert!(readme.contains(p.name), "README lacks {}", p.name);
+            let logo = p.logo.map(|l| format!("crates/web/public/{l}"));
+            assert!(
+                logo.is_none_or(|l| readme.contains(&l)),
+                "README lacks the logo of {}",
+                p.name
+            );
+        }
+        let mail = "mailto:contact@riteshrana.engineer?subject=Sponsoring%20whatsmyip";
+        assert!(readme.contains(mail), "README lacks the sponsor email link");
+    }
 
     fn outside() -> impl Iterator<Item = &'static str> {
         [PROJECT, SUPPORT]
