@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.14 · Updated: 2026-12-10
+// Version: 0.1.15 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -565,8 +565,9 @@ async fn docs_text(page: &str) -> String {
 }
 
 #[wasm_bindgen_test]
-async fn changelog_marks_1_1_0_as_the_latest_release() {
+async fn changelog_marks_1_1_1_as_the_latest_release() {
     let text = docs_text("Changelog").await;
+    assert!(text.contains("1.1.1Dec 11, 2026"), "{text}");
     assert!(text.contains("1.1.0Dec 10, 2026"), "{text}");
     assert!(text.contains("1.0.0Dec 10, 2026"), "{text}");
     assert!(
@@ -587,7 +588,7 @@ async fn changelog_marks_1_1_0_as_the_latest_release() {
     assert_eq!(text.matches("LATEST").count(), 1, "{text}");
     let latest = text.find("LATEST").unwrap();
     assert!(
-        latest > text.find("1.1.0").unwrap() && latest < text.find("1.0.0").unwrap(),
+        latest > text.find("1.1.1").unwrap() && latest < text.find("1.1.0").unwrap(),
         "LATEST is on the newest release: {text}"
     );
 }
