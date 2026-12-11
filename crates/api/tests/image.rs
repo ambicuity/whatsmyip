@@ -1,5 +1,5 @@
 // Made by: Ritesh Rana · Email: contact@riteshrana.engineer
-// Version: 0.1.4 · Updated: 2026-12-10
+// Version: 0.1.5 · Updated: 2026-12-11
 // Copyright © 2026 Ritesh Rana. All rights reserved.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -181,6 +181,10 @@ fn compose_has_an_ipinfo_downloader_that_needs_a_token() {
         "IPINFO_TOKEN: ${IPINFO_TOKEN:-}",
         "https://ipinfo.io/data/ipinfo_lite.mmdb?token=$${IPINFO_TOKEN}",
         "--max-filesize 104857600",
+        // IPinfo answers with a redirect to a signed download link.
+        "-L --proto =https --proto-redir =https --max-redirs 3",
+        // A short error page is never installed as the database.
+        "-ge 1048576",
         "mv /data/ipinfo_lite.mmdb.tmp /data/ipinfo_lite.mmdb",
         "no IPINFO_TOKEN",
     ] {
